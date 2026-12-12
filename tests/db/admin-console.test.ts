@@ -166,6 +166,12 @@ d("管理端", () => {
     expect(row.phoneMasked).toBe("090-****-2222");
     expect(JSON.stringify(cols)).not.toContain("09011112222");
     expect(row.callDeadlineAt).toBeInstanceOf(Date);
+    // 中文画面：摘要用快照行的中文名，分隔符用「、」
+    const zh = (await getLedger(users["komaki.staff"], scopes.komaki, date, "zh"))!;
+    const zhRow = zh.awaiting.find((r) => r.id === h.bookingId)!;
+    expect(zhRow.summary).toContain("套餐");
+    expect(zhRow.summary).not.toMatch(/[ぁ-んァ-ヶ・]/);
+    expect(row.summary).toContain("コース");
   });
 
   it("验收⑧：别店账号拿不到本店的单（详情、号码、操作全部当作不存在）", async () => {

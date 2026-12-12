@@ -42,7 +42,7 @@ async function DispatchContent({ params, searchParams }: PageProps<"/admin/shops
   await sweepExpiredHolds();
   const scope = shopScope(shop);
   const today = businessDateOf(new Date(), shop.day_cutoff_hour);
-  const rows = (await getDispatchBoard(user, scope, today)) ?? [];
+  const rows = (await getDispatchBoard(user, scope, today, locale)) ?? [];
   const canOperate = canAccessShop(user, scope, ["staff", "manager"]);
   const now = new Date().getTime();
   const base = `/admin/shops/${shop.id}`;

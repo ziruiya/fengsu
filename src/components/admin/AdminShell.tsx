@@ -6,6 +6,7 @@ import type { BookingStatus } from "@/server/booking/kernel";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { HTML_LANG, type Locale } from "@/i18n/config";
 import { adminErrorText, adminMessages, adminOkText } from "@/i18n/messages/admin";
+import { l10n } from "@/i18n/content";
 
 export type AdminTab = "home" | "ledger" | "new" | "dispatch" | "shifts" | "reports" | "review" | "prices";
 
@@ -29,7 +30,7 @@ export function AdminShell({
   children,
 }: {
   user: SessionUser;
-  shop: { id: string; name: string };
+  shop: { id: string; name: string; name_zh?: string | null };
   active: AdminTab;
   locale: Locale;
   children: ReactNode;
@@ -45,7 +46,7 @@ export function AdminShell({
             <Link href="/admin" className="text-xs text-gray-500 underline">
               {t.myShops}
             </Link>
-            <span className="font-bold">{shop.name}</span>
+            <span className="font-bold">{l10n(shop.name, shop.name_zh, locale)}</span>
           </div>
           <nav className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-4 text-sm">
             {TABS.filter((tab) => !tab.managerOnly || isManagerish).map((tab) => (

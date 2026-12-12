@@ -8,6 +8,8 @@ export type ShopRow = {
   corporation_id: string;
   slug: string;
   name: string;
+  /** 中文店名（未录入为 null，显示回退 name） */
+  name_zh: string | null;
   genre: string;
   prefecture: string;
   city: string;
@@ -91,7 +93,7 @@ export function toPublicShopView(shop: ShopRow, dispatchAreas: string[]): Public
   };
 }
 
-const SHOP_COLUMNS = `s.id, s.corporation_id, s.slug, s.name, s.genre, s.prefecture, s.city, s.area_label,
+const SHOP_COLUMNS = `s.id, s.corporation_id, s.slug, s.name, s.name_zh, s.genre, s.prefecture, s.city, s.area_label,
   s.phone, s.business_type, s.public_address, s.open_minute, s.close_minute, s.day_cutoff_hour,
   s.slot_minutes, s.accepting_reservations, s.is_public, s.show_ouen_badge, s.area_slug, s.genre_slug`;
 

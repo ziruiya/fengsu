@@ -12,6 +12,7 @@ import { canAccessShop } from "@/server/authz";
 import { getPool } from "@/server/db";
 import { getLocale } from "@/i18n/server";
 import { adminMessages } from "@/i18n/messages/admin";
+import { l10n } from "@/i18n/content";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: adminMessages[await getLocale()].titles.home };
@@ -39,7 +40,7 @@ async function AdminShopContent({ params }: PageProps<"/admin/shops/[shopId]">) 
   const isManager = canAccessShop(user, scope, ["manager"]);
   const [board, cols, missed, approvals, followups] = await Promise.all([
     getShopWeekBoard(shop, today, 7, { publicOnly: false }),
-    getLedger(user, scope, today),
+    getLedger(user, scope, today, locale),
     listMissedCallAlerts(user, scope),
     listPendingApprovals(getPool(), shop.id),
     listOpenFollowups(getPool(), shop.id),
@@ -62,7 +63,7 @@ async function AdminShopContent({ params }: PageProps<"/admin/shops/[shopId]">) 
     <AdminShell user={user} shop={shop} active="home" locale={locale}>
       <header>
         <h1 className="text-xl font-bold">
-          {shop.name} {formatBusinessDateShort(today, locale)}
+          {l10n(shop.name, shop.name_zh, locale)} {formatBusinessDateShort(today, locale)}
         </h1>
         <p className="text-sm text-gray-600">
           {[

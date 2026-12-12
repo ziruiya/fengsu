@@ -3,6 +3,8 @@ import { query, withTransaction } from "../db";
 import { canAccessShop, maskPhone, type Role, type SessionUser } from "../authz";
 import { expireDue, setActor, type BookingChannel, type BookingStatus, type CallResult } from "../booking/kernel";
 import type { QuoteLine } from "../pricing/engine";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
+import { lineLabel } from "@/i18n/content";
 import { addDays, fromBusinessMinutes } from "@/lib/time/tokyo";
 
 /**
@@ -69,7 +71,7 @@ type RawLedgerRow = {
   starts_at: Date;
   ends_at: Date;
   total_yen: number;
-  summary: string | null;
+  summary_lines: QuoteLine[];
   customer_phone: string;
   customer_name: string | null;
   claimed_by_name: string | null;
@@ -84,9 +86,7 @@ type RawLedgerRow = {
 const LEDGER_SELECT = `
   SELECT b.id, b.booking_no, b.status, b.channel, b.cast_id, c.stage_name, b.is_ouen, b.starts_at, b.ends_at,
          q.total_yen,
-         (SELECT string_agg(l->>'label', '・' ORDER BY ord)
-            FROM jsonb_array_elements(q.lines) WITH ORDINALITY AS t(l, ord)
-           WHERE l->>'kind' IN ('course', 'nomination', 'option', 'extension')) AS summary,
+         q.lines AS summary_lines,
          b.customer_phone, b.customer_name, cu.display_name AS claimed_by_name,
          t.deadline_at, t.first_call_due_at, t.second_call_due_at,
          (SELECT count(*)::int FROM booking_call_attempts a WHERE a.booking_id = b.id) AS attempts,
@@ -98,7 +98,17 @@ const LEDGER_SELECT = `
     LEFT JOIN users cu ON cu.id = b.claimed_by
     LEFT JOIN booking_call_tasks t ON t.booking_id = b.id`;
 
-function toRow(r: RawLedgerRow): LedgerRow {
+const SUMMARY_KINDS = new Set(["course", "nomination", "option", "extension"]);
+
+/** 台账用的一行摘要（コース・指名・オプション・延長），按语言取快照行的名字 */
+export function summarize(lines: readonly QuoteLine[], locale: Locale, kinds: ReadonlySet<string> = SUMMARY_KINDS): string {
+  return lines
+    .filter((l) => kinds.has(l.kind))
+    .map((l) => lineLabel(l, locale))
+    .join(locale === "zh" ? "、" : "・");
+}
+
+function toRow(r: RawLedgerRow, locale: Locale): LedgerRow {
   return {
     id: r.id,
     bookingNo: Number(r.booking_no),
@@ -110,7 +120,7 @@ function toRow(r: RawLedgerRow): LedgerRow {
     startsAt: r.starts_at,
     endsAt: r.ends_at,
     totalYen: r.total_yen,
-    summary: r.summary ?? "",
+    summary: summarize(r.summary_lines ?? [], locale),
     phoneMasked: maskPhone(r.customer_phone),
     customerName: r.customer_name,
     claimedByName: r.claimed_by_name,
@@ -131,7 +141,12 @@ const NEXT_DAY = `($2::date + 1 + make_interval(hours => $3)) AT TIME ZONE 'Asia
  * 台账：按状态分栏。待办（电话待ち/确认中/派遣中/精算待ち）不限日期——没处理完的单不能因为过了营业日就消失；
  * 確定单分本营业日与以后；终止单只列本营业日内结束的。
  */
-export async function getLedger(viewer: SessionUser, shop: ShopScope, businessDate: string): Promise<LedgerColumns | null> {
+export async function getLedger(
+  viewer: SessionUser,
+  shop: ShopScope,
+  businessDate: string,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<LedgerColumns | null> {
   if (!canAccessShop(viewer, shop)) return null;
   const rows = (
     await query<RawLedgerRow>(
@@ -144,7 +159,7 @@ export async function getLedger(viewer: SessionUser, shop: ShopScope, businessDa
         ORDER BY coalesce(t.deadline_at, b.starts_at), b.starts_at, b.booking_no`,
       [shop.id, businessDate, shop.dayCutoffHour, TERMINAL_STATUSES],
     )
-  ).map(toRow);
+  ).map((r) => toRow(r, locale));
 
   const dayEnd = fromBusinessMinutes(addDays(businessDate, 1), shop.dayCutoffHour * 60);
   const cols: LedgerColumns = {
@@ -209,7 +224,14 @@ export type BookingDetail = LedgerRow & {
     firstVisit: boolean;
     lines: QuoteLine[];
   };
-  attempts: { id: number; calledAt: Date; result: CallResult; staffName: string; nextContactAt: Date | null; note: string | null }[];
+  attempts: {
+    id: number;
+    calledAt: Date;
+    result: CallResult;
+    staffName: string;
+    nextContactAt: Date | null;
+    note: string | null;
+  }[];
   events: {
     id: number;
     kind: string;
@@ -235,7 +257,12 @@ export type BookingDetail = LedgerRow & {
   alertAcked: boolean;
 };
 
-export async function getBookingDetail(viewer: SessionUser, shop: ShopScope, bookingId: string): Promise<BookingDetail | null> {
+export async function getBookingDetail(
+  viewer: SessionUser,
+  shop: ShopScope,
+  bookingId: string,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<BookingDetail | null> {
   if (!canAccessShop(viewer, shop) || !isUuid(bookingId)) return null;
   const [raw] = await query<
     RawLedgerRow & {
@@ -264,9 +291,9 @@ export async function getBookingDetail(viewer: SessionUser, shop: ShopScope, boo
       acked: boolean;
     }
   >(
-    `SELECT x.*, hs.name AS home_shop_name, b.customer_note, b.hold_expires_at, b.claimed_by, b.shop_id,
+    `SELECT x.*, fs_l10n(hs.name, hs.name_zh, $3) AS home_shop_name, b.customer_note, b.hold_expires_at, b.claimed_by, b.shop_id,
             cb.display_name AS confirmed_by_name, b.confirmed_at, db.display_name AS dispatched_by_name, b.dispatched_at,
-            b.actual_end_at, da.name AS area_name,
+            b.actual_end_at, fs_l10n(da.name, da.name_zh, $3) AS area_name,
             q.id AS quote_id, q.price_book_version, q.course_id, q.course_minutes, q.nomination_code, q.option_ids,
             q.extension_minutes, q.dispatch_area_id, q.first_visit, q.lines, ps.net_yen,
             EXISTS (SELECT 1 FROM booking_alert_acks k WHERE k.booking_id = b.id) AS acked
@@ -278,11 +305,18 @@ export async function getBookingDetail(viewer: SessionUser, shop: ShopScope, boo
        LEFT JOIN users cb ON cb.id = b.confirmed_by
        LEFT JOIN users db ON db.id = b.dispatched_by
        LEFT JOIN shop_dispatch_areas da ON da.id = b.dispatch_area_id`,
-    [shop.id, bookingId],
+    [shop.id, bookingId, locale],
   );
   if (!raw) return null;
   const [attempts, events, payments, reveals] = await Promise.all([
-    query<{ id: string; called_at: Date; result: CallResult; display_name: string; next_contact_at: Date | null; note: string | null }>(
+    query<{
+      id: string;
+      called_at: Date;
+      result: CallResult;
+      display_name: string;
+      next_contact_at: Date | null;
+      note: string | null;
+    }>(
       `SELECT a.id, a.called_at, a.result, u.display_name, a.next_contact_at, a.note
          FROM booking_call_attempts a JOIN users u ON u.id = a.staff_id
         WHERE a.booking_id = $1 ORDER BY a.id`,
@@ -326,7 +360,7 @@ export async function getBookingDetail(viewer: SessionUser, shop: ShopScope, boo
     ),
   ]);
   return {
-    ...toRow(raw),
+    ...toRow(raw, locale),
     shopId: raw.shop_id,
     homeShopName: raw.home_shop_name,
     customerNote: raw.customer_note,
@@ -483,7 +517,13 @@ export async function listMissedCallAlerts(viewer: SessionUser, shop: ShopScope)
   }));
 }
 
-export async function ackMissedCallAlert(c: PoolClient, shopId: string, bookingId: string, managerId: string, note: string | null) {
+export async function ackMissedCallAlert(
+  c: PoolClient,
+  shopId: string,
+  bookingId: string,
+  managerId: string,
+  note: string | null,
+) {
   const { rowCount } = await c.query(
     `INSERT INTO booking_alert_acks (booking_id, acked_by, note)
      SELECT id, $3, $4 FROM bookings WHERE id = $1 AND shop_id = $2 AND status = 'expired_store_unhandled'

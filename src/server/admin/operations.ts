@@ -113,8 +113,7 @@ async function withBooking<T>(
 
 // ───────────────────────── 电话确认 ─────────────────────────
 
-export const claimBooking = (v: SessionUser, s: ShopScope, id: string) =>
-  withBooking(v, s, id, (c) => kernel.claim(c, id, v.id));
+export const claimBooking = (v: SessionUser, s: ShopScope, id: string) => withBooking(v, s, id, (c) => kernel.claim(c, id, v.id));
 
 /** 放弃认领：回到电话待ち队列，让别的店员接手。只有认领人本人或店长可放弃。 */
 export const releaseClaim = (v: SessionUser, s: ShopScope, id: string) =>
@@ -144,7 +143,9 @@ export const logCallAttempt = (
 /** 确认：必须先有一条「接通」记录，且四项复述（时间・コース・总价・取消规则）都已勾选。 */
 export const confirmBooking = (v: SessionUser, s: ShopScope, id: string, readback: ReadbackChecks) =>
   withBooking(v, s, id, async (c) => {
-    const { rows } = await c.query(`SELECT 1 FROM booking_call_attempts WHERE booking_id = $1 AND result = 'connected' LIMIT 1`, [id]);
+    const { rows } = await c.query(`SELECT 1 FROM booking_call_attempts WHERE booking_id = $1 AND result = 'connected' LIMIT 1`, [
+      id,
+    ]);
     if (!rows[0]) throw new AdminError({ code: "invalid", reason: "need_connected_call" });
     await kernel.confirm(c, id, v.id, readbackComplete(readback));
   });
@@ -194,7 +195,12 @@ export const flagSafetyCheck = (v: SessionUser, s: ShopScope, id: string, note: 
 
 // ───────────────────────── 实收（精算） ─────────────────────────
 
-export type PaymentInput = { kind: "receive" | "refund"; method: "cash" | "card" | "other"; amountYen: number; note: string | null };
+export type PaymentInput = {
+  kind: "receive" | "refund";
+  method: "cash" | "card" | "other";
+  amountYen: number;
+  note: string | null;
+};
 
 export const recordPayment = (v: SessionUser, s: ShopScope, id: string, p: PaymentInput) =>
   withBooking(v, s, id, async (c) => {
@@ -246,7 +252,8 @@ const toQuoteInput = (d: QuoteDraft) => ({
   firstVisit: d.firstVisit,
 });
 
-const endOf = (d: QuoteDraft, q: Quote) => new Date(d.startsAt.getTime() + q.courseMinutes * 60_000 + d.extensionMinutes * 60_000);
+const endOf = (d: QuoteDraft, q: Quote) =>
+  new Date(d.startsAt.getTime() + q.courseMinutes * 60_000 + d.extensionMinutes * 60_000);
 
 // ───────────────────────── 电话/现场入单 ─────────────────────────
 

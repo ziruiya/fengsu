@@ -13,6 +13,7 @@ import { readFlash } from "../../flash";
 import type { Locale } from "@/i18n/config";
 import { getLocale } from "@/i18n/server";
 import { adminMessages, type AdminMessages } from "@/i18n/messages/admin";
+import { lineLabel } from "@/i18n/content";
 import {
   ackAlertAction,
   claimAction,
@@ -48,7 +49,7 @@ async function BookingContent({ params, searchParams }: PageProps<"/admin/shops/
   const T = t.booking;
   const money = (n: number) => yen(n, locale);
   const { ok, err } = await readFlash(searchParams);
-  const b = await getBookingDetail(user, shopScope(shop), bookingId);
+  const b = await getBookingDetail(user, shopScope(shop), bookingId, locale);
   // 别店的单与不存在的单一样：404（验收⑧）
   if (!b) notFound();
   const canOperate = canAccessShop(user, { id: shop.id, corporationId: shop.corporation_id }, ["staff", "manager"]);
@@ -165,7 +166,7 @@ async function BookingContent({ params, searchParams }: PageProps<"/admin/shops/
             <tbody>
               {b.quote.lines.map((l, i) => (
                 <tr key={i}>
-                  <td>{l.label}</td>
+                  <td>{lineLabel(l, locale)}</td>
                   <td className="text-right">{money(l.amountYen)}</td>
                 </tr>
               ))}

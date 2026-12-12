@@ -68,11 +68,11 @@ export async function loadUserBySessionToken(token: string): Promise<SessionUser
 }
 
 /** 该用户在管理端可见的店铺（staff/manager=被授权的店；hq/finance=本法人全部店） */
-export async function listAccessibleShops(user: SessionUser): Promise<Pick<ShopRow, "id" | "slug" | "name" | "corporation_id">[]> {
+export async function listAccessibleShops(user: SessionUser): Promise<Pick<ShopRow, "id" | "slug" | "name" | "name_zh" | "corporation_id">[]> {
   const corpWide = user.roles.some((g) => CORP_SCOPED_ROLES.includes(g.role));
   const shopIds = user.roles.filter((g) => g.shopId).map((g) => g.shopId as string);
   return query(
-    `SELECT id, slug, name, corporation_id FROM shops
+    `SELECT id, slug, name, name_zh, corporation_id FROM shops
       WHERE corporation_id = $1 AND ($2::boolean OR id = ANY($3::uuid[]))
       ORDER BY slug`,
     [user.corporationId, corpWide, shopIds],

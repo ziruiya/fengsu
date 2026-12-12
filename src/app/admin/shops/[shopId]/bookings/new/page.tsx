@@ -21,6 +21,7 @@ import { readFlash } from "../../flash";
 import { submitPhoneOrder, submitReschedule } from "./actions";
 import { getLocale } from "@/i18n/server";
 import { adminMessages } from "@/i18n/messages/admin";
+import { l10n, lineLabel } from "@/i18n/content";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: adminMessages[await getLocale()].titles.newBooking };
@@ -55,7 +56,7 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
   const base = `/admin/shops/${shop.id}`;
 
   const rescheduleId = one(sp.reschedule);
-  const original = rescheduleId && isUuid(rescheduleId) ? await getBookingDetail(user, scope, rescheduleId) : null;
+  const original = rescheduleId && isUuid(rescheduleId) ? await getBookingDetail(user, scope, rescheduleId, locale) : null;
   if (rescheduleId && (!original || !["hold_awaiting_call", "calling", "confirmed"].includes(original.status))) {
     return (
       <AdminShell user={user} shop={shop} active="new" locale={locale}>
@@ -203,7 +204,7 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                   <option value="">{N.select}</option>
                   {catalog.book.courses.map((c) => (
                     <option key={c.courseId} value={c.courseId}>
-                      {c.name}（{t.minutes(c.minutes)}）{money(c.amountYen)}
+                      {l10n(c.name, c.nameZh, locale)}（{t.minutes(c.minutes)}）{money(c.amountYen)}
                     </option>
                   ))}
                 </select>
@@ -236,7 +237,7 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                     <option value="">{N.select}</option>
                     {catalog.book.areaFees.map((a) => (
                       <option key={a.dispatchAreaId} value={a.dispatchAreaId}>
-                        {N.areaFee(a.name, money(a.amountYen))}
+                        {N.areaFee(l10n(a.name, a.nameZh, locale), money(a.amountYen))}
                       </option>
                     ))}
                   </select>
@@ -254,7 +255,7 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                   {catalog.book.options.map((o) => (
                     <label key={o.optionId} className="flex items-center gap-1 text-sm">
                       <input type="checkbox" name="opt" value={o.optionId} defaultChecked={v.opts.includes(o.optionId)} />
-                      {o.name} {money(o.amountYen)}
+                      {l10n(o.name, o.nameZh, locale)} {money(o.amountYen)}
                       {o.includedFromCourseMinutes && (
                         <span className="text-xs text-gray-500">{N.freeFrom(o.includedFromCourseMinutes)}</span>
                       )}
@@ -282,7 +283,7 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                 <tbody>
                   {q.lines.map((l, i) => (
                     <tr key={i}>
-                      <td className="pr-6">{l.label}</td>
+                      <td className="pr-6">{lineLabel(l, locale)}</td>
                       <td className="text-right">{money(l.amountYen)}</td>
                     </tr>
                   ))}
@@ -292,7 +293,9 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                   </tr>
                 </tbody>
               </table>
-              {catalog.book.extraCostNote && <p className="text-xs text-gray-600">{catalog.book.extraCostNote}</p>}
+              {catalog.book.extraCostNote && (
+                <p className="text-xs text-gray-600">{l10n(catalog.book.extraCostNote, catalog.book.extraCostNoteZh, locale)}</p>
+              )}
 
               <form action={original ? submitReschedule : submitPhoneOrder} className="space-y-3">
                 <input type="hidden" name="shopId" value={shop.id} />

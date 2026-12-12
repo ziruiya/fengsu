@@ -1,8 +1,10 @@
 import { query } from "../db";
 import { canAccessShop, type SessionUser } from "../authz";
 import type { BookingChannel, BookingStatus } from "../booking/kernel";
-import type { LineKind, NominationCode } from "../pricing/engine";
-import { TERMINAL_STATUSES, type ShopScope } from "./ledger";
+import type { LineKind, NominationCode, QuoteLine } from "../pricing/engine";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
+import { lineLabel } from "@/i18n/content";
+import { summarize, TERMINAL_STATUSES, type ShopScope } from "./ledger";
 
 /**
  * 基础日报（计划书 §5.2 财务报表一期部分、§15.4 营收记勤務店）。
@@ -39,7 +41,12 @@ export type DailyReport = {
 const DAY = `b.starts_at >= ($2::date + make_interval(hours => $3)) AT TIME ZONE 'Asia/Tokyo'
          AND b.starts_at <  ($2::date + 1 + make_interval(hours => $3)) AT TIME ZONE 'Asia/Tokyo'`;
 
-export async function getDailyReport(viewer: SessionUser, shop: ShopScope, businessDate: string): Promise<DailyReport | null> {
+export async function getDailyReport(
+  viewer: SessionUser,
+  shop: ShopScope,
+  businessDate: string,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<DailyReport | null> {
   if (!canAccessShop(viewer, shop) || !/^\d{4}-\d{2}-\d{2}$/.test(businessDate)) return null;
   const params = [shop.id, businessDate, shop.dayCutoffHour];
 
@@ -52,7 +59,7 @@ export async function getDailyReport(viewer: SessionUser, shop: ShopScope, busin
     is_ouen: boolean;
     total_yen: number;
     nomination_code: NominationCode;
-    lines: { kind: LineKind; label: string; amountYen: number }[];
+    lines: QuoteLine[];
     received_yen: number;
     refunded_yen: number;
   }>(
@@ -117,13 +124,21 @@ export async function getDailyReport(viewer: SessionUser, shop: ShopScope, busin
       r.byLineKind[l.kind] = (r.byLineKind[l.kind] ?? 0) + l.amountYen;
       const bucket = l.kind === "course" ? courses : l.kind === "option" ? options : null;
       if (bucket) {
-        const x = bucket.get(l.label) ?? { label: l.label, count: 0, amountYen: 0 };
+        const label = lineLabel(l, locale);
+        const x = bucket.get(label) ?? { label, count: 0, amountYen: 0 };
         x.count += 1;
         x.amountYen += l.amountYen;
-        bucket.set(l.label, x);
+        bucket.set(label, x);
       }
     }
-    const c = casts.get(b.cast_id) ?? { castId: b.cast_id, stageName: b.stage_name, isOuen: b.is_ouen, completed: 0, revenueYen: 0, nominated: 0 };
+    const c = casts.get(b.cast_id) ?? {
+      castId: b.cast_id,
+      stageName: b.stage_name,
+      isOuen: b.is_ouen,
+      completed: 0,
+      revenueYen: 0,
+      nominated: 0,
+    };
     c.completed += 1;
     c.revenueYen += b.total_yen;
     if (b.nomination_code !== "free") c.nominated += 1;
@@ -167,7 +182,14 @@ export type DispatchBoardRow = {
  * 派单与在途看板：本营业日（及之前未结束的）確定待派、派遣中、対応中。
  * 只看本店的单；下一单也只找本店的（她在他店的单不暴露，§15.5）。
  */
-export async function getDispatchBoard(viewer: SessionUser, shop: ShopScope, businessDate: string): Promise<DispatchBoardRow[] | null> {
+const BOARD_KINDS = new Set(["course", "option", "extension"]);
+
+export async function getDispatchBoard(
+  viewer: SessionUser,
+  shop: ShopScope,
+  businessDate: string,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<DispatchBoardRow[] | null> {
   if (!canAccessShop(viewer, shop)) return null;
   const rows = await query<{
     id: string;
@@ -178,16 +200,14 @@ export async function getDispatchBoard(viewer: SessionUser, shop: ShopScope, bus
     is_ouen: boolean;
     starts_at: Date;
     ends_at: Date;
-    summary: string | null;
+    summary_lines: QuoteLine[];
     dispatched_at: Date | null;
     next_id: string | null;
     next_no: string | null;
     next_starts_at: Date | null;
   }>(
     `SELECT b.id, b.booking_no, b.status, b.cast_id, c.stage_name, b.is_ouen, b.starts_at, b.ends_at, b.dispatched_at,
-            (SELECT string_agg(l->>'label', '・' ORDER BY ord)
-               FROM jsonb_array_elements(q.lines) WITH ORDINALITY AS t(l, ord)
-              WHERE l->>'kind' IN ('course', 'option', 'extension')) AS summary,
+            q.lines AS summary_lines,
             n.id AS next_id, n.booking_no AS next_no, n.starts_at AS next_starts_at
        FROM bookings b
        JOIN casts c ON c.id = b.cast_id
@@ -212,7 +232,7 @@ export async function getDispatchBoard(viewer: SessionUser, shop: ShopScope, bus
     isOuen: r.is_ouen,
     startsAt: r.starts_at,
     endsAt: r.ends_at,
-    summary: r.summary ?? "",
+    summary: summarize(r.summary_lines ?? [], locale, BOARD_KINDS),
     dispatchedAt: r.dispatched_at,
     nextBooking: r.next_id ? { id: r.next_id, bookingNo: Number(r.next_no), startsAt: r.next_starts_at as Date } : null,
   }));

@@ -98,7 +98,11 @@ export async function publishAction(f: FormData): Promise<void> {
       target = withFlash(pricesPath(shop.id, bookId), "ok", `published|${r.version}|${formatTokyo(r.effectiveFrom)}`);
     } catch (err) {
       const bad = err instanceof Error && err.message === "bad datetime";
-      target = withFlash(pricesPath(shop.id, bookId), "err", describe(bad ? new PriceAdminError("INVALID", ["invalid.number"]) : err));
+      target = withFlash(
+        pricesPath(shop.id, bookId),
+        "err",
+        describe(bad ? new PriceAdminError("INVALID", ["invalid.number"]) : err),
+      );
     }
   }
   redirect(target);

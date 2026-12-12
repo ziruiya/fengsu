@@ -36,7 +36,7 @@ async function DailyReportContent({ params, searchParams }: PageProps<"/admin/sh
   const today = businessDateOf(new Date(), shop.day_cutoff_hour);
   const date = typeof sp.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
   const scope = shopScope(shop);
-  const [r, ouenOut] = await Promise.all([getDailyReport(user, scope, date), getOuenOutReport(user, scope, date, date)]);
+  const [r, ouenOut] = await Promise.all([getDailyReport(user, scope, date, locale), getOuenOutReport(user, scope, date, date)]);
   if (!r) return null;
   const base = `/admin/shops/${shop.id}/reports/daily`;
 

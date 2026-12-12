@@ -34,7 +34,7 @@ async function LedgerContent({ params, searchParams }: PageProps<"/admin/shops/[
   await sweepExpiredHolds();
   const scope = shopScope(shop);
   const today = businessDateOf(new Date(), shop.day_cutoff_hour);
-  const [cols, feed] = await Promise.all([getLedger(user, scope, today), getLedgerFeed(user, scope, null)]);
+  const [cols, feed] = await Promise.all([getLedger(user, scope, today, locale), getLedgerFeed(user, scope, null)]);
   if (!cols || !feed) return null;
   const now = new Date().getTime();
   const base = `/admin/shops/${shop.id}`;

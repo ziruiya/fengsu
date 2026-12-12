@@ -19,7 +19,10 @@ export function parseDraftForm(f: FormData): { input: DraftInput; problems: stri
   };
   const all = (k: string) => f.getAll(k).map((v) => (typeof v === "string" ? v.trim() : ""));
   const num = (raw: string): number => {
-    const s = raw.replace(/[,，円\s]/g, "").replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/^[−ー]/, "-");
+    const s = raw
+      .replace(/[,，円\s]/g, "")
+      .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
+      .replace(/^[−ー]/, "-");
     if (!/^-?\d+$/.test(s)) {
       problems.push("invalid.number");
       return NaN;
@@ -34,8 +37,9 @@ export function parseDraftForm(f: FormData): { input: DraftInput; problems: stri
       return NaN;
     }
   };
-  const idsWith = (prefix: string) =>
-    [...new Set([...f.keys()].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)))];
+  const idsWith = (prefix: string) => [
+    ...new Set([...f.keys()].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length))),
+  ];
 
   const courses = idsWith("c_sell_").map((id) => ({ courseId: id, amountYen: num(str(`c_amt_${id}`)) }));
   const nominations = NOMINATION_CODES.filter((c) => str(`n_${c}`) !== "").map((code) => ({

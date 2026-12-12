@@ -86,12 +86,12 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
   const base = `/admin/shops/${shop.id}`;
 
   const [shifts, approvals, followups, absences, casts, shops] = await Promise.all([
-    listShopShifts(user, scope, dayStart(week), dayStart(weekEnd)),
+    listShopShifts(user, scope, dayStart(week), dayStart(weekEnd), locale),
     listPendingApprovals(getPool(), shop.id),
     listFollowups(user, scope),
     listAbsences(user, scope, dayStart(week), dayStart(weekEnd)),
-    canOperate ? listCastsForShiftEntry(user, scope) : Promise.resolve(null),
-    isManager ? listCorporationShops(user) : Promise.resolve([]),
+    canOperate ? listCastsForShiftEntry(user, scope, locale) : Promise.resolve(null),
+    isManager ? listCorporationShops(user, locale) : Promise.resolve([]),
   ]);
   const rows = shifts ?? [];
   const objections = rows.filter((r) => r.castResponse === "objected" && (r.status === "confirmed" || r.status === "requested"));

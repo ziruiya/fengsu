@@ -6,6 +6,7 @@ import * as d from "../dispatch/shifts";
 import { DispatchError } from "../dispatch/shifts";
 import { AdminError, adminErrorCode } from "./operations";
 import { isUuid, type ShopScope } from "./ledger";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 
 /**
  * 出勤管理（计划书 §5.2 班表/出勤、§15.2 応援）。管理端只做权限与范围判断，
@@ -52,6 +53,7 @@ export async function listShopShifts(
   shop: ShopScope,
   from: Date,
   to: Date,
+  locale: Locale = DEFAULT_LOCALE,
 ): Promise<AdminShiftRow[] | null> {
   if (!canAccessShop(viewer, shop)) return null;
   const rows = await query<{
@@ -79,7 +81,8 @@ export async function listShopShifts(
     cr_host: Date | null;
     cr_home: Date | null;
   }>(
-    `SELECT sh.id, sh.cast_id, c.stage_name, sh.shop_id, ws.name AS shop_name, sh.home_shop_id, hs.name AS home_shop_name,
+    `SELECT sh.id, sh.cast_id, c.stage_name, sh.shop_id, fs_l10n(ws.name, ws.name_zh, $4) AS shop_name, sh.home_shop_id,
+            fs_l10n(hs.name, hs.name_zh, $4) AS home_shop_name,
             sh.is_ouen, lower(sh.period) AS lo, upper(sh.period) AS hi, sh.status, sh.host_approved_at, sh.home_approved_at,
             sh.cast_response, sh.cast_response_note, u.display_name AS entered_by_name,
             (u.cast_id IS NOT NULL AND u.cast_id = sh.cast_id) AS entered_by_cast, sh.proxy_reason, sh.rejected_note,
@@ -93,7 +96,7 @@ export async function listShopShifts(
       WHERE (sh.shop_id = $1 OR (sh.is_ouen AND sh.home_shop_id = $1))
         AND sh.period && tstzrange($2, $3)
       ORDER BY lower(sh.period), c.sort, c.stage_name`,
-    [shop.id, from, to],
+    [shop.id, from, to, locale],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -128,7 +131,7 @@ export async function listShopShifts(
 }
 
 /** 代打/応援登记时可选的女孩：本店所属 + 同法人他店所属（借用＝応援） */
-export async function listCastsForShiftEntry(viewer: SessionUser, shop: ShopScope) {
+export async function listCastsForShiftEntry(viewer: SessionUser, shop: ShopScope, locale: Locale = DEFAULT_LOCALE) {
   if (!canAccessShop(viewer, shop, ["staff", "manager"])) return null;
   return query<{
     id: string;
@@ -136,19 +139,20 @@ export async function listCastsForShiftEntry(viewer: SessionUser, shop: ShopScop
     home_shop_id: string;
     home_shop_name: string;
   }>(
-    `SELECT c.id, c.stage_name, c.home_shop_id, s.name AS home_shop_name
+    `SELECT c.id, c.stage_name, c.home_shop_id, fs_l10n(s.name, s.name_zh, $3) AS home_shop_name
        FROM casts c JOIN shops s ON s.id = c.home_shop_id
       WHERE c.corporation_id = $1 AND c.status = 'active'
       ORDER BY (c.home_shop_id <> $2), s.slug, c.sort, c.stage_name`,
-    [shop.corporationId, shop.id],
+    [shop.corporationId, shop.id, locale],
   );
 }
 
 /** 同法人的店铺（派出応援时选勤務店） */
-export async function listCorporationShops(viewer: SessionUser) {
-  return query<{ id: string; name: string }>(`SELECT id, name FROM shops WHERE corporation_id = $1 ORDER BY slug`, [
-    viewer.corporationId,
-  ]);
+export async function listCorporationShops(viewer: SessionUser, locale: Locale = DEFAULT_LOCALE) {
+  return query<{ id: string; name: string }>(
+    `SELECT id, fs_l10n(name, name_zh, $2) AS name FROM shops WHERE corporation_id = $1 ORDER BY slug`,
+    [viewer.corporationId, locale],
+  );
 }
 
 export type AbsenceRow = {

@@ -9,6 +9,7 @@ import { Loading } from "@/components/admin/AdminShell";
 import { HTML_LANG } from "@/i18n/config";
 import { getLocale } from "@/i18n/server";
 import { adminMessages } from "@/i18n/messages/admin";
+import { l10n } from "@/i18n/content";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: adminMessages[await getLocale()].titles.index };
@@ -36,7 +37,7 @@ async function AdminHomeContent() {
           {shops.map((s) => (
             <li key={s.id}>
               <Link href={`/admin/shops/${s.id}`} className="block rounded border p-3 hover:bg-gray-50">
-                {s.name}
+                {l10n(s.name, s.name_zh, locale)}
               </Link>
             </li>
           ))}
