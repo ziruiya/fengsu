@@ -1,0 +1,134 @@
+/**
+ * 东京时区与 30 小时制工具。
+ *
+ * 约定：
+ * - 全系统以 Asia/Tokyo 为准。日本自 1951 年起无夏令时，因此固定 UTC+9 换算是精确的；
+ *   测试里另用 Intl 的 Asia/Tokyo 交叉验证。
+ * - 「营业日」(businessDate) 以店铺的切换时刻 cutoffHour（默认 6）为界：
+ *   JST 2026-12-13 03:30 属于营业日 2026-12-12，30 小时制表记为 27:30。
+ * - 「营业分钟」(businessMinutes) = 自营业日 0:00（JST）起算的分钟数，可超过 1440，上限 30h = 1800。
+ * - 数据库里存的永远是 timestamptz（绝对时刻），30 小时制只用于输入与显示。
+ */
+
+export const TOKYO_TZ = "Asia/Tokyo";
+const OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const MAX_BUSINESS_MINUTES = 30 * 60;
+export const DEFAULT_CUTOFF_HOUR = 6;
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const HM_RE = /^(\d{1,2}):(\d{2})$/;
+
+function pad(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/** "YYYY-MM-DD" → 该日 JST 0:00 的 epoch 毫秒 */
+function jstMidnightMs(date: string): number {
+  const m = DATE_RE.exec(date);
+  if (!m) throw new Error(`invalid date: ${date}`);
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const ms = Date.UTC(y, mo - 1, d) - OFFSET_MS;
+  // 拒绝 2026-02-30 这类会被 Date.UTC 悄悄进位的日期
+  if (formatDateUtcShifted(ms + OFFSET_MS) !== date) throw new Error(`invalid date: ${date}`);
+  return ms;
+}
+
+/** 已加上 +9h 的毫秒 → "YYYY-MM-DD"（按 UTC 读取字段） */
+function formatDateUtcShifted(shiftedMs: number): string {
+  const d = new Date(shiftedMs);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+/** 日历日加减 */
+export function addDays(date: string, days: number): string {
+  return formatDateUtcShifted(jstMidnightMs(date) + OFFSET_MS + days * DAY_MS);
+}
+
+/** 某时刻在东京的日历日期 "YYYY-MM-DD" */
+export function tokyoCalendarDate(instant: Date): string {
+  return formatDateUtcShifted(instant.getTime() + OFFSET_MS);
+}
+
+/** 某时刻在东京的 "YYYY-MM-DD HH:mm"（24 小时制，日历日） */
+export function formatTokyo(instant: Date): string {
+  const d = new Date(instant.getTime() + OFFSET_MS);
+  return `${formatDateUtcShifted(d.getTime())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/** 某时刻属于哪个营业日 */
+export function businessDateOf(instant: Date, cutoffHour = DEFAULT_CUTOFF_HOUR): string {
+  return tokyoCalendarDate(new Date(instant.getTime() - cutoffHour * 60 * 60 * 1000));
+}
+
+/** 某时刻相对营业日 0:00 的分钟数（营业日由 cutoffHour 决定，结果落在 [cutoff*60, cutoff*60+1440)） */
+export function businessMinutesOf(instant: Date, cutoffHour = DEFAULT_CUTOFF_HOUR): {
+  businessDate: string;
+  minutes: number;
+} {
+  const businessDate = businessDateOf(instant, cutoffHour);
+  const minutes = Math.floor((instant.getTime() - jstMidnightMs(businessDate)) / 60000);
+  return { businessDate, minutes };
+}
+
+/** 营业日 + 营业分钟 → 绝对时刻 */
+export function fromBusinessMinutes(businessDate: string, minutes: number): Date {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > MAX_BUSINESS_MINUTES) {
+    throw new Error(`business minutes out of range (0..${MAX_BUSINESS_MINUTES}): ${minutes}`);
+  }
+  return new Date(jstMidnightMs(businessDate) + minutes * 60000);
+}
+
+/** "27:30" → 1650。接受 0:00〜30:00。 */
+export function parseHourLabel(label: string): number {
+  const m = HM_RE.exec(label.trim());
+  if (!m) throw new Error(`invalid time label: ${label}`);
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (min >= 60) throw new Error(`invalid time label: ${label}`);
+  const total = h * 60 + min;
+  if (total > MAX_BUSINESS_MINUTES) throw new Error(`time label beyond 30:00: ${label}`);
+  return total;
+}
+
+/** 1650 → "27:30" */
+export function formatHourLabel(minutes: number): string {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > MAX_BUSINESS_MINUTES) {
+    throw new Error(`business minutes out of range: ${minutes}`);
+  }
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+
+/** 绝对时刻 → 相对给定营业日的 30 小时制表记（如 2026-12-13 03:30 JST 相对 12-12 → "27:30"） */
+export function toHourLabel(instant: Date, businessDate: string): string {
+  const minutes = Math.round((instant.getTime() - jstMidnightMs(businessDate)) / 60000);
+  return formatHourLabel(minutes);
+}
+
+/** 营业时间区间文案：720,1770 → "12:00〜29:30" */
+export function formatBusinessHours(openMinute: number, closeMinute: number): string {
+  return `${formatHourLabel(openMinute)}〜${formatHourLabel(closeMinute)}`;
+}
+
+/** 营业日内的时间格（开始分钟列表），[open, close) 以 slot 为步长 */
+export function businessSlots(openMinute: number, closeMinute: number, slotMinutes: number): number[] {
+  if (slotMinutes <= 0) throw new Error("slotMinutes must be positive");
+  const out: number[] = [];
+  for (let m = openMinute; m + slotMinutes <= closeMinute; m += slotMinutes) out.push(m);
+  return out;
+}
+
+const WEEKDAYS_JA = ["日", "月", "火", "水", "木", "金", "土"] as const;
+
+/** "2026-12-12" → "12/12(土)" */
+export function formatBusinessDateShort(date: string): string {
+  const ms = jstMidnightMs(date) + OFFSET_MS;
+  const d = new Date(ms);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WEEKDAYS_JA[d.getUTCDay()]})`;
+}
+
+/** 显示用：能用 30 小时制表记就用，超出范围（异常数据）则退回东京日历时刻，绝不抛错 */
+export function displayHourLabel(instant: Date, businessDate: string): string {
+  const minutes = Math.round((instant.getTime() - jstMidnightMs(businessDate)) / 60000);
+  return minutes >= 0 && minutes <= MAX_BUSINESS_MINUTES ? formatHourLabel(minutes) : formatTokyo(instant);
+}

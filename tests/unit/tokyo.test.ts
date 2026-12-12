@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import {
+  addDays,
+  businessDateOf,
+  businessMinutesOf,
+  businessSlots,
+  formatBusinessDateShort,
+  formatBusinessHours,
+  formatHourLabel,
+  formatTokyo,
+  fromBusinessMinutes,
+  parseHourLabel,
+  toHourLabel,
+} from "@/lib/time/tokyo";
+
+const at = (iso: string) => new Date(iso);
+
+describe("营业日（切换时刻 6:00）", () => {
+  it("JST 凌晨 3:30 属于前一营业日", () => {
+    // 2026-12-13 03:30 JST = 2026-12-12 18:30Z
+    expect(businessDateOf(at("2026-12-12T18:30:00Z"))).toBe("2026-12-12");
+  });
+  it("JST 6:00 整点切到新营业日", () => {
+    expect(businessDateOf(at("2026-12-12T20:59:59Z"))).toBe("2026-12-12"); // 05:59:59 JST
+    expect(businessDateOf(at("2026-12-12T21:00:00Z"))).toBe("2026-12-13"); // 06:00 JST
+  });
+  it("切换时刻可逐店配置", () => {
+    expect(businessDateOf(at("2026-12-12T19:30:00Z"), 4)).toBe("2026-12-13"); // 04:30 JST, cutoff 4
+    expect(businessDateOf(at("2026-12-12T19:30:00Z"), 5)).toBe("2026-12-12");
+  });
+  it("跨月跨年", () => {
+    // 2027-01-01 02:00 JST → 营业日 2026-12-31
+    expect(businessDateOf(at("2026-12-31T17:00:00Z"))).toBe("2026-12-31");
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
+  });
+});
+
+describe("30 小时制", () => {
+  it("表记与解析互逆", () => {
+    expect(parseHourLabel("27:30")).toBe(1650);
+    expect(parseHourLabel("30:00")).toBe(1800);
+    expect(formatHourLabel(1770)).toBe("29:30");
+    expect(formatHourLabel(0)).toBe("00:00");
+    for (const m of [0, 1, 359, 720, 1439, 1440, 1799, 1800]) {
+      expect(parseHourLabel(formatHourLabel(m))).toBe(m);
+    }
+  });
+  it("拒绝越界与非法输入", () => {
+    expect(() => parseHourLabel("30:30")).toThrow();
+    expect(() => parseHourLabel("12:60")).toThrow();
+    expect(() => parseHourLabel("abc")).toThrow();
+    expect(() => formatHourLabel(1801)).toThrow();
+    expect(() => fromBusinessMinutes("2026-02-30", 0)).toThrow();
+  });
+  it("营业日 + 27:30 = 次日 JST 03:30", () => {
+    const d = fromBusinessMinutes("2026-12-12", parseHourLabel("27:30"));
+    expect(d.toISOString()).toBe("2026-12-12T18:30:00.000Z");
+    expect(formatTokyo(d)).toBe("2026-12-13 03:30");
+    expect(toHourLabel(d, "2026-12-12")).toBe("27:30");
+  });
+  it("businessMinutesOf 与 fromBusinessMinutes 互逆", () => {
+    const d = at("2026-12-12T18:30:00Z");
+    const { businessDate, minutes } = businessMinutesOf(d);
+    expect(businessDate).toBe("2026-12-12");
+    expect(minutes).toBe(1650);
+    expect(fromBusinessMinutes(businessDate, minutes).getTime()).toBe(d.getTime());
+  });
+  it("营业时间文案与时间格", () => {
+    expect(formatBusinessHours(720, 1770)).toBe("12:00〜29:30");
+    const slots = businessSlots(720, 1770, 30);
+    expect(slots[0]).toBe(720);
+    expect(slots.at(-1)).toBe(1740);
+    expect(slots).toHaveLength(35);
+  });
+  it("日期短表记带星期", () => {
+    expect(formatBusinessDateShort("2026-12-12")).toBe("12/12(土)");
+  });
+});
+
+describe("与 Intl Asia/Tokyo 交叉验证", () => {
+  const fmt = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  it("一整年内每 7 小时抽样一致", () => {
+    const start = Date.UTC(2026, 0, 1);
+    for (let t = start; t < start + 366 * 86400000; t += 7 * 3600000) {
+      const d = new Date(t);
+      expect(formatTokyo(d)).toBe(fmt.format(d).replace("T", " "));
+    }
+  });
+});
