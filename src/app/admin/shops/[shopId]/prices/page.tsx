@@ -74,7 +74,7 @@ async function PricesContent({ params, searchParams }: Props) {
   const editable = canEdit && editor?.status === "draft";
 
   return (
-    <AdminShell user={user} shop={shop} active="prices">
+    <AdminShell user={user} shop={shop} active="prices" locale={locale}>
       <div lang={HTML_LANG[locale]} className="space-y-6">
       <header className="space-y-1">
         <h1 className="text-xl font-bold">{m.title}</h1>

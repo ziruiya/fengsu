@@ -68,13 +68,14 @@ export function AdminShell({
 }
 
 /**
- * 操作结果提示。?ok= / ?err= 里只有码（见 src/i18n/messages/admin.ts），按当前语言查文案；
+ * 操作结果提示。?ok= / ?err= 里只有码（见 src/i18n/messages/admin.ts），给 locale 时按当前语言查管理端词典：
  * 不认识的 ok 码不显示，不认识的 err 码显示通用文案。
+ * 不给 locale 时 ok/err 视为调用方已按自己的词典解析好的文案（料金画面用 messages/prices.ts 的 flashText）。
  */
-export function Flash({ ok: okCode, err: errCode, locale }: { ok?: string; err?: string; locale: Locale }) {
-  const t = adminMessages[locale];
-  const ok = okCode ? adminOkText(t, okCode) : null;
-  const err = errCode ? adminErrorText(t, errCode) : null;
+export function Flash({ ok: okIn, err: errIn, locale }: { ok?: string | null; err?: string | null; locale?: Locale }) {
+  const t = locale ? adminMessages[locale] : null;
+  const ok = okIn ? (t ? adminOkText(t, okIn) : okIn) : null;
+  const err = errIn ? (t ? adminErrorText(t, errIn) : errIn) : null;
   if (!ok && !err) return null;
   return (
     <p
