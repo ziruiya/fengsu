@@ -30,6 +30,7 @@
 | 数据访问 | **`pg` 直连 + 手写 SQL**，迁移为纯 SQL 文件 | 核心不变量（排他约束、跨表一致性外键、CHECK）必须原样写在 SQL 里；ORM 生成的迁移表达不了 `EXCLUDE`，反而要两处维护。迁移器很小（`src/server/migrate.ts`），按文件名顺序、每文件一个事务执行。 |
 | 鉴权 | 自建会话（DB 存令牌 SHA-256、httpOnly cookie）+ scrypt 口令 | 一期只有店员/女孩登录，客人免登录；角色与店铺范围是业务规则（第 4 节），放在 `src/server/authz.ts` 纯函数里可单测。每个页面/动作自行调用 `require*`，不依赖 layout 拦截。 |
 | 测试 | **Vitest**（单测 + 连真实 PG 的集成测试） | 区间约束、并发、店铺隔离必须对真实 PostgreSQL 测。集成测试用 `TEST_DATABASE_URL`（库名须含 `test`），每个文件重建 schema→迁移→种子。进程时区故意设为 UTC，保证代码不依赖服务器时区。 |
+| 图片处理 | **sharp** | 照片上传时转正并去掉 EXIF/GPS 等全部元数据，审核通过时生成多尺寸 webp（计划书 §9）。libvips 原生实现，速度与内存占用适合服务端；预编译包随 npm 安装，无需系统依赖。见 [docs/media.md](docs/media.md)。 |
 | 样式 | Tailwind CSS 4 | 手机优先、无需设计系统即可快速迭代。 |
 | 部署 | **未定**（假设：Node 22 容器 + 托管 PostgreSQL，东京区域） | 需与客户确认托管方与预算。应用无状态、`next build && next start` 即可运行；三环境（开发/测试/生产）用不同 `DATABASE_URL` 隔离。注意部分托管平台可能不允许成人内容，选型时须确认条款。 |
 
@@ -50,7 +51,7 @@ npm run db:migrate && npm run db:seed
 npm run dev                     # http://localhost:3000
 ```
 
-测试账号见 [docs/pilot-shops.md](docs/pilot-shops.md)。常用命令：`npm run lint` / `npm run typecheck` / `npm test` / `npm run build`。CI（`.github/workflows/ci.yml`）在 PostgreSQL 16 服务容器上依次跑这些。
+测试账号见 [docs/pilot-shops.md](docs/pilot-shops.md)。照片文件存于 `MEDIA_ROOT`（默认 `./media`），残留清扫：`npm run media:sweep`。常用命令：`npm run lint` / `npm run typecheck` / `npm test` / `npm run build`。CI（`.github/workflows/ci.yml`）在 PostgreSQL 16 服务容器上依次跑这些。
 
 ## 目录
 
@@ -65,7 +66,10 @@ src/lib/auth/         会话与鉴权（DAL，仅服务端）
 src/server/           数据访问、角色规则、种子
 src/server/booking/   预约内核入口
 src/server/pricing/   计价引擎
-src/server/dispatch/  班次审批（応援双店长）、请假停工、店员待办、结算与报表、空档
+src/server/dispatch/  班次审批（応援双店长）、请假停工、店员待办、结算与报表、空档、店间分账报表
+src/server/content/   资料/照片投稿与审核
+src/server/media/     媒体存储抽象与图片处理（去元数据、派生图）
+src/app/media/        公开派生图与私有母版的鉴权路由
 tests/unit/           纯函数单测
 tests/db/             连 PostgreSQL 的集成测试
 ```

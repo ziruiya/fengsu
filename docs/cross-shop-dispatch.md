@@ -54,7 +54,7 @@ requested ──(所需各侧店长都确认)──▶ confirmed ──(取消�
 - **バック按本人合同**：取服务开始时刻生效的 `cast_contracts` 版本，对快照的每一行按 `line_kind` 规则计算：`floor(金额 × rate_bp / 10000) + fixed_yen`，没有规则的行种不计。不因応援换店换公式。当时没有合同 → `back_yen` 为空（待补登后冲正再计提），日报 `back_pending` 计数。
 - **已结算不改写**：`settlement_reverse` 写反向分录；之后可 `settlement_accrue` 重算。
 
-## 4. 报表数据（二期出画面，数据先留全）
+## 4. 报表数据（数据先留全；本部的店间分账画面已出）
 
 | 视图 | 用途 |
 |---|---|
@@ -63,6 +63,11 @@ requested ──(所需各侧店长都确认)──▶ confirmed ──(取消�
 | `report_ouen_attendance` | 所属店能查到本店女孩去别店応援的人次（班次数、人数） |
 | `shift_pending_approvals` | 「待我店确认」：按 `awaiting_shop_id` 过滤即得某店店长要处理的确认与取消申请（作为勤務店侧或所属店侧） |
 | `cast_free_ranges(cast, shop, range)` | 某女孩在某店的空档 = 本店已生效班次 − 她在全连锁的占用（含缓冲）− 请假。A 店被约走的时段在 B 店的空档里自动没有 |
+
+**店间分账画面** `/admin/hq/reports`（`src/server/dispatch/inter-shop-report.ts`）：只给本部（hq）与财务（finance）。
+按日期范围（最长 1 年）显示所属店 × 勤務店 的营收（记勤務店）、件数、バック矩阵，以及応援明细（出勤回数、期间内去重人数）。
+CSV 导出单独授权：只给 finance，POST 且校验同源，每次写 `audit_logs(action='report.inter_shop.export', detail={from,to,rows})`；
+CSV 为 BOM 付き UTF-8，文本单元格做公式注入防护。是否真做店间分账仍待客户拍板，画面只出数。
 
 ## 5. 权限（§15.5）
 

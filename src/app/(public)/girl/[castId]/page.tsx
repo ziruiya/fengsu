@@ -13,6 +13,7 @@ import { addDays, displayHourLabel, formatBusinessDateShort, fromBusinessMinutes
 import { CastPriceTable } from "@/components/PriceTable";
 import { Avatar, Breadcrumbs, DateTabs, formatSizes, yen } from "@/components/guest/ui";
 import { CastTimetable } from "@/components/guest/Timetable";
+import { getPublicCastPhotos } from "@/server/content/submissions";
 
 /**
  * 女孩个人页：全连锁只有一个（计划书 §15.3）。出勤与时间表按「日期＋店铺」分段——
@@ -62,7 +63,7 @@ async function GirlContent({ params, searchParams }: PageProps<"/girl/[castId]">
 
   const shopIds = [...new Set([cast.homeShop.id, ...cast.shifts.map((s) => s.shopId)])];
   const shopNames = new Map([[cast.homeShop.id, cast.homeShop.name], ...cast.shifts.map((s) => [s.shopId, s.shopName] as const)]);
-  const [extras, segments, todaySegments, working, tables, phones] = await Promise.all([
+  const [extras, segments, todaySegments, working, tables, phones, photos] = await Promise.all([
     getCastExtras([cast.castId]).then((m) => m.get(cast.castId)),
     getCastDaySegments(cast.castId, date, now),
     date === days[0] ? null : getCastDaySegments(cast.castId, days[0], now),
@@ -74,6 +75,7 @@ async function GirlContent({ params, searchParams }: PageProps<"/girl/[castId]">
       }),
     ),
     query<{ id: string; phone: string }>(`SELECT id, phone FROM shops WHERE id = ANY($1::uuid[])`, [shopIds]),
+    getPublicCastPhotos(cast.castId),
   ]);
   const phoneMap = Object.fromEntries(phones.map((p) => [p.id, p.phone]));
 
@@ -98,7 +100,21 @@ async function GirlContent({ params, searchParams }: PageProps<"/girl/[castId]">
         ]}
       />
       <header className="flex gap-4">
-        <Avatar name={cast.stageName} shopName={cast.homeShop.name} size="lg" />
+        {photos[0] ? (
+          // 派生图已是多尺寸 webp，直接用 srcSet；不经 next/image，免得再生成一份下架时清不掉的缓存
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={photos[0].src}
+            srcSet={photos[0].srcSet}
+            sizes="8rem"
+            width={photos[0].width}
+            height={photos[0].height}
+            alt={photos[0].caption ?? `${cast.stageName}（${cast.homeShop.name}）`}
+            className="h-40 w-32 shrink-0 rounded object-cover"
+          />
+        ) : (
+          <Avatar name={cast.stageName} shopName={cast.homeShop.name} size="lg" />
+        )}
         <div className="space-y-1">
           {badge && <span className="inline-block rounded bg-accent px-2 py-0.5 text-xs font-bold text-white">{badge}</span>}
           <h1 className="text-2xl font-bold">
@@ -115,6 +131,27 @@ async function GirlContent({ params, searchParams }: PageProps<"/girl/[castId]">
           </p>
         </div>
       </header>
+      {photos.length > 1 && (
+        <section aria-label="写真">
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {photos.slice(1).map((p, i) => (
+              <li key={p.id}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={p.src}
+                  srcSet={p.srcSet}
+                  sizes="(min-width: 640px) 33vw, 50vw"
+                  width={p.width}
+                  height={p.height}
+                  alt={p.caption ?? `${cast.stageName}の写真 ${i + 2}`}
+                  loading="lazy"
+                  className="aspect-[3/4] w-full rounded object-cover"
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section>
         <h2 className="mb-2 font-bold">プロフィール</h2>

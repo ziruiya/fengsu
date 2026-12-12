@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth/session";
 import { listAccessibleShops } from "@/server/users";
 import { SignedInBar } from "@/components/SignedInBar";
+import { canViewInterShopReport } from "@/server/dispatch/inter-shop-report";
 
 export const metadata = { title: "管理画面" };
 
@@ -31,6 +32,13 @@ async function AdminHomeContent() {
             </li>
           ))}
         </ul>
+        {canViewInterShopReport(user) && (
+          <p className="mt-6 text-sm">
+            <Link href="/admin/hq/reports" className="underline">
+              店舗間精算レポート（所属店 × 勤務店）
+            </Link>
+          </p>
+        )}
       </main>
     </>
   );
