@@ -16,9 +16,9 @@ __pycache__/
 .venv/
 
 # local data & media (never commit real customer/girl data or photos)
-data/
-uploads/
-media/
+/data/
+/uploads/
+/media/
 *.db
 *.sqlite
 *.sqlite3
