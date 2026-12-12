@@ -1,5 +1,7 @@
 import { query } from "./db";
 import { addDays, fromBusinessMinutes } from "@/lib/time/tokyo";
+import type { Locale } from "@/i18n/config";
+import { l10n } from "@/i18n/content";
 
 export type BusinessType = "store" | "dispatch";
 
@@ -26,6 +28,12 @@ export type ShopRow = {
   show_ouen_badge: boolean;
   area_slug: string | null;
   genre_slug: string | null;
+  /** 其余中文列（NULL＝回退日文，docs/i18n.md §6） */
+  genre_zh?: string | null;
+  prefecture_zh?: string | null;
+  city_zh?: string | null;
+  area_label_zh?: string | null;
+  public_address_zh?: string | null;
 };
 
 /** 前台可见的店铺信息。地址/派遣エリア只由 business_type 推导（业态开关）。 */
@@ -59,28 +67,29 @@ export const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
   store: "店舗型",
   dispatch: "無店舗型（派遣）",
 };
+const BUSINESS_TYPE_LABELS_ZH: Record<BusinessType, string> = { store: "店铺型", dispatch: "无店铺型（派遣）" };
 
 /**
  * 业态开关的唯一实现点：
  * - 店舗型：显示到店地址。
  * - 無店舗型：绝不输出地址（即使库里有值——办公点/待机点不许被当成到店地址），改显示派遣エリア。
  */
-export function toPublicShopView(shop: ShopRow, dispatchAreas: string[]): PublicShopView {
+export function toPublicShopView(shop: ShopRow, dispatchAreas: string[], locale: Locale = "ja"): PublicShopView {
   const location: PublicShopView["location"] =
     shop.business_type === "store" && shop.public_address
-      ? { mode: "address", address: shop.public_address }
+      ? { mode: "address", address: l10n(shop.public_address, shop.public_address_zh, locale) }
       : { mode: "dispatch", areas: dispatchAreas };
   return {
     id: shop.id,
     slug: shop.slug,
-    name: shop.name,
-    genre: shop.genre,
-    prefecture: shop.prefecture,
-    city: shop.city,
-    areaLabel: shop.area_label,
+    name: l10n(shop.name, shop.name_zh, locale),
+    genre: l10n(shop.genre, shop.genre_zh, locale),
+    prefecture: l10n(shop.prefecture, shop.prefecture_zh, locale),
+    city: l10n(shop.city, shop.city_zh, locale),
+    areaLabel: l10n(shop.area_label, shop.area_label_zh, locale),
     phone: shop.phone,
     businessType: shop.business_type,
-    businessTypeLabel: BUSINESS_TYPE_LABELS[shop.business_type],
+    businessTypeLabel: (locale === "zh" ? BUSINESS_TYPE_LABELS_ZH : BUSINESS_TYPE_LABELS)[shop.business_type],
     location,
     openMinute: shop.open_minute,
     closeMinute: shop.close_minute,
@@ -95,14 +104,15 @@ export function toPublicShopView(shop: ShopRow, dispatchAreas: string[]): Public
 
 const SHOP_COLUMNS = `s.id, s.corporation_id, s.slug, s.name, s.name_zh, s.genre, s.prefecture, s.city, s.area_label,
   s.phone, s.business_type, s.public_address, s.open_minute, s.close_minute, s.day_cutoff_hour,
-  s.slot_minutes, s.accepting_reservations, s.is_public, s.show_ouen_badge, s.area_slug, s.genre_slug`;
+  s.slot_minutes, s.accepting_reservations, s.is_public, s.show_ouen_badge, s.area_slug, s.genre_slug,
+  s.genre_zh, s.prefecture_zh, s.city_zh, s.area_label_zh, s.public_address_zh`;
 
-async function dispatchAreasByShop(shopIds: string[]): Promise<Map<string, string[]>> {
+async function dispatchAreasByShop(shopIds: string[], locale: Locale = "ja"): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();
   if (shopIds.length === 0) return map;
   const rows = await query<{ shop_id: string; name: string }>(
-    `SELECT shop_id, name FROM shop_dispatch_areas WHERE shop_id = ANY($1) ORDER BY sort, name`,
-    [shopIds],
+    `SELECT shop_id, fs_l10n(name, name_zh, $2) AS name FROM shop_dispatch_areas WHERE shop_id = ANY($1) ORDER BY sort, shop_dispatch_areas.name`,
+    [shopIds, locale],
   );
   for (const r of rows) map.set(r.shop_id, [...(map.get(r.shop_id) ?? []), r.name]);
   return map;
@@ -119,7 +129,7 @@ export function businessDayRange(shop: Pick<ShopRow, "open_minute" | "close_minu
 export type PublicShopListItem = PublicShopView & { todayCastCount: number };
 
 /** 集团首页店铺列表（不排名，按 slug 固定顺序）。todayCastCount = 该营业日在本店有已确认出勤的公开女孩数（含応援）。 */
-export async function listPublicShops(businessDate: string): Promise<PublicShopListItem[]> {
+export async function listPublicShops(businessDate: string, locale: Locale = "ja"): Promise<PublicShopListItem[]> {
   const shops = await query<ShopRow & { today_cast_count: number }>(
     `SELECT ${SHOP_COLUMNS},
        (SELECT count(DISTINCT sh.cast_id)::int
@@ -132,20 +142,20 @@ export async function listPublicShops(businessDate: string): Promise<PublicShopL
      FROM shops s WHERE s.is_public ORDER BY s.slug`,
     [businessDate],
   );
-  const areas = await dispatchAreasByShop(shops.map((s) => s.id));
+  const areas = await dispatchAreasByShop(shops.map((s) => s.id), locale);
   return shops.map((s) => ({
-    ...toPublicShopView(s, areas.get(s.id) ?? []),
+    ...toPublicShopView(s, areas.get(s.id) ?? [], locale),
     todayCastCount: s.today_cast_count,
   }));
 }
 
-export async function getPublicShopBySlug(slug: string): Promise<PublicShopView | null> {
+export async function getPublicShopBySlug(slug: string, locale: Locale = "ja"): Promise<PublicShopView | null> {
   const [shop] = await query<ShopRow>(`SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.slug = $1 AND s.is_public`, [
     slug,
   ]);
   if (!shop) return null;
-  const areas = await dispatchAreasByShop([shop.id]);
-  return toPublicShopView(shop, areas.get(shop.id) ?? []);
+  const areas = await dispatchAreasByShop([shop.id], locale);
+  return toPublicShopView(shop, areas.get(shop.id) ?? [], locale);
 }
 
 export async function getShopById(id: string): Promise<ShopRow | null> {
@@ -201,7 +211,7 @@ export async function getShopWeekBoard(
   shop: Pick<ShopRow, "id" | "day_cutoff_hour">,
   startDate: string,
   days: number,
-  { publicOnly }: { publicOnly: boolean },
+  { publicOnly, locale = "ja" }: { publicOnly: boolean; locale?: Locale },
 ): Promise<{ dates: string[]; casts: CastWeekRow[] }> {
   const dates = Array.from({ length: days }, (_, i) => addDays(startDate, i));
   const rangeFrom = fromBusinessMinutes(startDate, shop.day_cutoff_hour * 60);
@@ -219,12 +229,12 @@ export async function getShopWeekBoard(
   );
 
   const casts = await query<CastRow>(
-    `SELECT id, stage_name, age, height_cm, catch_copy, profile_public, home_shop_id
+    `SELECT id, stage_name, age, height_cm, fs_l10n(catch_copy, catch_copy_zh, $4) AS catch_copy, profile_public, home_shop_id
        FROM casts
       WHERE status = 'active' AND ($2::boolean = false OR profile_public)
         AND (home_shop_id = $1 OR id = ANY($3::uuid[]))
       ORDER BY (home_shop_id <> $1), sort, stage_name`,
-    [shop.id, publicOnly, [...new Set(shifts.map((x) => x.cast_id))]],
+    [shop.id, publicOnly, [...new Set(shifts.map((x) => x.cast_id))], locale],
   );
 
   const byCast = new Map<string, Record<string, ShiftCell[]>>();
@@ -282,14 +292,19 @@ export type PublicCastProfile = {
  * 女孩个人页（全连锁只有一个，计划书 §15.3）：公开资料 + 区间内在各店的出勤（标明店铺）。
  * 未公开/退店/所属店未公开 → null。
  */
-export async function getPublicCastProfile(castId: string, from: Date, to: Date): Promise<PublicCastProfile | null> {
+export async function getPublicCastProfile(
+  castId: string,
+  from: Date,
+  to: Date,
+  locale: Locale = "ja",
+): Promise<PublicCastProfile | null> {
   if (!/^[0-9a-f-]{36}$/i.test(castId)) return null;
   const [c] = await query<CastRow & { home_slug: string; home_name: string }>(
-    `SELECT c.id, c.stage_name, c.age, c.height_cm, c.catch_copy, c.profile_public, c.home_shop_id,
-            s.slug AS home_slug, s.name AS home_name
+    `SELECT c.id, c.stage_name, c.age, c.height_cm, fs_l10n(c.catch_copy, c.catch_copy_zh, $2) AS catch_copy,
+            c.profile_public, c.home_shop_id, s.slug AS home_slug, fs_l10n(s.name, s.name_zh, $2) AS home_name
        FROM casts c JOIN shops s ON s.id = c.home_shop_id
       WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND s.is_public`,
-    [castId],
+    [castId, locale],
   );
   if (!c) return null;
   const shifts = await query<{
@@ -302,14 +317,14 @@ export async function getPublicCastProfile(castId: string, from: Date, to: Date)
     is_ouen: boolean;
     business_date: string;
   }>(
-    `SELECT s.id AS shop_id, s.slug, s.name, s.day_cutoff_hour, lower(sh.period) AS starts_at,
+    `SELECT s.id AS shop_id, s.slug, fs_l10n(s.name, s.name_zh, $4) AS name, s.day_cutoff_hour, lower(sh.period) AS starts_at,
             upper(sh.period) AS ends_at, sh.is_ouen,
             to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => s.day_cutoff_hour),
                     'YYYY-MM-DD') AS business_date
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id
       WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND s.is_public AND sh.period && tstzrange($2, $3)
       ORDER BY lower(sh.period)`,
-    [castId, from, to],
+    [castId, from, to, locale],
   );
   return {
     castId: c.id,

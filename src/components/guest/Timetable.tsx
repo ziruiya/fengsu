@@ -2,6 +2,9 @@ import Link from "next/link";
 import { SHOP_MARK_LABEL, SLOT_MARK_LABEL } from "@/lib/availability";
 import { displayHourLabel } from "@/lib/time/tokyo";
 import type { CastSegment, ShopSlotRow } from "@/server/guest/timetable";
+import type { Locale } from "@/i18n/config";
+import { localizedPath } from "@/i18n/routing";
+import { guestMessages } from "@/i18n/messages/guest";
 
 const telHref = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`;
 
@@ -14,12 +17,15 @@ export function ShopTimetable({
   date,
   slots,
   phone,
+  locale,
 }: {
   slug: string;
   date: string;
   slots: ShopSlotRow[];
   phone: string;
+  locale: Locale;
 }) {
+  const t = guestMessages[locale].timetable;
   return (
     <div className="space-y-2">
       <ul className="grid grid-cols-4 gap-1 text-center text-xs sm:grid-cols-6" data-timetable="shop">
@@ -31,16 +37,16 @@ export function ShopTimetable({
             <li key={s.start.toISOString()} data-mark={s.mark}>
               {bookable ? (
                 <Link
-                  href={`/shop/${slug}/available?start=${encodeURIComponent(s.start.toISOString())}`}
+                  href={localizedPath(`/shop/${slug}/available?start=${encodeURIComponent(s.start.toISOString())}`, locale)}
                   className="block rounded border border-accent py-1 text-accent"
                   rel="nofollow"
                 >
                   <span className="block text-gray-600">{label}</span>
                   <span className="text-base font-bold" aria-hidden="true">{mark}</span>
-                  <span className="sr-only">{`空き${s.openCount}名・空いている女の子を見る`}</span>
+                  <span className="sr-only">{t.shopOpenSr(s.openCount)}</span>
                 </Link>
               ) : s.mark === "tel" ? (
-                <a href={telHref(phone)} className="block rounded border py-1" aria-label={`${label} お電話でお問い合わせ`}>
+                <a href={telHref(phone)} className="block rounded border py-1" aria-label={t.slotTel(label)}>
                   <span className="block text-gray-600">{label}</span>
                   <span className="font-bold" aria-hidden="true">{mark}</span>
                 </a>
@@ -48,14 +54,14 @@ export function ShopTimetable({
                 <span className="block rounded border border-gray-100 py-1 text-gray-500">
                   <span className="block">{label}</span>
                   <span aria-hidden="true">{mark}</span>
-                  <span className="sr-only">受付不可</span>
+                  <span className="sr-only">{t.closedSr}</span>
                 </span>
               )}
             </li>
           );
         })}
       </ul>
-      <p className="text-xs text-gray-500">◎ 4名以上 ／ ○ 2〜3名 ／ △ 1名 ご予約可能 ／ TEL お電話でお問い合わせ ／ - 受付不可</p>
+      <p className="text-xs text-gray-600">{t.shopLegend}</p>
     </div>
   );
 }
@@ -66,22 +72,26 @@ export function CastTimetable({
   date,
   segments,
   phones,
+  locale,
 }: {
   castId: string;
   date: string;
   segments: CastSegment[];
   phones: Record<string, string>;
+  locale: Locale;
 }) {
-  if (segments.length === 0) return <p className="text-sm text-gray-500">この日の出勤予定はありません。</p>;
+  const m = guestMessages[locale];
+  const t = m.timetable;
+  if (segments.length === 0) return <p className="text-sm text-gray-600">{m.cast.noShift}</p>;
   return (
     <div className="space-y-4">
       {segments.map((seg) => (
         <section key={seg.shop.id + seg.shiftFrom.toISOString()} data-segment-shop={seg.shop.slug}>
           <h3 className="mb-1 text-sm font-bold">
-            <Link href={`/shop/${seg.shop.slug}`} className="text-accent underline">
+            <Link href={localizedPath(`/shop/${seg.shop.slug}`, locale)} className="text-accent underline">
               {seg.shop.name}
             </Link>
-            {seg.shop.isOuen && <span className="ml-1 rounded bg-sky-100 px-1 text-xs font-normal text-sky-800">応援</span>}
+            {seg.shop.isOuen && <span className="ml-1 rounded bg-sky-100 px-1 text-xs font-normal text-sky-800">{m.badge.ouen}</span>}
             <span className="ml-2 font-normal text-gray-600">
               {displayHourLabel(seg.shiftFrom, date)}〜{displayHourLabel(seg.shiftTo, date)}
             </span>
@@ -93,19 +103,19 @@ export function CastTimetable({
                 <li key={c.start.toISOString()} data-mark={c.mark}>
                   {c.mark === "open" ? (
                     <Link
-                      href={`/reserve?shop=${seg.shop.slug}&cast=${castId}&start=${encodeURIComponent(c.start.toISOString())}`}
+                      href={localizedPath(`/reserve?shop=${seg.shop.slug}&cast=${castId}&start=${encodeURIComponent(c.start.toISOString())}`, locale)}
                       className="block rounded border border-accent py-1 text-accent"
                       rel="nofollow"
                     >
                       <span className="block text-gray-600">{label}</span>
                       <span className="text-base font-bold" aria-hidden="true">{SLOT_MARK_LABEL.open}</span>
-                      <span className="sr-only">予約可能・予約へ進む</span>
+                      <span className="sr-only">{t.castOpenSr}</span>
                     </Link>
                   ) : c.mark === "tel" ? (
                     <a
                       href={telHref(phones[seg.shop.id] ?? "")}
                       className="block rounded border py-1"
-                      aria-label={`${label} お電話でお問い合わせ`}
+                      aria-label={t.slotTel(label)}
                     >
                       <span className="block text-gray-600">{label}</span>
                       <span className="font-bold" aria-hidden="true">TEL</span>
@@ -114,7 +124,7 @@ export function CastTimetable({
                     <span className="block rounded border border-gray-100 py-1 text-gray-500">
                       <span className="block">{label}</span>
                       <span aria-hidden="true">-</span>
-                      <span className="sr-only">受付不可</span>
+                      <span className="sr-only">{t.closedSr}</span>
                     </span>
                   )}
                 </li>
@@ -123,7 +133,7 @@ export function CastTimetable({
           </ul>
         </section>
       ))}
-      <p className="text-xs text-gray-500">○ ご予約可能 ／ TEL お電話でお問い合わせ ／ - 受付不可（ご予約済み・時間外など）</p>
+      <p className="text-xs text-gray-600">{t.castLegend}</p>
     </div>
   );
 }

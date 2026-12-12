@@ -5,20 +5,31 @@ import type { PoolClient } from "pg";
  * 部分女孩故意留空某些项，验证客人端以「-」占位（计划书 §5.1）。
  * 業種未定（genre_slug = NULL）→ 不生成エリア×業種组合页（计划书 §14.2 禁止空壳页）。
  */
+const SHOP_JA = "テスト用の店長コメントです。";
+const SHOP_ZH = "这是测试用的店长评语。";
+const APPEAL_JA = "テスト用のアピールコメントです。";
+const APPEAL_ZH = "这是测试用的自我介绍。";
+
+/** コメントは [日文, 中文]；中文空串＝不录入（存 NULL，显示回退日文） */
 const PROFILES: Record<
   string,
-  { bust?: number; cup?: string; waist?: number; hip?: number; shopComment?: string; appeal?: string }
+  { bust?: number; cup?: string; waist?: number; hip?: number; shopComment?: [string, string]; appeal?: [string, string] }
 > = {
-  aoi: { bust: 84, cup: "D", waist: 57, hip: 85, shopComment: "小牧と名古屋で出勤しています（テスト用コメント）。", appeal: "よろしくお願いします（テスト用）。" },
-  hinata: { bust: 80, cup: "C", waist: 55, hip: 82, shopComment: "テスト用の店長コメントです。" },
-  sakura: { bust: 88, cup: "E", waist: 58, hip: 87, shopComment: "テスト用の店長コメントです。", appeal: "テスト用のアピールコメントです。" },
+  aoi: {
+    bust: 84, cup: "D", waist: 57, hip: 85,
+    shopComment: ["小牧と名古屋で出勤しています（テスト用コメント）。", "在小牧店和名古屋店出勤（测试用评语）。"],
+    appeal: ["よろしくお願いします（テスト用）。", "请多关照（测试用）。"],
+  },
+  hinata: { bust: 80, cup: "C", waist: 55, hip: 82, shopComment: [SHOP_JA, SHOP_ZH] },
+  sakura: { bust: 88, cup: "E", waist: 58, hip: 87, shopComment: [SHOP_JA, SHOP_ZH], appeal: [APPEAL_JA, APPEAL_ZH] },
   mio: { cup: "B" },
   yui: { bust: 79, cup: "B", waist: 54, hip: 80 },
-  rin: { bust: 85, cup: "D", waist: 57, hip: 86, shopComment: "テスト用の店長コメントです。" },
-  kaede: { bust: 90, cup: "F", waist: 59, hip: 89, appeal: "テスト用のアピールコメントです。" },
-  nana: { bust: 86, cup: "E", waist: 57, hip: 86, shopComment: "テスト用の店長コメントです。" },
+  // 只有日文、没有中文：验证 /zh 页面回退显示日文
+  rin: { bust: 85, cup: "D", waist: 57, hip: 86, shopComment: [SHOP_JA, ""] },
+  kaede: { bust: 90, cup: "F", waist: 59, hip: 89, appeal: [APPEAL_JA, APPEAL_ZH] },
+  nana: { bust: 86, cup: "E", waist: 57, hip: 86, shopComment: [SHOP_JA, SHOP_ZH] },
   mei: { bust: 78, cup: "B", waist: 53, hip: 79 },
-  saki: { bust: 87, cup: "D", waist: 58, hip: 88, shopComment: "テスト用の店長コメントです。", appeal: "テスト用のアピールコメントです。" },
+  saki: { bust: 87, cup: "D", waist: 58, hip: 88, shopComment: [SHOP_JA, SHOP_ZH], appeal: [APPEAL_JA, APPEAL_ZH] },
 };
 
 const AREA_SLUGS: Record<string, string> = { komaki: "komaki", gifu: "gifu", nagoya: "nagoya" };
@@ -34,27 +45,51 @@ export async function seedGuestSite(
   for (const [key, p] of Object.entries(PROFILES)) {
     if (!ids.castIds[key]) continue;
     await client.query(
-      `UPDATE casts SET bust_cm = $2, cup = $3, waist_cm = $4, hip_cm = $5, shop_comment = $6, appeal_comment = $7
+      `UPDATE casts SET bust_cm = $2, cup = $3, waist_cm = $4, hip_cm = $5, shop_comment = $6, appeal_comment = $7,
+              shop_comment_zh = $8, appeal_comment_zh = $9
         WHERE id = $1`,
-      [ids.castIds[key], p.bust ?? null, p.cup ?? null, p.waist ?? null, p.hip ?? null, p.shopComment ?? null, p.appeal ?? null],
+      [
+        ids.castIds[key],
+        p.bust ?? null,
+        p.cup ?? null,
+        p.waist ?? null,
+        p.hip ?? null,
+        p.shopComment?.[0] ?? null,
+        p.appeal?.[0] ?? null,
+        p.shopComment?.[1] || null,
+        p.appeal?.[1] || null,
+      ],
     );
   }
 }
 
 /** 虚构车站（占位）：名称带「（仮）」，客户提供真实最寄り駅/派遣可能駅后替换 */
-const STATIONS: { slug: string; name: string; prefecture: string; city: string; shops: { shop: string; walk: number | null }[] }[] = [
-  { slug: "komaki-test", name: "小牧テスト駅（仮）", prefecture: "愛知県", city: "小牧市", shops: [{ shop: "komaki", walk: 5 }] },
-  { slug: "gifu-test", name: "岐阜テスト駅（仮）", prefecture: "岐阜県", city: "岐阜市", shops: [{ shop: "gifu", walk: 3 }] },
-  { slug: "nagoya-test", name: "名古屋テスト駅（仮）", prefecture: "愛知県", city: "名古屋市", shops: [{ shop: "nagoya", walk: 7 }] },
+type StationSeed = {
+  slug: string;
+  name: string;
+  nameZh: string;
+  prefecture: string;
+  prefectureZh: string;
+  city: string;
+  shops: { shop: string; walk: number | null }[];
+};
+// 市名中日同形 → city_zh 留 NULL（回退日文）
+const STATIONS: StationSeed[] = [
+  { slug: "komaki-test", name: "小牧テスト駅（仮）", nameZh: "小牧测试站（暂定）", prefecture: "愛知県", prefectureZh: "爱知县", city: "小牧市", shops: [{ shop: "komaki", walk: 5 }] },
+  { slug: "gifu-test", name: "岐阜テスト駅（仮）", nameZh: "岐阜测试站（暂定）", prefecture: "岐阜県", prefectureZh: "岐阜县", city: "岐阜市", shops: [{ shop: "gifu", walk: 3 }] },
+  { slug: "nagoya-test", name: "名古屋テスト駅（仮）", nameZh: "名古屋测试站（暂定）", prefecture: "愛知県", prefectureZh: "爱知县", city: "名古屋市", shops: [{ shop: "nagoya", walk: 7 }] },
   // 两店共用一站：验证一个车站页聚合多店
-  { slug: "kasugai-test", name: "春日井テスト駅（仮）", prefecture: "愛知県", city: "春日井市", shops: [{ shop: "komaki", walk: 15 }, { shop: "nagoya", walk: 20 }] },
+  {
+    slug: "kasugai-test", name: "春日井テスト駅（仮）", nameZh: "春日井测试站（暂定）", prefecture: "愛知県", prefectureZh: "爱知县", city: "春日井市",
+    shops: [{ shop: "komaki", walk: 15 }, { shop: "nagoya", walk: 20 }],
+  },
 ];
 
 export async function seedStations(client: PoolClient, shopIds: Record<string, string>): Promise<void> {
   for (const [i, st] of STATIONS.entries()) {
     const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO stations (slug, name, prefecture, city, sort) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [st.slug, st.name, st.prefecture, st.city, i],
+      `INSERT INTO stations (slug, name, prefecture, city, sort, name_zh, prefecture_zh) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [st.slug, st.name, st.prefecture, st.city, i, st.nameZh, st.prefectureZh],
     );
     for (const [j, x] of st.shops.entries()) {
       if (!shopIds[x.shop]) continue;

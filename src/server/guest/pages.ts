@@ -3,6 +3,7 @@ import { cache } from "react";
 import { query } from "../db";
 import { getPublicShopBySlug, getShopById, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
 import { businessDateOf } from "@/lib/time/tokyo";
+import type { Locale } from "@/i18n/config";
 import { displayPriceBook, fromPriceYen, getShopCastBadges, getShopDayTimetable, type CastBadge } from "./timetable";
 
 /** 同一请求里 layout / generateMetadata / page 共用一次查询 */
@@ -24,7 +25,7 @@ export type CastExtras = {
   appealComment: string | null;
 };
 
-export async function getCastExtras(ids: string[]): Promise<Map<string, CastExtras>> {
+export async function getCastExtras(ids: string[], locale: Locale = "ja"): Promise<Map<string, CastExtras>> {
   if (ids.length === 0) return new Map();
   const rows = await query<{
     id: string;
@@ -34,7 +35,12 @@ export async function getCastExtras(ids: string[]): Promise<Map<string, CastExtr
     hip_cm: number | null;
     shop_comment: string | null;
     appeal_comment: string | null;
-  }>(`SELECT id, bust_cm, cup, waist_cm, hip_cm, shop_comment, appeal_comment FROM casts WHERE id = ANY($1::uuid[])`, [ids]);
+  }>(
+    `SELECT id, bust_cm, cup, waist_cm, hip_cm, fs_l10n(shop_comment, shop_comment_zh, $2) AS shop_comment,
+            fs_l10n(appeal_comment, appeal_comment_zh, $2) AS appeal_comment
+       FROM casts WHERE id = ANY($1::uuid[])`,
+    [ids, locale],
+  );
   return new Map(
     rows.map((r) => [
       r.id,
@@ -51,16 +57,16 @@ const BADGE_ORDER: Record<CastBadge["kind"], number> = { next: 0, working: 1, te
  * 店铺的女孩卡片（女の子一覧/トップ）：本店所属 + 本周在本店有班的応援女孩。
  * 排序：今日还有空档者置顶（按次回时刻），其次工作中、TEL、受付終了、休み（§5.1）。
  */
-export async function getShopCastCards(shop: PublicShopView, now: Date) {
+export async function getShopCastCards(shop: PublicShopView, now: Date, locale: Locale = "ja") {
   const today = businessDateOf(now, shop.dayCutoffHour);
   const [row, board, timetable, book] = await Promise.all([
     shopRowById(shop.id),
-    getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, today, 7, { publicOnly: true }),
+    getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, today, 7, { publicOnly: true, locale }),
     shopDayTimetable(shop.id, today, now),
     displayPriceBook(shop.id, now),
   ]);
   const ids = board.casts.map((c) => c.castId);
-  const [badges, extras] = await Promise.all([getShopCastBadges(row!, ids, now, timetable), getCastExtras(ids)]);
+  const [badges, extras] = await Promise.all([getShopCastBadges(row!, ids, now, timetable), getCastExtras(ids, locale)]);
   const cards: ShopCastCard[] = board.casts.map((c) => ({
     ...c,
     extras: extras.get(c.castId),

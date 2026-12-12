@@ -1,0 +1,59 @@
+import type { Metadata } from "next";
+import { Suspense, cache } from "react";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { getAreaPage } from "@/server/guest/area";
+import { localeOf } from "@/server/guest/locale";
+import { publicMetadata } from "@/lib/site";
+import type { Locale } from "@/i18n/config";
+import { commonMessages } from "@/i18n/messages/common";
+import { guestMessages } from "@/i18n/messages/guest";
+import { Breadcrumbs, Loading } from "@/components/guest/ui";
+import { AreaShopList } from "@/components/guest/AreaShopList";
+
+const areaOf = cache((area: string, locale: Locale) => getAreaPage(area, null, new Date(), locale));
+
+export async function generateMetadata({ params }: PageProps<"/[lang]/area/[area]">): Promise<Metadata> {
+  const locale = await localeOf(params);
+  await connection();
+  const page = await areaOf((await params).area, locale);
+  if (!page) return {};
+  const t = guestMessages[locale].area;
+  return publicMetadata({
+    title: t.title(page.prefecture, page.city),
+    description: t.description(page.prefecture, page.city, page.shops.map((s) => s.name).join(commonMessages[locale].listSep)),
+    path: `/area/${page.areaSlug}`,
+    locale,
+  });
+}
+
+export default function AreaPage(props: PageProps<"/[lang]/area/[area]">) {
+  // 只有 [lang] 之外还有动态段：params 留到 Suspense 里再读，页面壳才能预渲染
+  return (
+    <Suspense fallback={<Loading />}>
+      <Area {...props} />
+    </Suspense>
+  );
+}
+
+async function Area({ params }: PageProps<"/[lang]/area/[area]">) {
+  const locale = await localeOf(params);
+  const { area } = await params;
+  await connection();
+  const page = await areaOf(area, locale);
+  if (!page) notFound();
+  const m = guestMessages[locale];
+  return (
+    <article className="space-y-4">
+      <Breadcrumbs
+        locale={locale}
+        items={[
+          { name: m.nav.shops, path: "/" },
+          { name: m.area.crumb(page.city), path: `/area/${page.areaSlug}` },
+        ]}
+      />
+      <h1 className="text-xl font-bold">{m.area.title(page.prefecture, page.city)}</h1>
+      <AreaShopList shops={page.shops} locale={locale} />
+    </article>
+  );
+}

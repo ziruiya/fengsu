@@ -2,6 +2,8 @@ import "server-only";
 import type { PublicShopView } from "../shops";
 import type { PriceListView } from "../pricing/display";
 import { absoluteUrl } from "@/lib/site";
+import type { Locale } from "@/i18n/config";
+import { localizedPath } from "@/i18n/routing";
 import { formatHourLabel } from "@/lib/time/tokyo";
 
 /** 「地域＋業種＋店名」（14.1.3） */
@@ -14,14 +16,15 @@ const clock = (minute: number) => formatHourLabel(minute % (24 * 60));
  * 店铺页 LocalBusiness JSON-LD（14.1.5）：只放页面上可见、且真实的信息。
  * 店舗型给到店地址；無店舗型不给地址（办公点/待机点不是到店地址），改给 areaServed。
  */
-export function shopJsonLd(shop: PublicShopView, prices: PriceListView | null) {
+export function shopJsonLd(shop: PublicShopView, prices: PriceListView | null, locale: Locale = "ja") {
   const amounts = prices?.courses.map((c) => c.amountYen) ?? [];
   return {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "@id": absoluteUrl(`/shop/${shop.slug}#shop`),
     name: shop.name,
-    url: absoluteUrl(`/shop/${shop.slug}`),
+    url: absoluteUrl(localizedPath(`/shop/${shop.slug}`, locale)),
+    inLanguage: locale === "zh" ? "zh-Hans" : "ja",
     telephone: shop.phone,
     openingHours: `Mo-Su ${clock(shop.openMinute)}-${clock(shop.closeMinute)}`,
     ...(amounts.length

@@ -1,13 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { query } from "@/server/db";
+import { DEFAULT_LOCALE } from "@/i18n/config";
+import { splitLocalePath } from "@/i18n/routing";
+import { PUBLIC_PATH_HEADER } from "@/lib/site";
 
 /**
- * 公开实体页的真 404（计划书 §14.1.8）：Cache Components 下页面壳先以 200 流出，页面内的 notFound()
- * 只能给 soft 404。这里在流式开始前查一次「这个店/女孩/エリア/駅是否公开存在」，不存在就改写到不存在的路由，
- * 由 Next 渲染 not-found 并返回 404。只做存在性检查（带 60 秒内存缓存），页面内仍各自 notFound() 兜底。
+ * 客人端（公开页）的入口，两件事：
+ *
+ * 1. 语言 URL（docs/i18n.md §4）：日文无前缀为正本，内部 rewrite 到 /ja/...（地址栏不变）；
+ *    /zh/... 原样进 [lang]=zh；外部访问 /ja/... 一律 301 到无前缀（同一内容只留一个 URL）。
+ *    同时把「去掉语言前缀的路径＋query」写进请求头，给页眉的语言切换链接用。
+ *
+ * 2. 公开实体页的真 404（计划书 §14.1.8）：Cache Components 下页面壳先以 200 流出，页面内的 notFound()
+ *    只能给 soft 404。这里在流式开始前查一次「这个店/女孩/エリア/駅是否公开存在」，不存在就改写到不存在的路由，
+ *    由 Next 渲染 not-found 并返回 404。只做存在性检查（带 60 秒内存缓存），页面内仍各自 notFound() 兜底。
+ *
+ * 管理端・女孩端・登录页、API、静态文件不经过这里（它们用 Cookie 记语言，不走 URL）。
  */
 export const config = {
-  matcher: ["/shop/:slug", "/shop/:slug/:tab", "/girl/:id", "/area/:area", "/area/:area/:genre", "/station/:station", "/station/:station/:genre"],
+  matcher: ["/((?!admin|cast|login|api|_next|_not-found-entity|robots\\.txt|sitemap\\.xml|favicon\\.ico|.*\\.[a-z0-9]+$).*)"],
 };
 
 const TTL_MS = 60_000;
@@ -50,21 +61,50 @@ async function exists(kind: string, a: string, b?: string): Promise<boolean> {
   }
 }
 
-export async function proxy(request: NextRequest) {
-  const [, kind, a, b] = request.nextUrl.pathname.split("/");
+/** 需要做存在性检查的公开实体路径：[kind, a, b?]，段数不对的交给路由本身处理 */
+function entityOf(path: string): [string, string, string | undefined] | null {
+  const seg = path.split("/").slice(1);
+  const [kind, a, b] = seg;
+  const max = kind === "girl" ? 2 : 3;
+  if (!["shop", "girl", "area", "station"].includes(kind) || seg.length < 2 || seg.length > max || !a) return null;
+  return [kind, a, b];
+}
+
+async function entityExists(kind: string, a: string, b: string | undefined): Promise<boolean | null> {
   const key = `${kind}/${a}/${b ?? ""}`;
   const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.ok;
   let ok: boolean;
-  if (hit && Date.now() - hit.at < TTL_MS) ok = hit.ok;
-  else {
-    try {
-      ok = await exists(kind, decodeURIComponent(a ?? ""), b === undefined ? undefined : decodeURIComponent(b));
-    } catch {
-      return NextResponse.next(); // 数据库不可用时不挡请求，交给页面处理
-    }
-    if (cache.size > 5000) cache.clear();
-    cache.set(key, { ok, at: Date.now() });
+  try {
+    ok = await exists(kind, decodeURIComponent(a), b === undefined ? undefined : decodeURIComponent(b));
+  } catch {
+    return null; // 数据库不可用时不挡请求，交给页面处理
   }
-  if (ok) return NextResponse.next();
-  return NextResponse.rewrite(new URL("/_not-found-entity", request.url), { status: 404 });
+  if (cache.size > 5000) cache.clear();
+  cache.set(key, { ok, at: Date.now() });
+  return ok;
+}
+
+export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+
+  // /ja、/ja/... → 301 到无前缀
+  if (pathname === `/${DEFAULT_LOCALE}` || pathname.startsWith(`/${DEFAULT_LOCALE}/`)) {
+    const url = request.nextUrl.clone();
+    url.pathname = pathname.slice(DEFAULT_LOCALE.length + 1) || "/";
+    return NextResponse.redirect(url, 301);
+  }
+
+  const { locale, path } = splitLocalePath(pathname);
+  const entity = entityOf(path);
+  if (entity && (await entityExists(...entity)) === false) {
+    return NextResponse.rewrite(new URL("/_not-found-entity", request.url), { status: 404 });
+  }
+
+  const headers = new Headers(request.headers);
+  headers.set(PUBLIC_PATH_HEADER, path + search);
+  if (locale !== DEFAULT_LOCALE) return NextResponse.next({ request: { headers } });
+  const url = request.nextUrl.clone();
+  url.pathname = path === "/" ? `/${DEFAULT_LOCALE}` : `/${DEFAULT_LOCALE}${path}`;
+  return NextResponse.rewrite(url, { request: { headers } });
 }

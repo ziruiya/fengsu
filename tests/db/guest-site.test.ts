@@ -1,3 +1,4 @@
+import { guestMessages } from "@/i18n/messages/guest";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -11,7 +12,6 @@ import {
   LOOKUP_LIMITS,
   previewBooking,
   submitBooking,
-  TOO_MANY_HOLDS_MESSAGE,
   type DraftRef,
   type Selection,
 } from "@/server/guest/booking";
@@ -258,7 +258,7 @@ d("客人端预约与查询", () => {
       made.push(r);
     }
     const over = await submitBooking(ref("komaki", "mio", date, starts[MAX_OPEN_WEB_HOLDS_PER_PHONE]), sel("komaki", 60), same, randomUUID());
-    expect(over).toEqual({ ok: false, message: TOO_MANY_HOLDS_MESSAGE });
+    expect(over).toEqual({ ok: false, message: guestMessages.ja.errors.tooManyHolds });
     const first = made[0];
     if (!first.ok) throw new Error("unreachable");
     await cancelBooking({ kind: "token", token: first.guestToken! });

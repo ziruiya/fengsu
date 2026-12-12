@@ -4,6 +4,7 @@
  */
 import type { BookingStatus } from "@/server/booking/kernel";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
+import type { Locale } from "@/i18n/config";
 
 /** 全角数字/连字符/空格/括号都接受，只留数字。日本号码：0 开头 10–11 位。 */
 export function normalizePhone(input: string): string | null {
@@ -33,22 +34,6 @@ export function parseLast4(input: string): string | null {
   return /^\d{4}$/.test(s) ? s : null;
 }
 
-export const GUEST_STATUS_LABEL: Record<BookingStatus, string> = {
-  hold_awaiting_call: "仮予約（お店からの確認電話をお待ちください）",
-  calling: "仮予約（お店から確認のお電話中です）",
-  confirmed: "予約確定",
-  dispatched: "ご案内中",
-  in_service: "ご案内中",
-  completed: "ご利用済み",
-  expired_no_contact: "受付期限切れ（確認のお電話がつながりませんでした）",
-  expired_store_unhandled: "受付期限切れ（お店から確認できませんでした）",
-  invalid_number: "無効（お電話番号を確認できませんでした）",
-  cancelled_by_customer: "キャンセル済み",
-  cancelled_by_store: "お店の都合によりキャンセル",
-  rejected: "ご予約をお受けできませんでした",
-  no_show: "無断キャンセル",
-};
-
 export type CancelDecision = { ok: true } | { ok: false; reason: "expired" | "too_late" | "not_cancellable" };
 
 /**
@@ -71,12 +56,8 @@ export function guestCancelDecision(
   return { ok: false, reason: "not_cancellable" };
 }
 
-export function cancelRuleText(cutoffMinutes: number): string {
-  return `仮予約はお店からの確認前ならいつでもキャンセルできます。予約確定後は、ご予約開始の${cutoffMinutes}分前までこのサイトからキャンセルできます。それ以降のキャンセル・変更はお電話でご連絡ください。`;
-}
-
 /** 「12/12(土) 25:30」：按店铺营业日与 30 小时制显示（与时间表同一表记） */
-export function formatSlotLabel(at: Date, cutoffHour: number): string {
+export function formatSlotLabel(at: Date, cutoffHour: number, locale: Locale = "ja"): string {
   const d = businessDateOf(at, cutoffHour);
-  return `${formatBusinessDateShort(d)} ${displayHourLabel(at, d)}`;
+  return `${formatBusinessDateShort(d, locale)} ${displayHourLabel(at, d)}`;
 }

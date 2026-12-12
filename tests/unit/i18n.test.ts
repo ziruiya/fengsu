@@ -7,6 +7,7 @@ import { commonMessages } from "@/i18n/messages/common";
 import { priceMessages } from "@/i18n/messages/prices";
 import { settlementMessages } from "@/i18n/messages/settlement";
 import { adminMessages } from "@/i18n/messages/admin";
+import { guestMessages } from "@/i18n/messages/guest";
 
 describe("客人端语言 URL（日文无前缀、中文 /zh）", () => {
   it.each([
@@ -59,6 +60,7 @@ describe("词典完整性", () => {
     ["prices", priceMessages],
     ["settlement", settlementMessages],
     ["admin", adminMessages],
+    ["guest", guestMessages],
   ] as const)("%s：中文无空串、无日文假名", (_, m) => {
     const ja = leaves(m.ja).map(([k]) => k);
     const zh = leaves(m.zh);

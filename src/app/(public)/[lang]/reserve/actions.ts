@@ -1,0 +1,70 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import {
+  previewBooking,
+  submitBooking,
+  type PreviewResult,
+  type SubmitResult,
+} from "@/server/guest/booking";
+import { clientIp } from "@/lib/request-meta";
+import { isLimited, RATE_LIMITS, recordHit } from "@/server/security/rate-limit";
+import { NOMINATION_CODES } from "@/server/pricing/engine";
+import { normalizePhone } from "@/lib/guest-booking";
+import { rememberGuestToken } from "@/lib/guest-cookie";
+import { isLocale, type Locale } from "@/i18n/config";
+import { localizedPath } from "@/i18n/routing";
+import { guestMessages } from "@/i18n/messages/guest";
+
+const RefSchema = z.object({ shopSlug: z.string().max(100), cast: z.string().max(40), start: z.string().max(40) });
+const SelectionSchema = z.object({
+  courseId: z.uuid(),
+  extensionMinutes: z.number().int().min(0).max(600),
+  nomination: z.enum(NOMINATION_CODES),
+  optionIds: z.array(z.uuid()).max(50),
+  dispatchAreaId: z.uuid().nullable(),
+  firstVisit: z.boolean(),
+});
+const ContactSchema = z.object({
+  phone: z.string().max(40),
+  name: z.string().trim().max(50),
+  note: z.string().trim().max(500),
+});
+
+const localeFrom = (v: unknown): Locale => (isLocale(v) ? v : "ja");
+const invalid = (locale: Locale) => ({ ok: false as const, message: guestMessages[locale].reserve.invalidInput });
+
+export async function previewAction(ref: unknown, selection: unknown, lang: unknown): Promise<PreviewResult> {
+  const locale = localeFrom(lang);
+  const r = RefSchema.safeParse(ref);
+  const s = SelectionSchema.safeParse(selection);
+  if (!r.success || !s.success) return invalid(locale);
+  return previewBooking(r.data, s.data, new Date(), locale);
+}
+
+export async function submitAction(
+  ref: unknown,
+  selection: unknown,
+  contact: unknown,
+  idempotencyKey: unknown,
+  lang: unknown,
+): Promise<Extract<SubmitResult, { ok: false }>> {
+  const locale = localeFrom(lang);
+  const r = RefSchema.safeParse(ref);
+  const s = SelectionSchema.safeParse(selection);
+  const c = ContactSchema.safeParse(contact);
+  const key = z.uuid().safeParse(idempotencyKey);
+  if (!r.success || !s.success || !c.success || !key.success) return invalid(locale);
+  const phone = normalizePhone(c.data.phone);
+  if (!phone) return { ok: false, message: guestMessages[locale].reserve.phoneInvalid };
+  const ip = await clientIp();
+  if (await isLimited(RATE_LIMITS.bookingPerClient, ip)) return { ok: false, message: guestMessages[locale].errors.tooManySubmits };
+  const contactData = { phone, name: c.data.name || null, note: c.data.note || null };
+  const result = await submitBooking(r.data, s.data, contactData, key.data, new Date(), locale);
+  if (!result.ok) return result;
+  await recordHit(RATE_LIMITS.bookingPerClient, ip);
+  // 令牌只进 httpOnly cookie，不回传给浏览器脚本；完成页凭它显示（URL 里不带任何预约信息）
+  if (result.guestToken) await rememberGuestToken(result.guestToken);
+  redirect(localizedPath("/reserve/complete", locale));
+}

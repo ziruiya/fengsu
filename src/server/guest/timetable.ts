@@ -6,6 +6,7 @@ import { basePrice, NOMINATION_CODES, type PriceBook } from "../pricing/engine";
 import { markFor, shopMark, type Range, type ShopMark, type SlotInput, type SlotMark, type WebWindow } from "@/lib/availability";
 import { addDays, businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/tokyo";
 import type { ShopRow } from "../shops";
+import type { Locale } from "@/i18n/config";
 
 /**
  * 客人端时间表的数据装配（计划书 §1.1 时间表网格、§6 空档、§15.3 跨店按店分段）。
@@ -176,7 +177,7 @@ export type CastSegment = {
  * 女孩个人页时间表：某营业日她在各店的班次，按店铺分段（同日可能上午 A 店、晚上 B 店，§15.3），
  * 每段只列该店班次内的格子。营业日按各店自己的切换时刻判定。
  */
-export async function getCastDaySegments(castId: string, date: string, now: Date): Promise<CastSegment[]> {
+export async function getCastDaySegments(castId: string, date: string, now: Date, locale: Locale = "ja"): Promise<CastSegment[]> {
   const shifts = await query<{
     shop_id: string;
     slug: string;
@@ -190,13 +191,13 @@ export async function getCastDaySegments(castId: string, date: string, now: Date
     slot_minutes: number;
     accepting_reservations: boolean;
   }>(
-    `SELECT s.id AS shop_id, s.slug, s.name, sh.is_ouen, lower(sh.period) AS lo, upper(sh.period) AS hi,
+    `SELECT s.id AS shop_id, s.slug, fs_l10n(s.name, s.name_zh, $3) AS name, sh.is_ouen, lower(sh.period) AS lo, upper(sh.period) AS hi,
             s.open_minute, s.close_minute, s.day_cutoff_hour, s.slot_minutes, s.accepting_reservations
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id
       WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND s.is_public
         AND to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => s.day_cutoff_hour), 'YYYY-MM-DD') = $2
       ORDER BY lower(sh.period)`,
-    [castId, date],
+    [castId, date, locale],
   );
   return Promise.all(
     shifts.map(async (sh): Promise<CastSegment> => {
@@ -234,9 +235,6 @@ export type CastBadge =
   | { kind: "tel" }
   | { kind: "closed" }
   | { kind: "off"; nextDate: string | null };
-
-/** 「工作中」的前台文案（需求方要求显性显示，文案可调） */
-export const WORKING_LABEL = "ご案内中";
 
 /** 派遣中/接客中的女孩（全连锁：她在别店接客，本店也显示工作中） */
 export async function loadWorkingCastIds(castIds: string[]): Promise<Set<string>> {
