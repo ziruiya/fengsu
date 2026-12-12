@@ -68,11 +68,10 @@ async function GirlContent({ params, searchParams }: PageProps<"/girl/[castId]">
     date === days[0] ? null : getCastDaySegments(cast.castId, days[0], now),
     loadWorkingCastIds([cast.castId]),
     Promise.all(
-      shopIds.map(async (id) => ({
-        id,
-        table: await getCastPriceTable(id, cast.castId, now),
-        options: (await getShopPriceList(id, now))?.options ?? [],
-      })),
+      shopIds.map(async (id) => {
+        const [table, list] = await Promise.all([getCastPriceTable(id, cast.castId, now), getShopPriceList(id, now)]);
+        return { id, table, options: list?.options ?? [] };
+      }),
     ),
     query<{ id: string; phone: string }>(`SELECT id, phone FROM shops WHERE id = ANY($1::uuid[])`, [shopIds]),
   ]);
@@ -186,7 +185,7 @@ async function GirlContent({ params, searchParams }: PageProps<"/girl/[castId]">
         {tables.map(({ id, table, options }) => (
           <div key={id} className="space-y-2">
             <h3 className="text-sm font-bold">{shopNames.get(id)}で出勤の場合</h3>
-            {table ? <CastPriceTable table={table} /> : <p className="text-sm">料金は準備中です。</p>}
+            {table ? <CastPriceTable table={table} caption={`${shopNames.get(id)}で出勤の場合の料金`} /> : <p className="text-sm">料金は準備中です。</p>}
             {options.length > 0 && (
               <ul className="grid grid-cols-2 gap-x-4 text-xs">
                 {options.map((o) => (

@@ -3,9 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { getShopById } from "@/server/shops";
-import { getShopCastCards, shopBySlug } from "@/server/guest/pages";
-import { getShopDayTimetable } from "@/server/guest/timetable";
+import { getShopCastCards, shopBySlug, shopDayTimetable } from "@/server/guest/pages";
 import { privateRobots } from "@/lib/site";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { Avatar, ShopTabs, formatSizes, yen } from "@/components/guest/ui";
@@ -38,8 +36,7 @@ async function Available({ params, searchParams }: PageProps<"/shop/[slug]/avail
   if (Number.isNaN(start.getTime())) notFound();
   const now = new Date();
   const date = businessDateOf(start, shop.dayCutoffHour);
-  const row = (await getShopById(shop.id))!;
-  const [timetable, { cards }] = await Promise.all([getShopDayTimetable(row, date, now), getShopCastCards(shop, now)]);
+  const [timetable, { cards }] = await Promise.all([shopDayTimetable(shop.id, date, now), getShopCastCards(shop, now)]);
   const openIds = new Set(
     [...timetable.byCast].filter(([, cells]) => cells.some((c) => c.start.getTime() === start.getTime() && c.mark === "open")).map(([id]) => id),
   );
@@ -85,7 +82,7 @@ async function Available({ params, searchParams }: PageProps<"/shop/[slug]/avail
                   <Link
                     href={`/reserve?shop=${shop.slug}&cast=${c.castId}&start=${startParam}`}
                     rel="nofollow"
-                    className="inline-block rounded bg-accent px-3 py-1 font-bold text-white"
+                    className="mt-1 block w-full rounded bg-accent py-3 text-center font-bold text-white"
                   >
                     この子で予約する
                   </Link>

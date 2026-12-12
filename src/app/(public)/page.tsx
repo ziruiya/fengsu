@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { listPublicShops } from "@/server/shops";
-import { listAreaPaths } from "@/server/guest/area";
+import { listAreaPaths, publicShops } from "@/server/guest/area";
 import { listStationPaths } from "@/server/guest/station";
 import { businessDateOf } from "@/lib/time/tokyo";
 import { absoluteUrl, publicMetadata, SITE_NAME } from "@/lib/site";
@@ -40,7 +39,7 @@ async function ShopList() {
   await connection();
   // 首页「今日出勤人数」按默认切换时刻 6:00 判定营业日
   const now = new Date();
-  const [shops, areas, stations] = await Promise.all([listPublicShops(businessDateOf(now)), listAreaPaths(now), listStationPaths()]);
+  const [shops, areas, stations] = await Promise.all([publicShops(businessDateOf(now)), listAreaPaths(now), listStationPaths()]);
   if (shops.length === 0) return <p>公開中の店舗はありません。</p>;
   return (
     <>

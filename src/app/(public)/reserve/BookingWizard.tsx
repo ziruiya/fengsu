@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import type { DraftContext, DraftRef, PreviewResult, Selection, SubmitResult } from "@/server/guest/booking";
 import { normalizePhone } from "@/lib/guest-booking";
@@ -29,6 +29,17 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
   const [result, setResult] = useState<Extract<SubmitResult, { ok: false }> | null>(null);
   const [pending, startTransition] = useTransition();
   const [submitting, startSubmit] = useTransition();
+  const [showErrors, setShowErrors] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const areaRef = useRef<HTMLSelectElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const movedRef = useRef(false);
+
+  // 切换步骤后把焦点移到该步标题（首屏不抢焦点）
+  useEffect(() => {
+    if (!movedRef.current) return;
+    headingRef.current?.focus();
+  }, [step]);
 
   useEffect(() => {
     let alive = true;
@@ -45,11 +56,28 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
   const when = `${formatBusinessDateShort(date)} ${displayHourLabel(ctx.start, date)}〜`;
   const course = ctx.courses.find((c) => c.courseId === sel.courseId)!;
   const phoneOk = normalizePhone(contact.phone) !== null;
-  const canNext = useMemo(() => {
-    if (step === 3) return !ctx.dispatchAreas || sel.dispatchAreaId !== null;
-    if (step === 4) return phoneOk;
-    return true;
-  }, [step, ctx.dispatchAreas, sel.dispatchAreaId, phoneOk]);
+  const areaMissing = !!ctx.dispatchAreas && sel.dispatchAreaId === null;
+
+  const goTo = (next: number) => {
+    movedRef.current = true;
+    setShowErrors(false);
+    setStep(next);
+  };
+  // 「次へ」不置灰：点击时校验，不通过就显示错误并聚焦第一个有问题的输入
+  const next = () => {
+    if (step === 3 && areaMissing) {
+      setShowErrors(true);
+      areaRef.current?.focus();
+      return;
+    }
+    if (step === 4 && !phoneOk) {
+      setShowErrors(true);
+      phoneRef.current?.focus();
+      return;
+    }
+    goTo(step + 1);
+  };
+  const phoneError = (showErrors || contact.phone !== "") && !phoneOk;
 
   const toggleOption = (id: string) =>
     setSel((s) => ({ ...s, optionIds: s.optionIds.includes(id) ? s.optionIds.filter((x) => x !== id) : [...s.optionIds, id] }));
@@ -62,23 +90,25 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">ネット予約（会員登録不要）</h1>
-      <ol className="flex gap-1 text-[11px]" aria-label="予約の手順">
+      <ol className="flex gap-1 text-xs" aria-label="予約の手順">
         {STEPS.map((label, i) => (
           <li
             key={label}
             aria-current={i + 1 === step ? "step" : undefined}
-            className={`flex-1 rounded px-1 py-1 text-center ${i + 1 === step ? "bg-accent font-bold text-white" : i + 1 < step ? "bg-pink-100" : "bg-gray-100 text-gray-500"}`}
+            className={`flex-1 rounded px-1 py-1 text-center ${i + 1 === step ? "bg-accent font-bold text-white" : i + 1 < step ? "bg-pink-100" : "bg-gray-100 text-gray-600"}`}
           >
             {i + 1}.{label}
           </li>
         ))}
       </ol>
 
-      <div className="sticky top-0 z-10 flex items-center justify-between rounded border bg-white px-3 py-2 shadow-sm" aria-live="polite">
+      <div className="sticky top-0 z-10 flex items-center justify-between rounded border bg-white px-3 py-2 shadow-sm">
         <span className="text-sm">合計（税込）</span>
-        <span className="text-lg font-bold" data-total>
-          {preview?.ok ? yen(preview.totalYen) : "-"}
-          {pending && <span className="ml-1 text-xs font-normal text-gray-400">計算中</span>}
+        <span className="text-lg font-bold">
+          <span data-total aria-live="polite" aria-atomic="true">
+            {preview?.ok ? yen(preview.totalYen) : "-"}
+          </span>
+          {pending && <span className="ml-1 text-xs font-normal text-gray-500">計算中</span>}
         </span>
       </div>
       {preview && !preview.ok && (
@@ -103,7 +133,7 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
 
       {step === 2 && (
         <section className="space-y-3">
-          <h2 className="font-bold">2. コースを選択</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">2. コースを選択</h2>
           <ul className="space-y-1">
             {ctx.courses.map((c) => (
               <li key={c.courseId}>
@@ -148,7 +178,7 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
 
       {step === 3 && (
         <section className="space-y-4">
-          <h2 className="font-bold">3. 指名・オプションを選択</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">3. 指名・オプションを選択</h2>
           <fieldset className="space-y-1">
             <legend className="mb-1 text-sm text-gray-600">指名の種類</legend>
             {ctx.nominations.map((n) => (
@@ -189,6 +219,10 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
             <label className="block text-sm">
               派遣エリア（必須）
               <select
+                ref={areaRef}
+                required
+                aria-invalid={showErrors && areaMissing}
+                aria-describedby={showErrors && areaMissing ? "area-err" : undefined}
                 className="mt-1 w-full rounded border p-2"
                 value={sel.dispatchAreaId ?? ""}
                 onChange={(e) => setSel((s) => ({ ...s, dispatchAreaId: e.target.value || null }))}
@@ -202,6 +236,11 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
                 ))}
               </select>
               <span className="text-xs text-gray-500">交通費は{ctx.shop.name}の料金表で計算します。</span>
+              {showErrors && areaMissing && (
+                <span id="area-err" className="block text-xs text-red-700">
+                  派遣エリアを選択してください
+                </span>
+              )}
             </label>
           )}
           {ctx.admissionFeeYen > 0 && (
@@ -215,10 +254,14 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
 
       {step === 4 && (
         <section className="space-y-3">
-          <h2 className="font-bold">4. お客様情報</h2>
-          <label className="block text-sm">
+          <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">4. お客様情報</h2>
+          <div className="text-sm">
+          <label htmlFor="guest-phone" className="block">
             電話番号<span className="ml-1 rounded bg-accent px-1 text-xs text-white">必須</span>
+          </label>
             <input
+              id="guest-phone"
+              ref={phoneRef}
               type="tel"
               inputMode="tel"
               autoComplete="tel"
@@ -227,10 +270,18 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
               placeholder="090-1234-5678"
               value={contact.phone}
               onChange={(e) => setContact((c) => ({ ...c, phone: e.target.value }))}
-              aria-invalid={contact.phone !== "" && !phoneOk}
+              aria-invalid={phoneError}
+              aria-describedby={phoneError ? "phone-help phone-err" : "phone-help"}
             />
-            <span className="text-xs text-gray-500">ご予約確認のため、お店からこの番号へお電話します。</span>
-          </label>
+            <p id="phone-help" className="text-xs text-gray-500">
+              ご予約確認のため、お店からこの番号へお電話します。
+            </p>
+            {phoneError && (
+              <p id="phone-err" className="text-xs text-red-700">
+                電話番号を正しく入力してください（例：090-1234-5678）
+              </p>
+            )}
+          </div>
           <label className="block text-sm">
             お名前（ニックネーム可）
             <input
@@ -256,7 +307,7 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
 
       {step === 5 && (
         <section className="space-y-3 text-sm">
-          <h2 className="font-bold">5. ご予約内容の確認</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">5. ご予約内容の確認</h2>
           <dl className="grid grid-cols-[6em_1fr] gap-y-1">
             <dt className="text-gray-500">日時</dt>
             <dd>
@@ -280,12 +331,12 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
               <tbody>
                 {preview.lines.map((l, i) => (
                   <tr key={i}>
-                    <th className="border p-2 text-left font-normal">{l.label}</th>
+                    <th scope="row" className="border p-2 text-left font-normal">{l.label}</th>
                     <td className="border p-2 text-right">{l.amountYen < 0 ? `−${yen(-l.amountYen)}` : yen(l.amountYen)}</td>
                   </tr>
                 ))}
                 <tr>
-                  <th className="border p-2 text-left">合計（税込）</th>
+                  <th scope="row" className="border p-2 text-left">合計（税込）</th>
                   <td className="border p-2 text-right font-bold">{yen(preview.totalYen)}</td>
                 </tr>
               </tbody>
@@ -318,16 +369,16 @@ export function BookingWizard({ draftRef, ctx, idempotencyKey }: { draftRef: Dra
 
       <div className="flex gap-2">
         {step > 2 && (
-          <button type="button" onClick={() => setStep((s) => s - 1)} className="flex-1 rounded border py-2">
+          <button type="button" onClick={() => goTo(step - 1)} className="flex-1 rounded border py-3">
             戻る
           </button>
         )}
         {step < 5 && (
           <button
             type="button"
-            onClick={() => setStep((s) => s + 1)}
-            disabled={!canNext || !preview?.ok}
-            className="flex-1 rounded bg-accent py-2 font-bold text-white disabled:opacity-50"
+            onClick={next}
+            disabled={!preview?.ok}
+            className="flex-1 rounded bg-accent py-3 font-bold text-white disabled:opacity-50"
           >
             次へ
           </button>

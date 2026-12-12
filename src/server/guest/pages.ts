@@ -1,13 +1,19 @@
 import "server-only";
 import { cache } from "react";
-import { query, getPool } from "../db";
+import { query } from "../db";
 import { getPublicShopBySlug, getShopById, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
-import { loadEffectivePriceBook } from "../pricing/repo";
 import { businessDateOf } from "@/lib/time/tokyo";
-import { fromPriceYen, getShopCastBadges, getShopDayTimetable, type CastBadge } from "./timetable";
+import { displayPriceBook, fromPriceYen, getShopCastBadges, getShopDayTimetable, type CastBadge } from "./timetable";
 
 /** 同一请求里 layout / generateMetadata / page 共用一次查询 */
 export const shopBySlug = cache(getPublicShopBySlug);
+export const shopRowById = cache(getShopById);
+
+/** 同一请求里同店同日的时间表只算一次（available 页与女孩卡片徽章共用） */
+const timetableCached = cache((shopId: string, date: string, nowMs: number) =>
+  shopRowById(shopId).then((row) => getShopDayTimetable(row!, date, new Date(nowMs))),
+);
+export const shopDayTimetable = (shopId: string, date: string, now: Date) => timetableCached(shopId, date, now.getTime());
 
 export type CastExtras = {
   bustCm: number | null;
@@ -46,15 +52,15 @@ const BADGE_ORDER: Record<CastBadge["kind"], number> = { next: 0, working: 1, te
  * 排序：今日还有空档者置顶（按次回时刻），其次工作中、TEL、受付終了、休み（§5.1）。
  */
 export async function getShopCastCards(shop: PublicShopView, now: Date) {
-  const row = (await getShopById(shop.id))!;
   const today = businessDateOf(now, shop.dayCutoffHour);
-  const [board, timetable, book] = await Promise.all([
+  const [row, board, timetable, book] = await Promise.all([
+    shopRowById(shop.id),
     getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, today, 7, { publicOnly: true }),
-    getShopDayTimetable(row, today, now),
-    loadEffectivePriceBook(getPool(), shop.id, now),
+    shopDayTimetable(shop.id, today, now),
+    displayPriceBook(shop.id, now),
   ]);
   const ids = board.casts.map((c) => c.castId);
-  const [badges, extras] = await Promise.all([getShopCastBadges(row, ids, now, timetable), getCastExtras(ids)]);
+  const [badges, extras] = await Promise.all([getShopCastBadges(row!, ids, now, timetable), getCastExtras(ids)]);
   const cards: ShopCastCard[] = board.casts.map((c) => ({
     ...c,
     extras: extras.get(c.castId),

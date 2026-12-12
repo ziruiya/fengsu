@@ -36,17 +36,19 @@ export function ShopTimetable({
                   rel="nofollow"
                 >
                   <span className="block text-gray-600">{label}</span>
-                  <span className="text-base font-bold">{mark}</span>
+                  <span className="text-base font-bold" aria-hidden="true">{mark}</span>
+                  <span className="sr-only">{`空き${s.openCount}名・空いている女の子を見る`}</span>
                 </Link>
               ) : s.mark === "tel" ? (
-                <a href={telHref(phone)} className="block rounded border py-1">
+                <a href={telHref(phone)} className="block rounded border py-1" aria-label={`${label} お電話でお問い合わせ`}>
                   <span className="block text-gray-600">{label}</span>
-                  <span className="font-bold">{mark}</span>
+                  <span className="font-bold" aria-hidden="true">{mark}</span>
                 </a>
               ) : (
-                <span className="block rounded border border-gray-100 py-1 text-gray-400">
+                <span className="block rounded border border-gray-100 py-1 text-gray-500">
                   <span className="block">{label}</span>
-                  <span>{mark}</span>
+                  <span aria-hidden="true">{mark}</span>
+                  <span className="sr-only">受付不可</span>
                 </span>
               )}
             </li>
@@ -96,17 +98,23 @@ export function CastTimetable({
                       rel="nofollow"
                     >
                       <span className="block text-gray-600">{label}</span>
-                      <span className="text-base font-bold">{SLOT_MARK_LABEL.open}</span>
+                      <span className="text-base font-bold" aria-hidden="true">{SLOT_MARK_LABEL.open}</span>
+                      <span className="sr-only">予約可能・予約へ進む</span>
                     </Link>
                   ) : c.mark === "tel" ? (
-                    <a href={telHref(phones[seg.shop.id] ?? "")} className="block rounded border py-1">
+                    <a
+                      href={telHref(phones[seg.shop.id] ?? "")}
+                      className="block rounded border py-1"
+                      aria-label={`${label} お電話でお問い合わせ`}
+                    >
                       <span className="block text-gray-600">{label}</span>
-                      <span className="font-bold">TEL</span>
+                      <span className="font-bold" aria-hidden="true">TEL</span>
                     </a>
                   ) : (
-                    <span className="block rounded border border-gray-100 py-1 text-gray-400">
+                    <span className="block rounded border border-gray-100 py-1 text-gray-500">
                       <span className="block">{label}</span>
-                      <span>-</span>
+                      <span aria-hidden="true">-</span>
+                      <span className="sr-only">受付不可</span>
                     </span>
                   )}
                 </li>

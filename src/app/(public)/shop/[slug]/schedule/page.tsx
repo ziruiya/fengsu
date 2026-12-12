@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { getShopById, getShopWeekBoard } from "@/server/shops";
-import { getShopDayTimetable, weekDates } from "@/server/guest/timetable";
-import { shopBySlug } from "@/server/guest/pages";
+import { getShopWeekBoard } from "@/server/shops";
+import { weekDates } from "@/server/guest/timetable";
+import { shopBySlug, shopDayTimetable } from "@/server/guest/pages";
 import { publicMetadata } from "@/lib/site";
 import { formatBusinessDateShort } from "@/lib/time/tokyo";
 import { Breadcrumbs, DateTabs, ShopTabs } from "@/components/guest/ui";
@@ -44,9 +44,8 @@ async function Schedule({
   const now = new Date();
   const dates = weekDates(now, shop.dayCutoffHour);
   const date = typeof sp.d === "string" && dates.includes(sp.d) ? sp.d : dates[0];
-  const row = (await getShopById(shop.id))!;
   const [timetable, board] = await Promise.all([
-    getShopDayTimetable(row, date, now),
+    shopDayTimetable(shop.id, date, now),
     getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, dates[0], 7, { publicOnly: true }),
   ]);
 

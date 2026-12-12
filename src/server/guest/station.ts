@@ -1,6 +1,7 @@
 import "server-only";
 import { query } from "../db";
-import { listPublicShops, type PublicShopListItem } from "../shops";
+import { type PublicShopListItem } from "../shops";
+import { publicShops } from "./area";
 import { businessDateOf } from "@/lib/time/tokyo";
 
 export type StationShop = PublicShopListItem & { walkMinutes: number | null };
@@ -28,7 +29,7 @@ export async function getStationPage(slug: string, genreSlug: string | null, now
     [st.id],
   );
   const walk = new Map(links.map((l) => [l.shop_id, l.walk_minutes]));
-  const shops = (await listPublicShops(businessDateOf(now)))
+  const shops = (await publicShops(businessDateOf(now)))
     .filter((s) => walk.has(s.id) && (genreSlug === null || s.genreSlug === genreSlug))
     .map((s) => ({ ...s, walkMinutes: s.businessType === "store" ? (walk.get(s.id) ?? null) : null }))
     .sort((a, b) => (a.walkMinutes ?? 999) - (b.walkMinutes ?? 999));

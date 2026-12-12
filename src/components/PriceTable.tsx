@@ -9,10 +9,11 @@ export function PriceTable({ prices }: { prices: PriceListView }) {
   return (
     <div className="space-y-3 text-sm">
       <table className="w-full border-collapse">
+        <caption className="text-left text-gray-500">コース料金</caption>
         <tbody>
           {prices.courses.map((c) => (
             <tr key={c.courseId}>
-              <th className="border p-2 text-left font-normal">{c.name}</th>
+              <th scope="row" className="border p-2 text-left font-normal">{c.name}</th>
               <td className="border p-2 text-right">{yen(c.amountYen)}</td>
             </tr>
           ))}
@@ -24,7 +25,7 @@ export function PriceTable({ prices }: { prices: PriceListView }) {
           <tbody>
             {prices.nominations.map((n) => (
               <tr key={n.code}>
-                <th className="border p-2 text-left font-normal">{n.label}</th>
+                <th scope="row" className="border p-2 text-left font-normal">{n.label}</th>
                 <td className="border p-2 text-right">{yen(n.amountYen)}</td>
               </tr>
             ))}
@@ -37,7 +38,7 @@ export function PriceTable({ prices }: { prices: PriceListView }) {
           <tbody>
             {prices.surcharges.map((s, i) => (
               <tr key={i}>
-                <th className="border p-2 text-left font-normal">
+                <th scope="row" className="border p-2 text-left font-normal">
                   {s.label}（{DAY_KIND_LABELS[s.dayKind]} {formatHourLabel(s.fromMinute)}〜{formatHourLabel(s.toMinute)}）
                 </th>
                 <td className="border p-2 text-right">+{yen(s.amountYen)}</td>
@@ -52,7 +53,7 @@ export function PriceTable({ prices }: { prices: PriceListView }) {
           <tbody>
             {prices.extensions.map((e) => (
               <tr key={e.minutes}>
-                <th className="border p-2 text-left font-normal">延長{e.minutes}分</th>
+                <th scope="row" className="border p-2 text-left font-normal">延長{e.minutes}分</th>
                 <td className="border p-2 text-right">{yen(e.amountYen)}</td>
               </tr>
             ))}
@@ -65,7 +66,7 @@ export function PriceTable({ prices }: { prices: PriceListView }) {
           <tbody>
             {prices.options.map((o) => (
               <tr key={o.name}>
-                <th className="border p-2 text-left font-normal">
+                <th scope="row" className="border p-2 text-left font-normal">
                   {o.name}
                   {o.includedFromCourseMinutes !== null && (
                     <span className="ml-1 text-xs text-gray-500">（{o.includedFromCourseMinutes}分以上のコースは無料）</span>
@@ -83,7 +84,7 @@ export function PriceTable({ prices }: { prices: PriceListView }) {
           <tbody>
             {prices.areaFees.map((a) => (
               <tr key={a.name}>
-                <th className="border p-2 text-left font-normal">{a.name}</th>
+                <th scope="row" className="border p-2 text-left font-normal">{a.name}</th>
                 <td className="border p-2 text-right">{a.amountYen === 0 ? "無料" : yen(a.amountYen)}</td>
               </tr>
             ))}
@@ -98,15 +99,16 @@ export function PriceTable({ prices }: { prices: PriceListView }) {
 }
 
 /** 女孩页料金表：コース×指名种类的合计（コース＋指名料＋特別指名料）。 */
-export function CastPriceTable({ table }: { table: CastPriceTableView }) {
+export function CastPriceTable({ table, caption }: { table: CastPriceTableView; caption?: string }) {
   return (
     <div className="space-y-2 text-sm">
       <table className="w-full border-collapse">
+        {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr>
-            <th className="border p-2 text-left font-normal text-gray-500">コース</th>
+            <th scope="col" className="border p-2 text-left font-normal text-gray-600">コース</th>
             {table.nominations.map((n) => (
-              <th key={n.code} className="border p-2 text-right font-normal text-gray-500">
+              <th key={n.code} scope="col" className="border p-2 text-right font-normal text-gray-600">
                 {n.label}
               </th>
             ))}
@@ -115,7 +117,7 @@ export function CastPriceTable({ table }: { table: CastPriceTableView }) {
         <tbody>
           {table.rows.map((r) => (
             <tr key={r.courseId} data-course-id={r.courseId}>
-              <th className="border p-2 text-left font-normal">{r.name}</th>
+              <th scope="row" className="border p-2 text-left font-normal">{r.name}</th>
               {table.nominations.map((n) => (
                 <td key={n.code} className="border p-2 text-right" data-nomination={n.code}>
                   {yen(r.byNomination[n.code]!)}

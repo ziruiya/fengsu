@@ -31,7 +31,7 @@ export function badgeText(b: CastBadge, cutoffHour: number): string {
 
 const BADGE_STYLE: Record<CastBadge["kind"], string> = {
   next: "bg-accent text-white",
-  working: "bg-orange-500 text-white",
+  working: "bg-orange-700 text-white",
   tel: "bg-gray-700 text-white",
   closed: "bg-gray-300 text-gray-800",
   off: "bg-gray-100 text-gray-600",
@@ -95,7 +95,7 @@ export function ShopTabs({ slug, current }: { slug: string; current: string }) {
             <Link
               href={t.href}
               aria-current={t.key === current ? "page" : undefined}
-              className={`block px-3 py-2 ${t.key === current ? "border-b-2 border-accent font-bold text-accent" : "text-gray-600"}`}
+              className={`block px-3 py-3 ${t.key === current ? "border-b-2 border-accent font-bold text-accent" : "text-gray-600"}`}
             >
               {t.label}
             </Link>
@@ -137,19 +137,21 @@ export function Breadcrumbs({ items }: { items: { name: string; path: string }[]
 
 export function DateTabs({ dates, current, hrefFor }: { dates: string[]; current: string; hrefFor: (d: string) => string }) {
   return (
-    <ul className="flex gap-1 overflow-x-auto text-xs whitespace-nowrap">
+    <nav aria-label="日付選択">
+    <ul className="flex gap-1 overflow-x-auto text-sm whitespace-nowrap">
       {dates.map((d) => (
         <li key={d}>
           <Link
             href={hrefFor(d)}
             scroll={false}
             aria-current={d === current ? "date" : undefined}
-            className={`block rounded border px-2 py-1 ${d === current ? "border-accent bg-accent text-white" : ""}`}
+            className={`block rounded border px-3 py-2.5 ${d === current ? "border-accent bg-accent text-white" : ""}`}
           >
             {formatBusinessDateShort(d)}
           </Link>
         </li>
       ))}
     </ul>
+    </nav>
   );
 }

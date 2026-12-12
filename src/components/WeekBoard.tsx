@@ -21,11 +21,12 @@ export function WeekBoard({
   return (
     <div className="overflow-x-auto">
       <table className="min-w-full border-collapse text-xs">
+        <caption className="sr-only">7日間の出勤表</caption>
         <thead>
           <tr>
-            <th className="sticky left-0 border bg-white p-2 text-left">名前</th>
+            <th scope="col" className="sticky left-0 border bg-white p-2 text-left">名前</th>
             {dates.map((d) => (
-              <th key={d} className="border p-2 whitespace-nowrap">
+              <th key={d} scope="col" className="border p-2 whitespace-nowrap">
                 {formatBusinessDateShort(d)}
               </th>
             ))}
@@ -34,7 +35,7 @@ export function WeekBoard({
         <tbody>
           {casts.map((c) => (
             <tr key={c.castId}>
-              <th className="sticky left-0 border bg-white p-2 text-left whitespace-nowrap">
+              <th scope="row" className="sticky left-0 border bg-white p-2 text-left whitespace-nowrap">
                 {castHref ? (
                   <a href={castHref(c)} className="text-accent underline">
                     {c.stageName}

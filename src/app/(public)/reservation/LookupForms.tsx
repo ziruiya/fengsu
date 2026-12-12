@@ -39,12 +39,12 @@ function BookingDetail({ v }: { v: GuestBookingView }) {
         <tbody>
           {v.lines.map((l, i) => (
             <tr key={i}>
-              <th className="border p-1 text-left font-normal">{l.label}</th>
+              <th scope="row" className="border p-1 text-left font-normal">{l.label}</th>
               <td className="border p-1 text-right">{l.amountYen < 0 ? `−${yen(-l.amountYen)}` : yen(l.amountYen)}</td>
             </tr>
           ))}
           <tr>
-            <th className="border p-1 text-left">合計（税込）</th>
+            <th scope="row" className="border p-1 text-left">合計（税込）</th>
             <td className="border p-1 text-right font-bold">{yen(v.totalYen)}</td>
           </tr>
         </tbody>
@@ -60,9 +60,9 @@ function BookingDetail({ v }: { v: GuestBookingView }) {
 function Messages({ state }: { state: LookupState }) {
   return (
     <>
-      {state?.notice && <p className="rounded bg-green-50 p-2 text-sm text-green-800">{state.notice}</p>}
+      {state?.notice && <p role="status" className="rounded bg-green-50 p-2 text-sm text-green-800">{state.notice}</p>}
       {state?.error && (
-        <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">
+        <p id="lookup-err" role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">
           {state.error}
         </p>
       )}
@@ -79,12 +79,14 @@ export function LookupForm() {
         <input type="hidden" name="intent" value="lookup" />
         <label className="block text-sm">
           予約番号
-          <input name="ref" defaultValue={state?.ref} placeholder="1024-7391" inputMode="numeric" required className="mt-1 w-full rounded border p-2" />
+          <input name="ref" aria-invalid={!!state?.error || undefined} aria-describedby={state?.error ? "lookup-err" : undefined} defaultValue={state?.ref} placeholder="1024-7391" inputMode="numeric" required className="mt-1 w-full rounded border p-2" />
         </label>
         <label className="block text-sm">
           電話番号の下4桁
           <input
             name="last4"
+            aria-invalid={!!state?.error || undefined}
+            aria-describedby={state?.error ? "lookup-err" : undefined}
             defaultValue={state?.last4}
             inputMode="numeric"
             maxLength={4}
@@ -94,7 +96,7 @@ export function LookupForm() {
             className="mt-1 w-full rounded border p-2"
           />
         </label>
-        <button type="submit" disabled={pending} className="w-full rounded bg-accent py-2 font-bold text-white disabled:opacity-50">
+        <button type="submit" disabled={pending} className="w-full rounded bg-accent py-3 font-bold text-white disabled:opacity-50">
           {pending ? "処理中…" : "照会する"}
         </button>
       </form>
