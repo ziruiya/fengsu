@@ -4,6 +4,7 @@ import { formatBusinessDateShort } from "@/lib/time/tokyo";
 import { castMessages } from "@/i18n/messages/cast";
 import { authMessages } from "@/i18n/messages/auth";
 import { commonMessages } from "@/i18n/messages/common";
+import { priceMessages } from "@/i18n/messages/prices";
 
 describe("客人端语言 URL（日文无前缀、中文 /zh）", () => {
   it.each([
@@ -53,6 +54,7 @@ describe("词典完整性", () => {
     ["cast", castMessages],
     ["auth", authMessages],
     ["common", commonMessages],
+    ["prices", priceMessages],
   ] as const)("%s：中文无空串、无日文假名", (_, m) => {
     const ja = leaves(m.ja).map(([k]) => k);
     const zh = leaves(m.zh);
