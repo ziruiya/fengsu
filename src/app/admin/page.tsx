@@ -1,15 +1,22 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth/session";
 import { listAccessibleShops } from "@/server/users";
 import { SignedInBar } from "@/components/SignedInBar";
 import { canViewInterShopReport } from "@/server/dispatch/inter-shop-report";
+import { Loading } from "@/components/admin/AdminShell";
+import { HTML_LANG } from "@/i18n/config";
+import { getLocale } from "@/i18n/server";
+import { adminMessages } from "@/i18n/messages/admin";
 
-export const metadata = { title: "管理画面" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: adminMessages[await getLocale()].titles.index };
+}
 
 export default function AdminHome() {
   return (
-    <Suspense fallback={<p className="p-4 text-sm">読み込み中…</p>}>
+    <Suspense fallback={<Loading />}>
       <AdminHomeContent />
     </Suspense>
   );
@@ -17,12 +24,14 @@ export default function AdminHome() {
 
 async function AdminHomeContent() {
   const user = await requireAdmin("/admin");
+  const locale = await getLocale();
+  const t = adminMessages[locale];
   const shops = await listAccessibleShops(user);
   return (
     <>
-      <SignedInBar user={user} area="管理画面" />
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6">
-        <h1 className="mb-4 text-xl font-bold">担当店舗</h1>
+      <SignedInBar user={user} area={t.area} locale={locale} />
+      <main lang={HTML_LANG[locale]} className="mx-auto w-full max-w-4xl flex-1 px-4 py-6">
+        <h1 className="mb-4 text-xl font-bold">{t.myShops}</h1>
         <ul className="grid gap-2">
           {shops.map((s) => (
             <li key={s.id}>
@@ -35,7 +44,7 @@ async function AdminHomeContent() {
         {canViewInterShopReport(user) && (
           <p className="mt-6 text-sm">
             <Link href="/admin/hq/reports" className="underline">
-              店舗間精算レポート（所属店 × 勤務店）
+              {t.interShopReport}
             </Link>
           </p>
         )}

@@ -4,7 +4,7 @@ import { canAccessShop, type SessionUser } from "../authz";
 import { setActor } from "../booking/kernel";
 import * as d from "../dispatch/shifts";
 import { DispatchError } from "../dispatch/shifts";
-import { AdminError, type AdminOpError } from "./operations";
+import { AdminError, adminErrorCode } from "./operations";
 import { isUuid, type ShopScope } from "./ledger";
 
 /**
@@ -219,33 +219,10 @@ export async function listFollowups(viewer: SessionUser, shop: ShopScope): Promi
 
 // ───────────────────────── 写操作 ─────────────────────────
 
-const DISPATCH_MESSAGES: Record<d.DispatchErrorCode, string> = {
-  travel_buffer_violated: "他店の勤務と近すぎます（店舗間の移動時間が足りません）。",
-  shift_immutable: "出勤の時間・店舗は変更できません。取り消してから申請し直してください。",
-  cast_absent: "その期間は休み・停止中です。",
-  cast_not_active: "在籍中のキャストではありません。",
-  bad_initial_status: "出勤の状態が正しくありません。",
-  illegal_shift_transition: "この状態ではその操作はできません。",
-  ouen_cancel_needs_approval: "応援出勤の取消には両店長の承認が必要です。",
-  not_shop_manager: "この承認は該当店舗の店長のみができます。",
-  absence_append_only: "休みの記録は修正できません。解除してください。",
-  not_found: "対象が見つかりません（すでに処理済みの可能性があります）。",
-  bad_response: "回答が正しくありません。",
-  cancel_already_pending: "この出勤にはすでに取消申請が出ています。",
-  settlement_not_found: "精算記録が見つかりません。",
-  settlement_already_reversed: "すでに取り消し済みです。",
-  shift_overlap: "同じ時間帯に別の出勤（他店を含む）があります。",
-};
-
-export function describeShiftError(err: unknown): string {
-  if (err instanceof DispatchError) return DISPATCH_MESSAGES[err.code];
-  if (err instanceof AdminError) {
-    const x: AdminOpError = err.detail;
-    if (x.code === "invalid") return x.message;
-    if (x.code === "forbidden") return "この操作の権限がありません。";
-    if (x.code === "not_found") return "対象が見つかりません。";
-  }
-  throw err;
+/** 出勤操作的错误 → 画面用错误码（"dispatch.<code>" 或管理端通用码，见 adminErrorCode） */
+export function shiftErrorCode(err: unknown): string {
+  if (err instanceof DispatchError) return `dispatch.${err.code}`;
+  return adminErrorCode(err);
 }
 
 async function op<T>(
@@ -290,12 +267,12 @@ export async function enterProxyShift(viewer: SessionUser, shop: ShopScope, inpu
   if (!input.reason.trim())
     throw new AdminError({
       code: "invalid",
-      message: "代理登録の理由を入力してください。",
+      reason: "proxy_reason",
     });
   if (input.to.getTime() <= input.from.getTime())
     throw new AdminError({
       code: "invalid",
-      message: "終了は開始より後にしてください。",
+      reason: "end_before_start",
     });
   return op(viewer, shop, ["staff", "manager"], async (c) => {
     const { rows } = await c.query<{ home_shop_id: string }>(
@@ -345,7 +322,7 @@ export const requestCancelAt = (v: SessionUser, s: ShopScope, shiftId: string, r
     if (!reason.trim())
       throw new AdminError({
         code: "invalid",
-        message: "取消の理由を入力してください。",
+        reason: "cancel_reason",
       });
     await assertShiftInScope(c, s, shiftId);
     return d.requestShiftCancel(c, shiftId, v.id, reason.trim());
@@ -395,7 +372,7 @@ export const registerAbsenceAt = (
     if (a.to.getTime() <= a.from.getTime())
       throw new AdminError({
         code: "invalid",
-        message: "終了は開始より後にしてください。",
+        reason: "end_before_start",
       });
     const { rows } = await c.query(`SELECT 1 FROM casts WHERE id = $1 AND home_shop_id = $2`, [a.castId, s.id]);
     if (!rows[0]) throw new AdminError({ code: "forbidden" });
@@ -418,7 +395,7 @@ export const closeFollowupAt = (v: SessionUser, s: ShopScope, taskId: number, no
     if (!note.trim())
       throw new AdminError({
         code: "invalid",
-        message: "対応内容を入力してください（例：お客様に連絡し日時変更）。",
+        reason: "followup_note",
       });
     const { rows } = await c.query(`SELECT 1 FROM booking_followup_tasks WHERE id = $1 AND shop_id = $2`, [taskId, s.id]);
     if (!rows[0]) throw new AdminError({ code: "not_found" });

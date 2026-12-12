@@ -13,12 +13,29 @@ type Feed = {
 
 const POLL_MS = 10_000;
 
+export type LedgerAlarmLabels = {
+  enableSound: string;
+  newHolds: string;
+  listSep: string;
+  close: string;
+};
+
 /**
  * 新单提醒（画面 + 提示音 + 标签页标题计数）。每 10 秒轮询本店增量摘要（不含电话等个人信息），
  * 有新的仮予約或首拨超时/截止临近时响铃并刷新台账。浏览器要求先有一次用户操作才能出声，
- * 所以首次进台账显示「通知音を有効にする」按钮。
+ * 所以首次进台账显示「开启提示音」按钮。文案由服务端按当前语言传入。
  */
-export function LedgerAlarm({ feedUrl, initialCursor, initialAwaiting }: { feedUrl: string; initialCursor: number; initialAwaiting: number }) {
+export function LedgerAlarm({
+  feedUrl,
+  initialCursor,
+  initialAwaiting,
+  labels,
+}: {
+  feedUrl: string;
+  initialCursor: number;
+  initialAwaiting: number;
+  labels: LedgerAlarmLabels;
+}) {
   const router = useRouter();
   const cursor = useRef(initialCursor);
   const audio = useRef<AudioContext | null>(null);
@@ -45,7 +62,7 @@ export function LedgerAlarm({ feedUrl, initialCursor, initialAwaiting }: { feedU
         let ring = false;
         if (feed.newHolds.length > 0) {
           ring = true;
-          setBanner(`新しい仮予約 ${feed.newHolds.map((h) => `No.${h.bookingNo}（${h.castName}）`).join("、")}`);
+          setBanner(`${labels.newHolds} ${feed.newHolds.map((h) => `No.${h.bookingNo}（${h.castName}）`).join(labels.listSep)}`);
         }
         if (feed.overdueFirstCall > warned.current.overdue || feed.nearDeadline > warned.current.near) ring = true;
         warned.current = { overdue: feed.overdueFirstCall, near: feed.nearDeadline };
@@ -60,7 +77,7 @@ export function LedgerAlarm({ feedUrl, initialCursor, initialAwaiting }: { feedU
       stopped = true;
       clearInterval(id);
     };
-  }, [feedUrl, router]);
+  }, [feedUrl, router, labels]);
 
   return (
     <div className="space-y-2">
@@ -74,14 +91,14 @@ export function LedgerAlarm({ feedUrl, initialCursor, initialAwaiting }: { feedU
             setSoundOn(true);
           }}
         >
-          通知音を有効にする
+          {labels.enableSound}
         </button>
       )}
       {banner && (
         <div role="alert" className="flex items-center justify-between rounded border border-amber-400 bg-amber-50 p-3 text-sm">
           <span>{banner}</span>
           <button type="button" className="underline" onClick={() => setBanner(null)}>
-            閉じる
+            {labels.close}
           </button>
         </div>
       )}

@@ -9,7 +9,7 @@ import {
   claimBooking,
   completeBooking,
   confirmBooking,
-  describeAdminError,
+  adminErrorCode,
   dispatchBooking,
   flagSafetyCheck,
   logCallAttempt,
@@ -33,7 +33,7 @@ const s = (f: FormData, k: string) => {
  */
 async function run(
   f: FormData,
-  okMessage: string,
+  okCode: string,
   op: (user: SessionUser, scope: ShopScope, bookingId: string) => Promise<unknown>,
 ): Promise<void> {
   const shopId = s(f, "shopId");
@@ -43,9 +43,9 @@ async function run(
   let target: string;
   try {
     await op(user, shopScope(shop), bookingId);
-    target = withFlash(path, "ok", okMessage);
+    target = withFlash(path, "ok", okCode);
   } catch (err) {
-    target = withFlash(path, "err", describeAdminError(err));
+    target = withFlash(path, "err", adminErrorCode(err));
   }
   redirect(target);
 }
@@ -54,17 +54,17 @@ const CALL_RESULTS: CallResult[] = ["connected", "no_answer", "wrong_number", "c
 const TERMINALS: ManualTerminal[] = ["invalid_number", "cancelled_by_customer", "cancelled_by_store", "rejected", "no_show"];
 
 export async function claimAction(f: FormData) {
-  await run(f, "担当になりました。お客様へ発信してください。", (u, sc, id) => claimBooking(u, sc, id));
+  await run(f, "claimed", (u, sc, id) => claimBooking(u, sc, id));
 }
 
 export async function releaseAction(f: FormData) {
-  await run(f, "担当を外しました。", (u, sc, id) => releaseClaim(u, sc, id));
+  await run(f, "released", (u, sc, id) => releaseClaim(u, sc, id));
 }
 
 export async function logCallAction(f: FormData) {
   const result = s(f, "result") as CallResult;
   const next = s(f, "nextContactAt");
-  await run(f, "発信を記録しました。", async (u, sc, id) => {
+  await run(f, "call_logged", async (u, sc, id) => {
     if (!CALL_RESULTS.includes(result)) throw new Error("bad call result");
     const nextAt = next ? parseLocalTokyo(next) : null;
     await logCallAttempt(u, sc, id, { result, nextContactAt: nextAt, note: s(f, "note") || null });
@@ -72,7 +72,7 @@ export async function logCallAction(f: FormData) {
 }
 
 export async function confirmAction(f: FormData) {
-  await run(f, "予約を確定しました。", (u, sc, id) =>
+  await run(f, "confirmed", (u, sc, id) =>
     confirmBooking(u, sc, id, {
       time: s(f, "rb_time") === "1",
       course: s(f, "rb_course") === "1",
@@ -84,22 +84,22 @@ export async function confirmAction(f: FormData) {
 
 export async function terminateAction(f: FormData) {
   const to = s(f, "to") as ManualTerminal;
-  await run(f, "予約を終了しました。", async (u, sc, id) => {
+  await run(f, "terminated", async (u, sc, id) => {
     if (!TERMINALS.includes(to)) throw new Error("bad terminal");
     await terminateBooking(u, sc, id, to, s(f, "reason") || null);
   });
 }
 
 export async function dispatchAction(f: FormData) {
-  await run(f, "派遣しました。", (u, sc, id) => dispatchBooking(u, sc, id));
+  await run(f, "dispatched", (u, sc, id) => dispatchBooking(u, sc, id));
 }
 
 export async function startServiceAction(f: FormData) {
-  await run(f, "対応開始を記録しました。", (u, sc, id) => startBookingService(u, sc, id));
+  await run(f, "started", (u, sc, id) => startBookingService(u, sc, id));
 }
 
 export async function completeAction(f: FormData) {
-  await run(f, "対応完了を記録しました。続けて入金を記録してください。", async (u, sc, id) => {
+  await run(f, "completed", async (u, sc, id) => {
     const date = s(f, "date");
     const end = s(f, "actualEnd");
     const at = /^\d{4}-\d{2}-\d{2}$/.test(date) && end ? fromBusinessMinutes(date, parseHourLabel(end)) : new Date();
@@ -108,15 +108,13 @@ export async function completeAction(f: FormData) {
 }
 
 export async function safetyAction(f: FormData) {
-  await run(f, "安全確認を記録しました。店長に連絡してください。", (u, sc, id) =>
-    flagSafetyCheck(u, sc, id, s(f, "note") || "連絡が取れない"),
-  );
+  await run(f, "safety", (u, sc, id) => flagSafetyCheck(u, sc, id, s(f, "note") || "-"));
 }
 
 export async function paymentAction(f: FormData) {
   const kind = s(f, "kind") === "refund" ? "refund" : "receive";
   const method = (["cash", "card", "other"] as const).find((m) => m === s(f, "method")) ?? "cash";
-  await run(f, kind === "refund" ? "返金を記録しました。" : "入金を記録しました。", (u, sc, id) =>
+  await run(f, kind === "refund" ? "refunded" : "received", (u, sc, id) =>
     recordPayment(u, sc, id, { kind, method, amountYen: Number(s(f, "amount")), note: s(f, "note") || null }),
   );
 }
@@ -127,10 +125,10 @@ export async function ackAlertAction(f: FormData) {
   const bookingId = s(f, "bookingId");
   const { user, shop } = await requireShopAccess(shopId, ["manager"]);
   await withTransaction((c) => ackMissedCallAlert(c, shop.id, bookingId, user.id, s(f, "note") || null));
-  redirect(withFlash(`/admin/shops/${shop.id}/bookings/${bookingId}`, "ok", "確認済みにしました。"));
+  redirect(withFlash(`/admin/shops/${shop.id}/bookings/${bookingId}`, "ok", "alert_acked"));
 }
 
-export type RevealState = { phone?: string; error?: string } | undefined;
+export type RevealState = { phone?: string; error?: "forbidden" | "not_found" } | undefined;
 
 /**
  * 完整号码：只回给当次页面（不进 URL、不进 cookie），每次查看都写审计。
@@ -140,9 +138,9 @@ export async function revealPhoneAction(_prev: RevealState, f: FormData): Promis
   const shopId = s(f, "shopId");
   const bookingId = s(f, "bookingId");
   const { user, shop } = await requireShopAccess(shopId);
-  if (!canAccessShop(user, { id: shop.id, corporationId: shop.corporation_id })) return { error: "権限がありません。" };
+  if (!canAccessShop(user, { id: shop.id, corporationId: shop.corporation_id })) return { error: "forbidden" };
   const phone = await revealPhone(user, shopScope(shop), bookingId);
-  return phone ? { phone } : { error: "予約が見つかりません。" };
+  return phone ? { phone } : { error: "not_found" };
 }
 
 /** 一覧画面から操作したときの戻り先（同じ店の管理画面内だけ許可） */

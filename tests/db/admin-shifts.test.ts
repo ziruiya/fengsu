@@ -14,7 +14,7 @@ import {
   approveShiftAt,
   closeFollowupAt,
   decideCancelAt,
-  describeShiftError,
+  shiftErrorCode,
   enterProxyShift,
   liftAbsenceAt,
   listAbsences,
@@ -26,6 +26,7 @@ import {
   resubmitFrozenAt,
   withdrawShiftAt,
 } from "@/server/admin/shifts";
+import { adminErrorText, adminMessages } from "@/i18n/messages/admin";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
@@ -282,14 +283,17 @@ d("管理端・出勤管理", () => {
       (x: unknown) => x,
     );
     expect(e).toBeInstanceOf(DispatchError);
-    expect(describeShiftError(e)).toContain("移動時間");
+    expect(shiftErrorCode(e)).toBe("dispatch.travel_buffer_violated");
   });
 
-  it("错误文案：每个出勤错误码都有日语提示", () => {
+  it("错误码：每个出勤错误码在中日两种语言都有文案", () => {
     for (const code of Object.values(DISPATCH_ERRORS)) {
-      expect(describeShiftError(new DispatchError(code, "X", ""))).toMatch(/[ぁ-んァ-ン一-龥]/);
+      for (const locale of ["ja", "zh"] as const) {
+        const t = adminMessages[locale];
+        expect(adminErrorText(t, shiftErrorCode(new DispatchError(code, "X", "")))).not.toBe(t.err.unknown);
+      }
     }
-    expect(describeShiftError(new AdminError({ code: "forbidden" }))).toBeTruthy();
-    expect(() => describeShiftError(new Error("boom"))).toThrow("boom");
+    expect(shiftErrorCode(new AdminError({ code: "forbidden" }))).toBe("forbidden");
+    expect(() => shiftErrorCode(new Error("boom"))).toThrow("boom");
   });
 });

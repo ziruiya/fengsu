@@ -14,32 +14,6 @@ import { addDays, fromBusinessMinutes } from "@/lib/time/tokyo";
 
 export type ShopScope = { id: string; corporationId: string; dayCutoffHour: number };
 
-export const STATUS_LABELS: Record<BookingStatus, string> = {
-  hold_awaiting_call: "仮予約・電話待ち",
-  calling: "電話確認中",
-  confirmed: "予約確定",
-  dispatched: "派遣中",
-  in_service: "対応中",
-  completed: "対応完了",
-  expired_no_contact: "連絡不通で期限切れ",
-  expired_store_unhandled: "店舗未対応で期限切れ",
-  invalid_number: "番号不備",
-  cancelled_by_customer: "お客様取消",
-  cancelled_by_store: "店舗取消",
-  rejected: "受付不可",
-  no_show: "無断キャンセル",
-};
-
-export const CHANNEL_LABELS: Record<BookingChannel, string> = { web: "ネット", phone: "電話", walk_in: "来店" };
-
-export const CALL_RESULT_LABELS: Record<CallResult, string> = {
-  connected: "接続・確認",
-  no_answer: "不在・未接続",
-  wrong_number: "番号誤り",
-  customer_declined: "お客様辞退",
-  wants_reschedule: "変更希望",
-};
-
 export const TERMINAL_STATUSES: readonly BookingStatus[] = [
   "expired_no_contact",
   "expired_store_unhandled",
@@ -51,14 +25,6 @@ export const TERMINAL_STATUSES: readonly BookingStatus[] = [
 ];
 
 export type PaymentState = "unpaid" | "partial" | "paid" | "over" | "refunded";
-export const PAYMENT_STATE_LABELS: Record<PaymentState, string> = {
-  unpaid: "未収",
-  partial: "一部入金",
-  paid: "精算済",
-  over: "過入金",
-  refunded: "全額返金",
-};
-
 export type LedgerRow = {
   id: string;
   bookingNo: number;

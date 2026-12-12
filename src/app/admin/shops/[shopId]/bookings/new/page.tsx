@@ -1,18 +1,30 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireShopAccess } from "@/lib/auth/session";
-import { addDays, businessDateOf, displayHourLabel, formatBusinessDateShort, fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
+import {
+  addDays,
+  businessDateOf,
+  displayHourLabel,
+  formatBusinessDateShort,
+  fromBusinessMinutes,
+  parseHourLabel,
+} from "@/lib/time/tokyo";
 import { yen } from "@/lib/format";
 import { AdminShell, Flash, Loading, StatusBadge } from "@/components/admin/AdminShell";
 import { getOrderCatalog } from "@/server/admin/catalog";
 import { getBookingDetail, isUuid, shopScope } from "@/server/admin/ledger";
-import { AdminError, previewQuote, describeAdminError, type QuoteDraft } from "@/server/admin/operations";
+import { previewQuote, type QuoteDraft } from "@/server/admin/operations";
 import { NOMINATION_CODES, PricingError, type NominationCode, type Quote } from "@/server/pricing/engine";
 import { getPool } from "@/server/db";
 import { readFlash } from "../../flash";
 import { submitPhoneOrder, submitReschedule } from "./actions";
+import { getLocale } from "@/i18n/server";
+import { adminMessages } from "@/i18n/messages/admin";
 
-export const metadata = { title: "電話・来店受付" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: adminMessages[await getLocale()].titles.newBooking };
+}
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 const many = (v: string | string[] | undefined) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []);
@@ -34,6 +46,10 @@ export default function NewBookingPage(props: PageProps<"/admin/shops/[shopId]/b
 async function NewBookingContent({ params, searchParams }: PageProps<"/admin/shops/[shopId]/bookings/new">) {
   const { shopId } = await params;
   const { user, shop } = await requireShopAccess(shopId, ["staff", "manager"]);
+  const locale = await getLocale();
+  const t = adminMessages[locale];
+  const N = t.newBooking;
+  const money = (n: number) => yen(n, locale);
   const { err, sp } = await readFlash(searchParams);
   const scope = shopScope(shop);
   const base = `/admin/shops/${shop.id}`;
@@ -42,8 +58,8 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
   const original = rescheduleId && isUuid(rescheduleId) ? await getBookingDetail(user, scope, rescheduleId) : null;
   if (rescheduleId && (!original || !["hold_awaiting_call", "calling", "confirmed"].includes(original.status))) {
     return (
-      <AdminShell user={user} shop={shop} active="new">
-        <p className="text-sm">変更できる予約が見つかりません。</p>
+      <AdminShell user={user} shop={shop} active="new" locale={locale}>
+        <p className="text-sm">{N.notReschedulable}</p>
       </AdminShell>
     );
   }
@@ -84,10 +100,7 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
       q = await previewQuote(getPool(), shop.id, draft);
     } catch (e) {
       draft = null;
-      previewError =
-        e instanceof PricingError
-          ? describeAdminError(new AdminError({ code: "pricing", error: e.code }))
-          : "時間は 0:00〜30:00 の形式で入力してください。";
+      previewError = e instanceof PricingError ? `pricing.${e.code}` : "invalid.time_format";
     }
   }
   const endsAt = draft && q ? new Date(draft.startsAt.getTime() + (q.courseMinutes + draft.extensionMinutes) * 60_000) : null;
@@ -98,42 +111,45 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
       : null;
 
   return (
-    <AdminShell user={user} shop={shop} active="new">
-      <h1 className="text-xl font-bold">{original ? `予約 No.${original.bookingNo} の変更` : "電話・来店で受付"}</h1>
+    <AdminShell user={user} shop={shop} active="new" locale={locale}>
+      <h1 className="text-xl font-bold">{original ? N.rescheduleHeading(original.bookingNo) : N.heading}</h1>
       {original && (
         <p className="text-sm text-gray-600">
-          変更前：{formatBusinessDateShort(businessDateOf(original.startsAt, shop.day_cutoff_hour))}{" "}
-          {displayHourLabel(original.startsAt, businessDateOf(original.startsAt, shop.day_cutoff_hour))}〜 {original.castName}・
-          {original.summary}・{yen(original.totalYen)}。空きが取れない場合は元の予約がそのまま残ります。
+          {N.before(
+            `${formatBusinessDateShort(businessDateOf(original.startsAt, shop.day_cutoff_hour), locale)} ${displayHourLabel(original.startsAt, businessDateOf(original.startsAt, shop.day_cutoff_hour))}`,
+            original.castName,
+            original.summary ?? "",
+            money(original.totalYen),
+          )}
         </p>
       )}
-      <Flash err={err} />
+      <Flash err={err} locale={locale} />
       {!catalog ? (
-        <p className="text-sm text-red-700">公開中の料金表がありません。料金画面で発行してください。</p>
+        <p className="text-sm text-red-700">{N.noBook}</p>
       ) : (
         <>
           <form method="get" className="space-y-4 rounded border p-4">
             {original && <input type="hidden" name="reschedule" value={original.id} />}
             <div className="flex flex-wrap items-end gap-3">
               <label className="text-sm">
-                営業日
+                {N.date}
                 <select name="date" defaultValue={date} className="ml-2 rounded border p-1">
                   {Array.from({ length: 8 }, (_, i) => addDays(today, i)).map((d) => (
                     <option key={d} value={d}>
-                      {formatBusinessDateShort(d)}
+                      {formatBusinessDateShort(d, locale)}
                     </option>
                   ))}
                 </select>
               </label>
               <button className="rounded border px-3 py-1 text-sm" type="submit">
-                この日の出勤を表示
+                {N.showDay}
               </button>
             </div>
 
             <fieldset>
-              <legend className="mb-1 text-sm font-bold">キャスト（{formatBusinessDateShort(date)} 当店出勤・空き）</legend>
+              <legend className="mb-1 text-sm font-bold">{N.castLegend(formatBusinessDateShort(date, locale))}</legend>
               {catalog.casts.length === 0 ? (
-                <p className="text-sm text-gray-500">この日の当店確定出勤はありません。</p>
+                <p className="text-sm text-gray-500">{N.noCasts}</p>
               ) : (
                 <ul className="grid gap-1 sm:grid-cols-2">
                   {catalog.casts.map((c) => (
@@ -141,17 +157,24 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                       <label className="flex items-start gap-2 rounded border p-2 text-sm">
                         <input type="radio" name="cast" value={c.castId} defaultChecked={c.castId === v.cast} required />
                         <span>
-                          <b>{c.stageName}</b> {c.isOuen && <StatusBadge label="応援" tone="blue" />}
+                          <b>{c.stageName}</b> {c.isOuen && <StatusBadge label={t.ouen} tone="blue" />}
                           <br />
                           <span className="text-xs text-gray-600">
-                            出勤 {c.shifts.map((s) => `${displayHourLabel(s.from, date)}〜${displayHourLabel(s.to, date)}`).join(", ")}
+                            {N.shifts(
+                              c.shifts
+                                .map((s) => `${displayHourLabel(s.from, date)}〜${displayHourLabel(s.to, date)}`)
+                                .join(", "),
+                            )}
                           </span>
                           <br />
                           <span className="text-xs text-green-800">
-                            空き{" "}
-                            {c.free.length === 0
-                              ? "なし"
-                              : c.free.map((f) => `${displayHourLabel(f.from, date)}〜${displayHourLabel(f.to, date)}`).join(", ")}
+                            {N.free(
+                              c.free.length === 0
+                                ? t.none
+                                : c.free
+                                    .map((f) => `${displayHourLabel(f.from, date)}〜${displayHourLabel(f.to, date)}`)
+                                    .join(", "),
+                            )}
                           </span>
                         </span>
                       </label>
@@ -159,54 +182,61 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                   ))}
                 </ul>
               )}
-              <p className="mt-1 text-xs text-gray-500">空きは他店の予約・移動時間・準備/整理時間を差し引いた目安です。最終判定は登録時に行います。</p>
+              <p className="mt-1 text-xs text-gray-500">{N.freeHelp}</p>
             </fieldset>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm">
-                開始時刻（30時間表記）
-                <input name="start" defaultValue={v.start} placeholder="例 21:30 / 25:00" className="mt-1 block w-full rounded border p-1" required pattern="\d{1,2}:\d{2}" />
+                {N.start}
+                <input
+                  name="start"
+                  defaultValue={v.start}
+                  placeholder={N.startPh}
+                  className="mt-1 block w-full rounded border p-1"
+                  required
+                  pattern="\d{1,2}:\d{2}"
+                />
               </label>
               <label className="text-sm">
-                コース
+                {N.course}
                 <select name="course" defaultValue={v.course} className="mt-1 block w-full rounded border p-1" required>
-                  <option value="">選択</option>
+                  <option value="">{N.select}</option>
                   {catalog.book.courses.map((c) => (
                     <option key={c.courseId} value={c.courseId}>
-                      {c.name}（{c.minutes}分）{yen(c.amountYen)}
+                      {c.name}（{t.minutes(c.minutes)}）{money(c.amountYen)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="text-sm">
-                指名
+                {N.nomination}
                 <select name="nom" defaultValue={v.nom} className="mt-1 block w-full rounded border p-1">
                   {catalog.nominations.map((n) => (
                     <option key={n.code} value={n.code}>
-                      {n.label}（{yen(n.amountYen)}）
+                      {t.nomination[n.code]}（{money(n.amountYen)}）
                     </option>
                   ))}
                 </select>
               </label>
               <label className="text-sm">
-                延長
+                {N.extension}
                 <select name="ext" defaultValue={String(v.ext)} className="mt-1 block w-full rounded border p-1">
-                  <option value="0">なし</option>
+                  <option value="0">{t.none}</option>
                   {catalog.book.extensions.map((e) => (
                     <option key={e.minutes} value={e.minutes}>
-                      {e.minutes}分 {yen(e.amountYen)}
+                      {t.minutes(e.minutes)} {money(e.amountYen)}
                     </option>
                   ))}
                 </select>
               </label>
               {shop.business_type === "dispatch" && catalog.book.areaFees.length > 0 && (
                 <label className="text-sm">
-                  派遣エリア
+                  {N.area}
                   <select name="area" defaultValue={v.area} className="mt-1 block w-full rounded border p-1">
-                    <option value="">選択</option>
+                    <option value="">{N.select}</option>
                     {catalog.book.areaFees.map((a) => (
                       <option key={a.dispatchAreaId} value={a.dispatchAreaId}>
-                        {a.name}（交通費 {yen(a.amountYen)}）
+                        {N.areaFee(a.name, money(a.amountYen))}
                       </option>
                     ))}
                   </select>
@@ -214,49 +244,51 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
               )}
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="first" value="1" defaultChecked={v.first} />
-                初回利用（入会金 {yen(catalog.book.admissionFeeYen)}）
+                {N.firstVisit(money(catalog.book.admissionFeeYen))}
               </label>
             </div>
             {catalog.book.options.length > 0 && (
               <fieldset>
-                <legend className="mb-1 text-sm font-bold">オプション</legend>
+                <legend className="mb-1 text-sm font-bold">{N.options}</legend>
                 <div className="flex flex-wrap gap-3">
                   {catalog.book.options.map((o) => (
                     <label key={o.optionId} className="flex items-center gap-1 text-sm">
                       <input type="checkbox" name="opt" value={o.optionId} defaultChecked={v.opts.includes(o.optionId)} />
-                      {o.name} {yen(o.amountYen)}
-                      {o.includedFromCourseMinutes && <span className="text-xs text-gray-500">（{o.includedFromCourseMinutes}分以上無料）</span>}
+                      {o.name} {money(o.amountYen)}
+                      {o.includedFromCourseMinutes && (
+                        <span className="text-xs text-gray-500">{N.freeFrom(o.includedFromCourseMinutes)}</span>
+                      )}
                     </label>
                   ))}
                 </div>
               </fieldset>
             )}
             <button className="rounded bg-gray-800 px-4 py-1.5 text-sm text-white" type="submit">
-              料金を計算
+              {N.calc}
             </button>
           </form>
 
-          {previewError && <Flash err={previewError} />}
+          {previewError && <Flash err={previewError} locale={locale} />}
 
           {draft && q && endsAt && (
             <section className="space-y-3 rounded border-2 border-accent p-4">
-              <h2 className="font-bold">内容の確認</h2>
+              <h2 className="font-bold">{N.review}</h2>
               <p className="text-sm">
-                {formatBusinessDateShort(date)} {displayHourLabel(draft.startsAt, date)}〜{displayHourLabel(endsAt, date)}・
-                {selectedCast?.stageName ?? "（当日出勤なし）"}
-                {fitsFree === false && <StatusBadge label="空き時間外の可能性" tone="red" />}
+                {formatBusinessDateShort(date, locale)} {displayHourLabel(draft.startsAt, date)}〜{displayHourLabel(endsAt, date)}{" "}
+                {selectedCast?.stageName ?? N.noShiftThatDay}
+                {fitsFree === false && <StatusBadge label={N.outsideFree} tone="red" />}
               </p>
               <table className="text-sm">
                 <tbody>
                   {q.lines.map((l, i) => (
                     <tr key={i}>
                       <td className="pr-6">{l.label}</td>
-                      <td className="text-right">{yen(l.amountYen)}</td>
+                      <td className="text-right">{money(l.amountYen)}</td>
                     </tr>
                   ))}
                   <tr className="border-t font-bold">
-                    <td className="pr-6">合計（料金表 v{q.priceBookVersion}）</td>
-                    <td className="text-right">{yen(q.totalYen)}</td>
+                    <td className="pr-6">{N.totalWithBook(q.priceBookVersion)}</td>
+                    <td className="text-right">{money(q.totalYen)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -281,54 +313,60 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                 {original ? (
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" name="consent" value="1" required />
-                    お客様に変更後の時間・内容・合計 {yen(q.totalYen)} を伝え、同意を得た
+                    {N.consent(money(q.totalYen))}
                   </label>
                 ) : (
                   <>
                     <div className="grid gap-3 sm:grid-cols-3">
                       <label className="text-sm">
-                        受付方法
+                        {N.channel}
                         <select name="channel" className="mt-1 block w-full rounded border p-1" defaultValue="phone">
-                          <option value="phone">電話</option>
-                          <option value="walk_in">来店</option>
+                          <option value="phone">{t.channel.phone}</option>
+                          <option value="walk_in">{t.channel.walk_in}</option>
                         </select>
                       </label>
                       <label className="text-sm">
-                        電話番号（必須）
-                        <input name="phone" inputMode="tel" autoComplete="off" required className="mt-1 block w-full rounded border p-1" />
+                        {N.phone}
+                        <input
+                          name="phone"
+                          inputMode="tel"
+                          autoComplete="off"
+                          required
+                          className="mt-1 block w-full rounded border p-1"
+                        />
                       </label>
                       <label className="text-sm">
-                        お名前・ニックネーム
+                        {N.customerName}
                         <input name="customerName" autoComplete="off" className="mt-1 block w-full rounded border p-1" />
                       </label>
                     </div>
                     <label className="block text-sm">
-                      備考
+                      {N.note}
                       <textarea name="note" rows={2} className="mt-1 block w-full rounded border p-1" />
                     </label>
                     <fieldset className="rounded bg-amber-50 p-3 text-sm">
-                      <legend className="font-bold">復唱チェック（すべて伝えてから登録）</legend>
+                      <legend className="font-bold">{N.readback}</legend>
                       <label className="mr-4 inline-flex items-center gap-1">
-                        <input type="checkbox" name="rb_time" value="1" required /> 日時
+                        <input type="checkbox" name="rb_time" value="1" required /> {t.booking.rbTime}
                       </label>
                       <label className="mr-4 inline-flex items-center gap-1">
-                        <input type="checkbox" name="rb_course" value="1" required /> コース・オプション
+                        <input type="checkbox" name="rb_course" value="1" required /> {t.booking.rbCourse}
                       </label>
                       <label className="mr-4 inline-flex items-center gap-1">
-                        <input type="checkbox" name="rb_total" value="1" required /> 合計 {yen(q.totalYen)}
+                        <input type="checkbox" name="rb_total" value="1" required /> {t.booking.rbTotal(money(q.totalYen))}
                       </label>
                       <label className="inline-flex items-center gap-1">
-                        <input type="checkbox" name="rb_cancel" value="1" required /> キャンセル規定
+                        <input type="checkbox" name="rb_cancel" value="1" required /> {t.booking.rbCancel}
                       </label>
                     </fieldset>
                   </>
                 )}
                 <button className="rounded bg-accent px-4 py-2 text-sm font-bold text-white" type="submit">
-                  {original ? "この内容に変更する" : "予約確定として登録"}
+                  {original ? N.submitChange : N.submitNew}
                 </button>
                 {original && (
                   <Link href={`${base}/bookings/${original.id}`} className="ml-4 text-sm underline">
-                    やめる
+                    {N.cancel}
                   </Link>
                 )}
               </form>

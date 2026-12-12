@@ -4,12 +4,7 @@ import { redirect } from "next/navigation";
 import { requireShopAccess } from "@/lib/auth/session";
 import { fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import { shopScope } from "@/server/admin/ledger";
-import {
-  createPhoneOrder,
-  describeAdminError,
-  rescheduleBooking,
-  type QuoteDraft,
-} from "@/server/admin/operations";
+import { createPhoneOrder, adminErrorCode, rescheduleBooking, type QuoteDraft } from "@/server/admin/operations";
 import { NOMINATION_CODES, type NominationCode } from "@/server/pricing/engine";
 import { withFlash } from "../../flash";
 
@@ -56,8 +51,8 @@ export async function submitPhoneOrder(f: FormData): Promise<void> {
   const draft = draftFrom(f);
   const phone = s(f, "phone").replace(/[^\d+]/g, "");
   const channel = s(f, "channel") === "walk_in" ? "walk_in" : "phone";
-  if (!draft) redirect(withFlash(backTo(shop.id, f), "err", "入力内容を確認してください。"));
-  if (!/^[0-9+]{6,20}$/.test(phone)) redirect(withFlash(backTo(shop.id, f), "err", "電話番号を正しく入力してください。"));
+  if (!draft) redirect(withFlash(backTo(shop.id, f), "err", "invalid.input"));
+  if (!/^[0-9+]{6,20}$/.test(phone)) redirect(withFlash(backTo(shop.id, f), "err", "invalid.phone"));
 
   let target: string;
   try {
@@ -75,9 +70,9 @@ export async function submitPhoneOrder(f: FormData): Promise<void> {
         cancelPolicy: s(f, "rb_cancel") === "1",
       },
     });
-    target = withFlash(`/admin/shops/${shop.id}/bookings/${r.bookingId}`, "ok", `予約 No.${r.bookingNo} を確定として登録しました。`);
+    target = withFlash(`/admin/shops/${shop.id}/bookings/${r.bookingId}`, "ok", "phone_order");
   } catch (err) {
-    target = withFlash(backTo(shop.id, f), "err", describeAdminError(err));
+    target = withFlash(backTo(shop.id, f), "err", adminErrorCode(err));
   }
   redirect(target);
 }
@@ -87,17 +82,17 @@ export async function submitReschedule(f: FormData): Promise<void> {
   const bookingId = s(f, "bookingId");
   const { user, shop } = await requireShopAccess(shopId, ["staff", "manager"]);
   const draft = draftFrom(f);
-  if (!draft) redirect(withFlash(backTo(shop.id, f, { reschedule: bookingId }), "err", "入力内容を確認してください。"));
+  if (!draft) redirect(withFlash(backTo(shop.id, f, { reschedule: bookingId }), "err", "invalid.input"));
   let target: string;
   try {
-    const total = await rescheduleBooking(user, shopScope(shop), bookingId, {
+    await rescheduleBooking(user, shopScope(shop), bookingId, {
       ...draft,
       expectedTotalYen: Number(s(f, "expectedTotal")),
       customerConsented: s(f, "consent") === "1",
     });
-    target = withFlash(`/admin/shops/${shop.id}/bookings/${bookingId}`, "ok", `変更しました（合計 ${total.toLocaleString()}円）。`);
+    target = withFlash(`/admin/shops/${shop.id}/bookings/${bookingId}`, "ok", "rescheduled");
   } catch (err) {
-    target = withFlash(backTo(shop.id, f, { reschedule: bookingId }), "err", `${describeAdminError(err)} 元の予約は変更されていません。`);
+    target = withFlash(backTo(shop.id, f, { reschedule: bookingId }), "err", adminErrorCode(err));
   }
   redirect(target);
 }

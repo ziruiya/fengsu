@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { requireShopAccess } from "@/lib/auth/session";
@@ -18,7 +19,6 @@ import {
   listFollowups,
   listShopShifts,
   type AdminShiftRow,
-  type FollowupRow,
   type ShiftStatus,
 } from "@/server/admin/shifts";
 import { listPendingApprovals, type PendingApproval } from "@/server/dispatch/shifts";
@@ -37,90 +37,20 @@ import {
   resubmitFrozenAction,
   withdrawShiftAction,
 } from "./actions";
+import type { Locale } from "@/i18n/config";
+import { getLocale } from "@/i18n/server";
+import { adminMessages, type AdminMessages } from "@/i18n/messages/admin";
 
-export const metadata = { title: "出勤管理" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: adminMessages[await getLocale()].titles.shifts };
+}
 
-/** 画面文案（集中在此，接入中日双语词典时按 key 抽取） */
-const T = {
-  title: "出勤管理",
-  prevWeek: "← 前の週",
-  nextWeek: "次の週 →",
-  thisWeek: "今週",
-  approvals: "承認待ち",
-  approvalsNone: "承認待ちはありません。",
-  approvalsManagerOnly: "承認・却下は店長のみ操作できます。",
-  activate: "出勤申請",
-  cancelReq: "取消申請",
-  sideHost: "勤務店として",
-  sideHome: "所属店として",
-  approve: "承認",
-  reject: "却下",
-  rejectNote: "却下理由（任意）",
-  objections: "キャストからの異議（応援出勤）",
-  objectionHelp: "異議があっても出勤は自動では取り消されません。両店の店長で相談し、必要なら取消申請してください。",
-  followups: "お客様への連絡待ち",
-  followupsHelp:
-    "出勤取消・休み・キャスト辞退で影響を受けた予約です。お客様に連絡し、日時変更・担当変更・キャンセルのいずれかを行ってから対応済みにしてください。",
-  followupsNone: "連絡待ちの予約はありません。",
-  followupNote: "対応内容",
-  done: "対応済みにする",
-  list: "出勤一覧",
-  listNone: "この週の出勤はありません。",
-  colCast: "キャスト",
-  colTime: "時間",
-  colShop: "勤務店",
-  colStatus: "状態",
-  colApproval: "承認",
-  colEntry: "登録",
-  colOps: "操作",
-  outgoing: "他店へ応援",
-  incoming: "応援受入",
-  selfEntry: "本人申請",
-  proxyBy: "代理",
-  withdraw: "取り下げ",
-  resubmit: "再申請",
-  cancelReason: "取消理由",
-  requestCancel: "取消申請",
-  cancelPending: "取消申請中",
-  proxy: "代理登録・応援",
-  proxyHelp:
-    "店員が代わりに出勤を登録します（理由必須、店長の承認で確定）。他店所属のキャストを選ぶと応援受入、勤務店に他店を選ぶと応援派遣（店長のみ・当店所属のみ）です。応援は両店の店長が承認するまで確定しません。",
-  fCast: "キャスト",
-  fWorkingShop: "勤務店",
-  fDate: "営業日",
-  fFrom: "開始",
-  fTo: "終了",
-  fReason: "代理登録の理由",
-  fApproveNow: "店長として当店側も同時に承認する",
-  submitProxy: "登録",
-  absences: "休み・停止",
-  absencesHelp:
-    "当店所属のキャストの休み・停止を登録します。全店舗の未確定出勤が保留になり、期間内の予約は「お客様への連絡待ち」に入ります。",
-  absencesNone: "この週に有効な休み・停止はありません。",
-  leave: "休み",
-  suspension: "停止",
-  fKind: "種別",
-  fFromDate: "開始日",
-  fToDate: "終了日",
-  fAbsReason: "理由（任意・社内のみ）",
-  submitAbsence: "登録",
-  lift: "解除",
-  noShift: "—",
-} as const;
-
-const SHIFT_STATUS: Record<ShiftStatus, { label: string; tone: "gray" | "amber" | "green" | "red" | "purple" }> = {
-  requested: { label: "申請中", tone: "amber" },
-  confirmed: { label: "確定", tone: "green" },
-  rejected: { label: "却下", tone: "gray" },
-  cancelled: { label: "取消", tone: "gray" },
-  frozen: { label: "保留（休み）", tone: "purple" },
-};
-
-const FOLLOWUP_REASON: Record<FollowupRow["reason"], string> = {
-  shift_cancelled: "出勤取消",
-  ouen_shift_cancelled: "応援出勤取消",
-  cast_absence: "キャスト休み・停止",
-  cast_declined: "キャスト辞退",
+const SHIFT_TONE: Record<ShiftStatus, "gray" | "amber" | "green" | "red" | "purple"> = {
+  requested: "amber",
+  confirmed: "green",
+  rejected: "gray",
+  cancelled: "gray",
+  frozen: "purple",
 };
 
 const validDate = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
@@ -141,6 +71,9 @@ export default function ShiftsPage(props: PageProps<"/admin/shops/[shopId]/shift
 async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[shopId]/shifts">) {
   const { shopId } = await params;
   const { user, shop } = await requireShopAccess(shopId);
+  const locale = await getLocale();
+  const t = adminMessages[locale];
+  const T = t.shifts;
   const { ok, err, sp } = await readFlash(searchParams);
   const scope = shopScope(shop);
   const cutoff = shop.day_cutoff_hour;
@@ -173,7 +106,7 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
   );
   const range = (from: Date, to: Date) => {
     const d = businessDateOf(from, cutoff);
-    return `${formatBusinessDateShort(d)} ${displayHourLabel(from, d)}〜${displayHourLabel(to, d)}`;
+    return `${formatBusinessDateShort(d, locale)} ${displayHourLabel(from, d)}〜${displayHourLabel(to, d)}`;
   };
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
@@ -181,10 +114,10 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
   for (const r of rows) byDay.get(businessDateOf(r.from, cutoff))?.push(r);
 
   return (
-    <AdminShell user={user} shop={shop} active="shifts">
-      <Flash ok={ok} err={err} />
+    <AdminShell user={user} shop={shop} active="shifts" locale={locale}>
+      <Flash ok={ok} err={err} locale={locale} />
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold">{T.title}</h1>
+        <h1 className="text-xl font-bold">{t.titles.shifts}</h1>
         <nav className="flex gap-2 text-sm">
           <Link className="underline" href={`${base}/shifts?week=${addDays(week, -7)}`}>
             {T.prevWeek}
@@ -197,11 +130,11 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
           </Link>
         </nav>
         <span className="text-sm text-gray-600">
-          {formatBusinessDateShort(week)}〜{formatBusinessDateShort(addDays(week, 6))}
+          {formatBusinessDateShort(week, locale)}〜{formatBusinessDateShort(addDays(week, 6), locale)}
         </span>
       </div>
 
-      <Section title={`${T.approvals}（${approvals.length}）`}>
+      <Section title={T.approvals(approvals.length)}>
         {approvals.length === 0 ? (
           <p className="text-sm text-gray-600">{T.approvalsNone}</p>
         ) : (
@@ -215,6 +148,7 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
                   isManager={isManager}
                   hidden={hidden}
                   range={range}
+                  T={T}
                 />
               ))}
             </ul>
@@ -238,25 +172,23 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
       )}
 
       <section id="followups" className="space-y-2">
-        <h2 className="font-bold">
-          {T.followups}（{followups?.length ?? 0}）
-        </h2>
+        <h2 className="font-bold">{T.followups(followups?.length ?? 0)}</h2>
         <p className="text-xs text-gray-600">{T.followupsHelp}</p>
         {!followups || followups.length === 0 ? (
           <p className="text-sm text-gray-600">{T.followupsNone}</p>
         ) : (
           <ul className="divide-y rounded border bg-white">
-            {followups.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
-                <StatusBadge label={FOLLOWUP_REASON[t.reason]} tone="red" />
-                <Link className="underline" href={`${base}/bookings/${t.bookingId}`}>
-                  No.{t.bookingNo}
+            {followups.map((task) => (
+              <li key={task.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
+                <StatusBadge label={T.followupReason[task.reason]} tone="red" />
+                <Link className="underline" href={`${base}/bookings/${task.bookingId}`}>
+                  No.{task.bookingNo}
                 </Link>
-                <span>{t.stageName}</span>
-                <span>{formatTokyo(t.startsAt)}</span>
+                <span>{task.stageName}</span>
+                <span>{formatTokyo(task.startsAt)}</span>
                 {canOperate && (
                   <form action={closeFollowupAction} className="ml-auto flex gap-2">
-                    {hidden({ taskId: String(t.id), anchor: "followups" })}
+                    {hidden({ taskId: String(task.id), anchor: "followups" })}
                     <input name="note" required placeholder={T.followupNote} className="w-56 rounded border px-2 py-1" />
                     <button className="rounded border px-2 py-1">{T.done}</button>
                   </form>
@@ -275,19 +207,28 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-left text-xs text-gray-600">
                 <tr>
-                  <th className="p-2">{T.colTime}</th>
-                  <th className="p-2">{T.colCast}</th>
-                  <th className="p-2">{T.colShop}</th>
-                  <th className="p-2">{T.colStatus}</th>
-                  <th className="p-2">{T.colApproval}</th>
-                  <th className="p-2">{T.colEntry}</th>
-                  <th className="p-2">{T.colOps}</th>
+                  <th className="p-2">{T.col.time}</th>
+                  <th className="p-2">{T.col.cast}</th>
+                  <th className="p-2">{T.col.shop}</th>
+                  <th className="p-2">{T.col.status}</th>
+                  <th className="p-2">{T.col.approval}</th>
+                  <th className="p-2">{T.col.entry}</th>
+                  <th className="p-2">{T.col.ops}</th>
                 </tr>
               </thead>
               <tbody>
                 {days.map((d) =>
                   (byDay.get(d) ?? []).map((r, i) => (
-                    <ShiftRow key={r.id} r={r} day={d} first={i === 0} canOperate={canOperate} hidden={hidden} />
+                    <ShiftRow
+                      key={r.id}
+                      r={r}
+                      day={d}
+                      first={i === 0}
+                      canOperate={canOperate}
+                      hidden={hidden}
+                      t={t}
+                      locale={locale}
+                    />
                   )),
                 )}
               </tbody>
@@ -339,7 +280,7 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
                 <input type="checkbox" name="approveNow" value="1" defaultChecked /> {T.fApproveNow}
               </label>
             )}
-            <button className="rounded bg-accent px-3 py-1 text-white">{T.submitProxy}</button>
+            <button className="rounded bg-accent px-3 py-1 text-white">{T.submit}</button>
           </form>
         </Section>
       )}
@@ -401,7 +342,7 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
             <Field label={T.fAbsReason}>
               <input name="reason" className="w-48 rounded border px-2 py-1" />
             </Field>
-            <button className="rounded bg-accent px-3 py-1 text-white">{T.submitAbsence}</button>
+            <button className="rounded bg-accent px-3 py-1 text-white">{T.submit}</button>
           </form>
         )}
       </Section>
@@ -432,11 +373,13 @@ function ApprovalItem({
   isManager,
   hidden,
   range,
+  T,
 }: {
   a: PendingApproval;
   isManager: boolean;
   hidden: (extra?: Record<string, string>) => ReactNode;
   range: (from: Date, to: Date) => string;
+  T: AdminMessages["shifts"];
 }) {
   return (
     <li className="flex flex-wrap items-center gap-3 p-3 text-sm">
@@ -489,14 +432,19 @@ function ShiftRow({
   first,
   canOperate,
   hidden,
+  t,
+  locale,
 }: {
   r: AdminShiftRow;
   day: string;
   first: boolean;
   canOperate: boolean;
   hidden: (extra?: Record<string, string>) => ReactNode;
+  t: AdminMessages;
+  locale: Locale;
 }) {
-  const st = SHIFT_STATUS[r.status];
+  const T = t.shifts;
+  const st = { label: T.status[r.status], tone: SHIFT_TONE[r.status] };
   const approval = r.isOuen
     ? `${r.homeApproved ? "✓" : "…"}${r.homeShopName} / ${r.hostApproved ? "✓" : "…"}${r.shopName}`
     : r.hostApproved
@@ -505,7 +453,7 @@ function ShiftRow({
   return (
     <tr className={`border-t ${first ? "border-t-gray-300" : ""} ${r.direction === "out" ? "bg-gray-50 text-gray-600" : ""}`}>
       <td className="p-2 whitespace-nowrap">
-        {first && <b className="mr-2">{formatBusinessDateShort(day)}</b>}
+        {first && <b className="mr-2">{formatBusinessDateShort(day, locale)}</b>}
         {displayHourLabel(r.from, day)}〜{displayHourLabel(r.to, day)}
       </td>
       <td className="p-2">
@@ -529,10 +477,10 @@ function ShiftRow({
         )}
       </td>
       <td className="p-2 text-xs whitespace-nowrap">
-        {r.status === "requested" || r.status === "confirmed" ? approval : T.noShift}
+        {r.status === "requested" || r.status === "confirmed" ? approval : t.dash}
       </td>
       <td className="p-2 text-xs">
-        {r.enteredByCast ? T.selfEntry : `${T.proxyBy}：${r.enteredByName ?? ""}`}
+        {r.enteredByCast ? T.selfEntry : T.proxyBy(r.enteredByName ?? "")}
         {r.proxyReason && <div className="text-gray-500">{r.proxyReason}</div>}
         {r.rejectedNote && <div className="text-gray-500">{r.rejectedNote}</div>}
       </td>

@@ -4,18 +4,20 @@ import { SignedInBar } from "@/components/SignedInBar";
 import { hasRole, type SessionUser } from "@/server/authz";
 import type { BookingStatus } from "@/server/booking/kernel";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
+import { HTML_LANG, type Locale } from "@/i18n/config";
+import { adminErrorText, adminMessages, adminOkText } from "@/i18n/messages/admin";
 
 export type AdminTab = "home" | "ledger" | "new" | "dispatch" | "shifts" | "reports" | "review" | "prices";
 
-const TABS: { key: AdminTab; label: string; path: string; managerOnly?: boolean }[] = [
-  { key: "home", label: "本日", path: "" },
-  { key: "ledger", label: "予約台帳", path: "/ledger" },
-  { key: "new", label: "電話・来店受付", path: "/bookings/new" },
-  { key: "dispatch", label: "派遣・進行", path: "/dispatch" },
-  { key: "shifts", label: "出勤管理", path: "/shifts" },
-  { key: "reports", label: "日報", path: "/reports/daily" },
-  { key: "review", label: "掲載審査", path: "/review", managerOnly: true },
-  { key: "prices", label: "料金", path: "/prices", managerOnly: true },
+const TABS: { key: AdminTab; path: string; managerOnly?: boolean }[] = [
+  { key: "home", path: "" },
+  { key: "ledger", path: "/ledger" },
+  { key: "new", path: "/bookings/new" },
+  { key: "dispatch", path: "/dispatch" },
+  { key: "shifts", path: "/shifts" },
+  { key: "reports", path: "/reports/daily" },
+  { key: "review", path: "/review", managerOnly: true },
+  { key: "prices", path: "/prices", managerOnly: true },
 ];
 
 /** 管理端店铺画面的共用外框：登录条 + 店名 + 标签导航。 */
@@ -23,45 +25,56 @@ export function AdminShell({
   user,
   shop,
   active,
+  locale,
   children,
 }: {
   user: SessionUser;
   shop: { id: string; name: string };
   active: AdminTab;
+  locale: Locale;
   children: ReactNode;
 }) {
+  const t = adminMessages[locale];
   const isManagerish = hasRole(user, ["manager", "hq", "finance"]);
   return (
     <>
-      <SignedInBar user={user} area="管理画面" />
-      <div className="border-b bg-white">
-        <div className="mx-auto flex w-full max-w-6xl items-center gap-4 px-4 pt-3">
-          <Link href="/admin" className="text-xs text-gray-500 underline">
-            担当店舗
-          </Link>
-          <span className="font-bold">{shop.name}</span>
-        </div>
-        <nav className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-4 text-sm">
-          {TABS.filter((t) => !t.managerOnly || isManagerish).map((t) => (
-            <Link
-              key={t.key}
-              href={`/admin/shops/${shop.id}${t.path}`}
-              className={`border-b-2 px-3 py-2 whitespace-nowrap ${
-                t.key === active ? "border-accent font-bold text-accent" : "border-transparent text-gray-600"
-              }`}
-            >
-              {t.label}
+      <SignedInBar user={user} area={t.area} locale={locale} />
+      <div lang={HTML_LANG[locale]} className="flex flex-1 flex-col">
+        <div className="border-b bg-white">
+          <div className="mx-auto flex w-full max-w-6xl items-center gap-4 px-4 pt-3">
+            <Link href="/admin" className="text-xs text-gray-500 underline">
+              {t.myShops}
             </Link>
-          ))}
-        </nav>
+            <span className="font-bold">{shop.name}</span>
+          </div>
+          <nav className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-4 text-sm">
+            {TABS.filter((tab) => !tab.managerOnly || isManagerish).map((tab) => (
+              <Link
+                key={tab.key}
+                href={`/admin/shops/${shop.id}${tab.path}`}
+                className={`border-b-2 px-3 py-2 whitespace-nowrap ${
+                  tab.key === active ? "border-accent font-bold text-accent" : "border-transparent text-gray-600"
+                }`}
+              >
+                {t.tabs[tab.key]}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6">{children}</main>
       </div>
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6">{children}</main>
     </>
   );
 }
 
-/** 操作结果提示（通过 ?ok= / ?err= 传递；只放固定文案，不放个人信息） */
-export function Flash({ ok, err }: { ok?: string; err?: string }) {
+/**
+ * 操作结果提示。?ok= / ?err= 里只有码（见 src/i18n/messages/admin.ts），按当前语言查文案；
+ * 不认识的 ok 码不显示，不认识的 err 码显示通用文案。
+ */
+export function Flash({ ok: okCode, err: errCode, locale }: { ok?: string; err?: string; locale: Locale }) {
+  const t = adminMessages[locale];
+  const ok = okCode ? adminOkText(t, okCode) : null;
+  const err = errCode ? adminErrorText(t, errCode) : null;
   if (!ok && !err) return null;
   return (
     <p
@@ -74,7 +87,7 @@ export function Flash({ ok, err }: { ok?: string; err?: string }) {
 }
 
 export function Loading() {
-  return <p className="p-4 text-sm">読み込み中…</p>;
+  return <p className="p-4 text-sm">読み込み中… ／ 加载中…</p>;
 }
 
 export function StatusBadge({ label, tone }: { label: string; tone: "gray" | "amber" | "blue" | "green" | "red" | "purple" }) {
@@ -111,11 +124,23 @@ export function statusTone(s: BookingStatus): "gray" | "amber" | "blue" | "green
 }
 
 /** 预约时段：本营业日内只显示 30 小时制时刻，其他营业日前面加日期 */
-export function TimeRange({ from, to, today, cutoff }: { from: Date; to: Date; today: string; cutoff: number }) {
+export function TimeRange({
+  from,
+  to,
+  today,
+  cutoff,
+  locale,
+}: {
+  from: Date;
+  to: Date;
+  today: string;
+  cutoff: number;
+  locale: Locale;
+}) {
   const d = businessDateOf(from, cutoff);
   return (
     <>
-      {d !== today && <span className="mr-1">{formatBusinessDateShort(d)}</span>}
+      {d !== today && <span className="mr-1">{formatBusinessDateShort(d, locale)}</span>}
       {displayHourLabel(from, d)}〜{displayHourLabel(to, d)}
     </>
   );

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireShopAccess } from "@/lib/auth/session";
@@ -5,19 +6,15 @@ import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib
 import { yen } from "@/lib/format";
 import { AdminShell, Flash, Loading, StatusBadge, TimeRange, statusTone } from "@/components/admin/AdminShell";
 import { LedgerAlarm } from "@/components/admin/LedgerAlarm";
-import {
-  CHANNEL_LABELS,
-  PAYMENT_STATE_LABELS,
-  STATUS_LABELS,
-  getLedger,
-  getLedgerFeed,
-  shopScope,
-  sweepExpiredHolds,
-  type LedgerRow,
-} from "@/server/admin/ledger";
+import { getLedger, getLedgerFeed, shopScope, sweepExpiredHolds, type LedgerRow } from "@/server/admin/ledger";
 import { readFlash } from "../flash";
+import type { Locale } from "@/i18n/config";
+import { getLocale } from "@/i18n/server";
+import { adminMessages, type AdminMessages } from "@/i18n/messages/admin";
 
-export const metadata = { title: "予約台帳" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: adminMessages[await getLocale()].titles.ledger };
+}
 
 export default function LedgerPage(props: PageProps<"/admin/shops/[shopId]/ledger">) {
   return (
@@ -30,6 +27,9 @@ export default function LedgerPage(props: PageProps<"/admin/shops/[shopId]/ledge
 async function LedgerContent({ params, searchParams }: PageProps<"/admin/shops/[shopId]/ledger">) {
   const { shopId } = await params;
   const { user, shop } = await requireShopAccess(shopId);
+  const locale = await getLocale();
+  const t = adminMessages[locale];
+  const L = t.ledger;
   const { ok, err } = await readFlash(searchParams);
   await sweepExpiredHolds();
   const scope = shopScope(shop);
@@ -40,23 +40,93 @@ async function LedgerContent({ params, searchParams }: PageProps<"/admin/shops/[
   const base = `/admin/shops/${shop.id}`;
 
   return (
-    <AdminShell user={user} shop={shop} active="ledger">
-      <LedgerAlarm feedUrl={`${base}/ledger/feed`} initialCursor={feed.cursor} initialAwaiting={feed.awaiting} />
-      <Flash ok={ok} err={err} />
+    <AdminShell user={user} shop={shop} active="ledger" locale={locale}>
+      <LedgerAlarm feedUrl={`${base}/ledger/feed`} initialCursor={feed.cursor} initialAwaiting={feed.awaiting} labels={t.alarm} />
+      <Flash ok={ok} err={err} locale={locale} />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-bold">予約台帳 {formatBusinessDateShort(today)}</h1>
+        <h1 className="text-xl font-bold">
+          {L.heading} {formatBusinessDateShort(today, locale)}
+        </h1>
         <Link href={`${base}/bookings/new`} className="rounded bg-accent px-3 py-1.5 text-sm text-white">
-          電話・来店で受付
+          {L.newBooking}
         </Link>
       </div>
 
-      <Column title="電話確認待ち" hint="確認期限の早い順。5分以内に1回目、10分以内に2回目の発信。" rows={cols.awaiting} base={base} today={today} now={now} cutoff={shop.day_cutoff_hour} showDeadline />
-      <Column title="電話確認中" rows={cols.calling} base={base} today={today} now={now} cutoff={shop.day_cutoff_hour} showDeadline showClaim />
-      <Column title="本日の確定予約" rows={cols.confirmedToday} base={base} today={today} now={now} cutoff={shop.day_cutoff_hour} />
-      <Column title="派遣中・対応中" rows={cols.inProgress} base={base} today={today} now={now} cutoff={shop.day_cutoff_hour} />
-      <Column title="精算待ち" rows={cols.unsettled} base={base} today={today} now={now} cutoff={shop.day_cutoff_hour} showPayment />
-      <Column title="明日以降の確定予約" rows={cols.confirmedLater} base={base} today={today} now={now} cutoff={shop.day_cutoff_hour} />
-      <Column title="本日終了・取消" rows={cols.endedToday} base={base} today={today} now={now} cutoff={shop.day_cutoff_hour} />
+      <Column
+        title={L.awaiting}
+        hint={L.awaitingHint}
+        rows={cols.awaiting}
+        base={base}
+        today={today}
+        now={now}
+        cutoff={shop.day_cutoff_hour}
+        t={t}
+        locale={locale}
+        showDeadline
+      />
+      <Column
+        title={L.calling}
+        rows={cols.calling}
+        base={base}
+        today={today}
+        now={now}
+        cutoff={shop.day_cutoff_hour}
+        t={t}
+        locale={locale}
+        showDeadline
+        showClaim
+      />
+      <Column
+        title={L.confirmedToday}
+        rows={cols.confirmedToday}
+        base={base}
+        today={today}
+        now={now}
+        cutoff={shop.day_cutoff_hour}
+        t={t}
+        locale={locale}
+      />
+      <Column
+        title={L.inProgress}
+        rows={cols.inProgress}
+        base={base}
+        today={today}
+        now={now}
+        cutoff={shop.day_cutoff_hour}
+        t={t}
+        locale={locale}
+      />
+      <Column
+        title={L.unsettled}
+        rows={cols.unsettled}
+        base={base}
+        today={today}
+        now={now}
+        cutoff={shop.day_cutoff_hour}
+        t={t}
+        locale={locale}
+        showPayment
+      />
+      <Column
+        title={L.confirmedLater}
+        rows={cols.confirmedLater}
+        base={base}
+        today={today}
+        now={now}
+        cutoff={shop.day_cutoff_hour}
+        t={t}
+        locale={locale}
+      />
+      <Column
+        title={L.endedToday}
+        rows={cols.endedToday}
+        base={base}
+        today={today}
+        now={now}
+        cutoff={shop.day_cutoff_hour}
+        t={t}
+        locale={locale}
+      />
     </AdminShell>
   );
 }
@@ -72,7 +142,11 @@ function Column({
   showClaim,
   showPayment,
   cutoff,
+  t,
+  locale,
 }: {
+  t: AdminMessages;
+  locale: Locale;
   title: string;
   hint?: string;
   rows: LedgerRow[];
@@ -87,26 +161,26 @@ function Column({
   return (
     <section>
       <h2 className="mb-1 font-bold">
-        {title} <span className="text-sm font-normal text-gray-500">{rows.length}件</span>
+        {title} <span className="text-sm font-normal text-gray-500">{t.count(rows.length)}</span>
       </h2>
       {hint && <p className="mb-2 text-xs text-gray-500">{hint}</p>}
       {rows.length === 0 ? (
-        <p className="rounded border border-dashed p-3 text-sm text-gray-400">なし</p>
+        <p className="rounded border border-dashed p-3 text-sm text-gray-400">{t.none}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="min-w-full border-collapse text-sm">
             <thead className="bg-gray-50 text-xs text-gray-600">
               <tr>
-                <th className="border p-2 text-left">No.</th>
-                <th className="border p-2 text-left">状態</th>
-                <th className="border p-2 text-left">時間</th>
-                <th className="border p-2 text-left">キャスト</th>
-                <th className="border p-2 text-left">内容</th>
-                <th className="border p-2 text-right">料金</th>
-                <th className="border p-2 text-left">お客様</th>
-                {showDeadline && <th className="border p-2 text-left">確認期限</th>}
-                {showClaim && <th className="border p-2 text-left">担当</th>}
-                {showPayment && <th className="border p-2 text-left">精算</th>}
+                <th className="border p-2 text-left">{t.ledger.col.no}</th>
+                <th className="border p-2 text-left">{t.ledger.col.status}</th>
+                <th className="border p-2 text-left">{t.ledger.col.time}</th>
+                <th className="border p-2 text-left">{t.ledger.col.cast}</th>
+                <th className="border p-2 text-left">{t.ledger.col.content}</th>
+                <th className="border p-2 text-right">{t.ledger.col.price}</th>
+                <th className="border p-2 text-left">{t.ledger.col.customer}</th>
+                {showDeadline && <th className="border p-2 text-left">{t.ledger.col.deadline}</th>}
+                {showClaim && <th className="border p-2 text-left">{t.ledger.col.claim}</th>}
+                {showPayment && <th className="border p-2 text-left">{t.ledger.col.payment}</th>}
               </tr>
             </thead>
             <tbody>
@@ -118,29 +192,29 @@ function Column({
                     </Link>
                   </td>
                   <td className="border p-2">
-                    <StatusBadge label={STATUS_LABELS[r.status]} tone={statusTone(r.status)} />{" "}
-                    <StatusBadge label={CHANNEL_LABELS[r.channel]} tone="gray" />
+                    <StatusBadge label={t.status[r.status]} tone={statusTone(r.status)} />{" "}
+                    <StatusBadge label={t.channel[r.channel]} tone="gray" />
                   </td>
                   <td className="border p-2 whitespace-nowrap">
-                    <TimeRange from={r.startsAt} to={r.endsAt} today={today} cutoff={cutoff} />
+                    <TimeRange from={r.startsAt} to={r.endsAt} today={today} cutoff={cutoff} locale={locale} />
                   </td>
                   <td className="border p-2 whitespace-nowrap">
                     {r.castName}
-                    {r.isOuen && <StatusBadge label="応援" tone="blue" />}
+                    {r.isOuen && <StatusBadge label={t.ouen} tone="blue" />}
                   </td>
                   <td className="border p-2 text-xs">{r.summary}</td>
-                  <td className="border p-2 text-right whitespace-nowrap">{yen(r.totalYen)}</td>
+                  <td className="border p-2 text-right whitespace-nowrap">{yen(r.totalYen, locale)}</td>
                   <td className="border p-2 whitespace-nowrap">
                     <span className="font-mono">{r.phoneMasked}</span>
                     {r.customerName && <span className="ml-1 text-xs text-gray-600">{r.customerName}</span>}
                   </td>
                   {showDeadline && (
                     <td className="border p-2 whitespace-nowrap">
-                      <Deadline row={r} now={now} today={today} />
+                      <Deadline row={r} now={now} today={today} t={t} />
                     </td>
                   )}
-                  {showClaim && <td className="border p-2 whitespace-nowrap">{r.claimedByName ?? "-"}</td>}
-                  {showPayment && <td className="border p-2">{PAYMENT_STATE_LABELS[r.paymentState]}</td>}
+                  {showClaim && <td className="border p-2 whitespace-nowrap">{r.claimedByName ?? t.dash}</td>}
+                  {showPayment && <td className="border p-2">{t.paymentState[r.paymentState]}</td>}
                 </tr>
               ))}
             </tbody>
@@ -151,18 +225,18 @@ function Column({
   );
 }
 
-
-function Deadline({ row, now, today }: { row: LedgerRow; now: number; today: string }) {
-  if (!row.callDeadlineAt) return <>-</>;
+function Deadline({ row, now, today, t }: { row: LedgerRow; now: number; today: string; t: AdminMessages }) {
+  if (!row.callDeadlineAt) return <>{t.dash}</>;
   const left = Math.floor((row.callDeadlineAt.getTime() - now) / 60_000);
   const firstOverdue = row.status === "hold_awaiting_call" && row.firstCallDueAt && row.firstCallDueAt.getTime() < now;
   const secondOverdue = row.secondCallDueAt && row.secondCallDueAt.getTime() < now && row.callAttempts < 2;
   return (
     <span>
-      {displayHourLabel(row.callDeadlineAt, today)}（残り{Math.max(left, 0)}分）
-      {firstOverdue && <StatusBadge label="1回目未発信" tone="red" />}
-      {!firstOverdue && secondOverdue && <StatusBadge label="2回目の発信時刻" tone="amber" />}
-      <span className="ml-1 text-xs text-gray-500">発信{row.callAttempts}回</span>
+      {displayHourLabel(row.callDeadlineAt, today)}
+      {t.ledger.left(Math.max(left, 0))}
+      {firstOverdue && <StatusBadge label={t.ledger.firstOverdue} tone="red" />}
+      {!firstOverdue && secondOverdue && <StatusBadge label={t.ledger.secondDue} tone="amber" />}
+      <span className="ml-1 text-xs text-gray-500">{t.ledger.attempts(row.callAttempts)}</span>
     </span>
   );
 }
@@ -173,4 +247,3 @@ function rowTone(r: LedgerRow, now: number): string {
   if (r.status === "in_service" && r.endsAt.getTime() + 10 * 60_000 < now) return "bg-red-50";
   return "";
 }
-

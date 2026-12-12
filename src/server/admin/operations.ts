@@ -17,10 +17,30 @@ import { STAFF_ROLES, isUuid, type ShopScope } from "./ledger";
 export type AdminOpError =
   | { code: "forbidden" }
   | { code: "not_found" }
-  | { code: "invalid"; message: string }
+  | { code: "invalid"; reason: InvalidReason }
   | { code: "booking"; error: kernel.BookingErrorCode }
   | { code: "pricing"; error: string }
   | { code: "payment"; error: PaymentErrorCode };
+
+/** 表单/业务校验失败的原因码（文案在 src/i18n/messages/admin.ts 的 err.invalid） */
+export type InvalidReason =
+  | "need_connected_call"
+  | "reason_required"
+  | "end_before_start"
+  | "end_in_future"
+  | "safety_status"
+  | "amount"
+  | "refund_note"
+  | "overpay_note"
+  | "readback"
+  | "price_changed"
+  | "proxy_reason"
+  | "cancel_reason"
+  | "followup_note"
+  | "date"
+  | "time_format"
+  | "input"
+  | "phone";
 
 export class AdminError extends Error {
   constructor(readonly detail: AdminOpError) {
@@ -125,7 +145,7 @@ export const logCallAttempt = (
 export const confirmBooking = (v: SessionUser, s: ShopScope, id: string, readback: ReadbackChecks) =>
   withBooking(v, s, id, async (c) => {
     const { rows } = await c.query(`SELECT 1 FROM booking_call_attempts WHERE booking_id = $1 AND result = 'connected' LIMIT 1`, [id]);
-    if (!rows[0]) throw new AdminError({ code: "invalid", message: "先に接続・確認の通話記録を残してください。" });
+    if (!rows[0]) throw new AdminError({ code: "invalid", reason: "need_connected_call" });
     await kernel.confirm(c, id, v.id, readbackComplete(readback));
   });
 
@@ -135,7 +155,7 @@ export const readbackComplete = (r: ReadbackChecks) => r.time && r.course && r.t
 export const terminateBooking = (v: SessionUser, s: ShopScope, id: string, to: ManualTerminal, reason: string | null) =>
   withBooking(v, s, id, async (c) => {
     if ((to === "cancelled_by_store" || to === "rejected" || to === "no_show") && !reason?.trim()) {
-      throw new AdminError({ code: "invalid", message: "理由を入力してください。" });
+      throw new AdminError({ code: "invalid", reason: "reason_required" });
     }
     await kernel.terminate(c, id, to, reason);
   });
@@ -151,10 +171,10 @@ export const startBookingService = (v: SessionUser, s: ShopScope, id: string) =>
 export const completeBooking = (v: SessionUser, s: ShopScope, id: string, actualEndAt: Date) =>
   withBooking(v, s, id, async (c, b) => {
     if (actualEndAt.getTime() <= b.startsAt.getTime()) {
-      throw new AdminError({ code: "invalid", message: "実際の終了時刻は開始時刻より後にしてください。" });
+      throw new AdminError({ code: "invalid", reason: "end_before_start" });
     }
     if (actualEndAt.getTime() > Date.now() + 5 * 60_000) {
-      throw new AdminError({ code: "invalid", message: "未来の時刻では終了にできません。" });
+      throw new AdminError({ code: "invalid", reason: "end_in_future" });
     }
     await kernel.complete(c, id, actualEndAt);
   });
@@ -163,7 +183,7 @@ export const completeBooking = (v: SessionUser, s: ShopScope, id: string, actual
 export const flagSafetyCheck = (v: SessionUser, s: ShopScope, id: string, note: string) =>
   withBooking(v, s, id, async (c, b) => {
     if (b.status !== "dispatched" && b.status !== "in_service") {
-      throw new AdminError({ code: "invalid", message: "派遣中・対応中の予約のみ記録できます。" });
+      throw new AdminError({ code: "invalid", reason: "safety_status" });
     }
     await c.query(
       `INSERT INTO audit_logs (actor_user_id, shop_id, action, target_type, target_id, detail)
@@ -178,15 +198,15 @@ export type PaymentInput = { kind: "receive" | "refund"; method: "cash" | "card"
 
 export const recordPayment = (v: SessionUser, s: ShopScope, id: string, p: PaymentInput) =>
   withBooking(v, s, id, async (c) => {
-    if (!Number.isInteger(p.amountYen) || p.amountYen <= 0) throw new AdminError({ code: "invalid", message: "金額を正しく入力してください。" });
-    if (p.kind === "refund" && !p.note?.trim()) throw new AdminError({ code: "invalid", message: "返金理由を入力してください。" });
+    if (!Number.isInteger(p.amountYen) || p.amountYen <= 0) throw new AdminError({ code: "invalid", reason: "amount" });
+    if (p.kind === "refund" && !p.note?.trim()) throw new AdminError({ code: "invalid", reason: "refund_note" });
     const { rows } = await c.query<{ total_yen: number; net_yen: number }>(
       `SELECT total_yen, net_yen FROM booking_payment_summary WHERE booking_id = $1`,
       [id],
     );
     // 实收与报价快照不一致（过收）时必须写理由，避免收错款无人察觉
     if (p.kind === "receive" && rows[0] && rows[0].net_yen + p.amountYen > rows[0].total_yen && !p.note?.trim()) {
-      throw new AdminError({ code: "invalid", message: "料金を超える入金です。理由を入力してください。" });
+      throw new AdminError({ code: "invalid", reason: "overpay_note" });
     }
     await c.query(
       `INSERT INTO booking_payments (booking_id, shop_id, kind, method, amount_yen, note, recorded_by)
@@ -251,7 +271,7 @@ export async function createPhoneOrder(
 ): Promise<{ bookingId: string; bookingNo: number; totalYen: number }> {
   if (!canOperate(v, s)) throw new AdminError({ code: "forbidden" });
   if (!readbackComplete(input.readback)) {
-    throw new AdminError({ code: "invalid", message: "復唱（時間・コース・合計・キャンセル規定）をすべて確認してください。" });
+    throw new AdminError({ code: "invalid", reason: "readback" });
   }
   try {
     return await withTransaction(async (c) => {
@@ -260,7 +280,7 @@ export async function createPhoneOrder(
       if (q.totalYen !== input.expectedTotalYen) {
         throw new AdminError({
           code: "invalid",
-          message: `料金が変わりました（${input.expectedTotalYen.toLocaleString()}円 → ${q.totalYen.toLocaleString()}円）。もう一度確認してください。`,
+          reason: "price_changed",
         });
       }
       const r = await kernel.createConfirmed(c, v.id, {
@@ -292,7 +312,7 @@ export const rescheduleBooking = (v: SessionUser, s: ShopScope, id: string, inpu
     if (!input.customerConsented) throw new AdminError({ code: "booking", error: "consent_required" });
     const q = await createPriceQuote(c, s.id, toQuoteInput(input), { createdBy: v.id });
     if (q.totalYen !== input.expectedTotalYen) {
-      throw new AdminError({ code: "invalid", message: "料金が変わりました。もう一度確認してください。" });
+      throw new AdminError({ code: "invalid", reason: "price_changed" });
     }
     await kernel.reschedule(c, id, {
       castId: input.castId,
@@ -304,50 +324,26 @@ export const rescheduleBooking = (v: SessionUser, s: ShopScope, id: string, inpu
     return q.totalYen;
   });
 
-// ───────────────────────── 错误文案 ─────────────────────────
+// ───────────────────────── 错误码 ─────────────────────────
 
-const BOOKING_MESSAGES: Partial<Record<kernel.BookingErrorCode, string>> = {
-  slot_taken: "その時間は他の予約で埋まっています（他店を含む）。",
-  bad_time_range: "時間の指定が正しくありません。",
-  cast_not_active: "このキャストは現在受付できません。",
-  cast_paused: "このキャストは現在受付を一時停止しています（本人の休憩・体調などによる停止）。別のキャストか時間をご案内ください。",
-  no_shift_at_shop: "その時間は当店での出勤がありません。",
-  cast_absent: "キャストが休み・停止中です。",
-  too_soon: "開始まで準備時間が足りません。",
-  cannot_claim: "この予約は担当にできません（他の担当者が対応中か、状態が変わりました）。",
-  readback_required: "復唱が完了していません。",
-  hold_expired: "仮予約の期限が切れました。最新の空きで新しく受け付けてください。",
-  cannot_confirm: "この状態では確定できません。",
-  consent_required: "お客様の同意が必要です。",
-  cannot_reschedule: "この状態では変更できません。",
-  illegal_transition: "この状態からはその操作ができません。",
-  quote_mismatch: "料金と予約内容が一致しません。",
-  area_not_in_shop: "当店の派遣エリアではありません。",
-};
-
-const PAYMENT_MESSAGES: Record<PaymentErrorCode, string> = {
-  append_only: "入金記録は修正できません。返金で訂正してください。",
-  shop_mismatch: "他店の予約です。",
-  not_payable: "対応中・対応完了の予約のみ入金を記録できます。",
-  refund_exceeds: "入金額を超える返金はできません。",
-};
-
-export function describeAdminError(err: unknown): string {
+/**
+ * 管理端操作错误 → 画面用的错误码（"forbidden" / "not_found" / "invalid.<reason>" / "booking.<code>" /
+ * "pricing.<code>" / "payment.<code>"）。文案按当前语言在 src/i18n/messages/admin.ts 查。
+ * 不是 AdminError 的异常原样抛出（程序错误不吞掉）。
+ */
+export function adminErrorCode(err: unknown): string {
   if (err instanceof AdminError) {
     const d = err.detail;
     switch (d.code) {
       case "forbidden":
-        return "この操作の権限がありません。";
       case "not_found":
-        return "予約が見つかりません。";
+        return d.code;
       case "invalid":
-        return d.message;
+        return `invalid.${d.reason}`;
       case "booking":
-        return BOOKING_MESSAGES[d.error] ?? `操作できませんでした（${d.error}）。`;
       case "pricing":
-        return `料金を計算できません（${d.error}）。コース・オプションの設定を確認してください。`;
       case "payment":
-        return PAYMENT_MESSAGES[d.error];
+        return `${d.code}.${d.error}`;
     }
   }
   throw err;

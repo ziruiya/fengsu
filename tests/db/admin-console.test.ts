@@ -22,7 +22,7 @@ import {
   claimBooking,
   confirmBooking,
   createPhoneOrder,
-  describeAdminError,
+  adminErrorCode,
   dispatchBooking,
   logCallAttempt,
   recordPayment,
@@ -33,6 +33,7 @@ import {
   previewQuote,
 } from "@/server/admin/operations";
 import { getDailyReport, getDispatchBoard } from "@/server/admin/reports";
+import { adminErrorText, adminMessages } from "@/i18n/messages/admin";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
@@ -486,7 +487,17 @@ d("管理端", () => {
   });
 
   it("错误文案：每种管理端错误都有日语提示", () => {
-    expect(describeAdminError(new AdminError({ code: "booking", error: "slot_taken" }))).toContain("埋まって");
-    expect(describeAdminError(new AdminError({ code: "payment", error: "refund_exceeds" }))).toContain("返金");
+    expect(adminErrorCode(new AdminError({ code: "booking", error: "slot_taken" }))).toBe("booking.slot_taken");
+    expect(adminErrorCode(new AdminError({ code: "payment", error: "refund_exceeds" }))).toBe("payment.refund_exceeds");
+    expect(adminErrorCode(new AdminError({ code: "invalid", reason: "readback" }))).toBe("invalid.readback");
+    for (const locale of ["ja", "zh"] as const) {
+      const t = adminMessages[locale];
+      expect(adminErrorText(t, "booking.slot_taken")).toBe(t.err.booking.slot_taken);
+      expect(adminErrorText(t, "payment.refund_exceeds")).toBe(t.err.payment.refund_exceeds);
+      expect(adminErrorText(t, "invalid.readback")).toBe(t.err.invalid.readback);
+      // URL 里伪造的码不会原样显示
+      expect(adminErrorText(t, "invalid.<script>")).toBe(t.err.unknown);
+      expect(adminErrorText(t, "anything")).toBe(t.err.unknown);
+    }
   });
 });
