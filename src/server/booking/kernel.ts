@@ -56,6 +56,7 @@ export const BOOKING_ERRORS = {
   FS040: "consent_required",
   FS041: "cannot_reschedule",
   FS050: "quote_mismatch",
+  FS100: "cast_paused",
   FS902: "actor_missing",
   FS904: "illegal_transition",
 } as const;

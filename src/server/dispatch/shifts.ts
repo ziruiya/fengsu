@@ -252,7 +252,7 @@ export type FollowupTask = {
   id: number;
   bookingId: string;
   bookingNo: number;
-  reason: "ouen_shift_cancelled" | "shift_cancelled" | "cast_absence";
+  reason: "ouen_shift_cancelled" | "shift_cancelled" | "cast_absence" | "cast_declined";
   castId: string;
   startsAt: Date;
   createdAt: Date;
