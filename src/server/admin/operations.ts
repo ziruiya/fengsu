@@ -310,6 +310,7 @@ const BOOKING_MESSAGES: Partial<Record<kernel.BookingErrorCode, string>> = {
   slot_taken: "その時間は他の予約で埋まっています（他店を含む）。",
   bad_time_range: "時間の指定が正しくありません。",
   cast_not_active: "このキャストは現在受付できません。",
+  cast_paused: "このキャストは現在受付を一時停止しています（本人の休憩・体調などによる停止）。別のキャストか時間をご案内ください。",
   no_shift_at_shop: "その時間は当店での出勤がありません。",
   cast_absent: "キャストが休み・停止中です。",
   too_soon: "開始まで準備時間が足りません。",
