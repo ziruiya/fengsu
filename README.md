@@ -81,12 +81,12 @@ tests/unit/           纯函数单测
 tests/db/             连 PostgreSQL 的集成测试
 ```
 
-## 已知限制（第一版骨架）
+## 已知限制
 
-- 预约（仮予約/确认/占位/到期释放）、电话确认台账、派单由「预约内核」讨论串在 `0002_` 之后的迁移里实现。
-- 价格：版本化价格簿 + 计价引擎 + 下单价格快照，见 [docs/pricing.md](docs/pricing.md)。一期未做：价格维护管理画面（目前用 `createDraftFrom` / `publishPriceBook` 服务端函数）、优惠券、积分、多人コース倍率、支付手续费（随在线支付二期）。
+- 版本化价格簿、计价引擎、下单价格快照和价格维护管理画面均已实现，见 [docs/pricing.md](docs/pricing.md)。二期待做优惠券、积分、多人コース倍率、支付手续费（随在线支付）。
 - 无权访问的页面返回 404 页面内容，但因流式渲染 HTTP 状态码为 200（页面不含任何受保护数据）。
 - 一期试点期间全站 `noindex` 且 robots 全禁（`SITE_INDEXABLE` 开关，见 [docs/guest-site.md](docs/guest-site.md)）；SEO 施工项已就位，上线时打开开关并提交 Search Console。
+- DB 集成测试按设计使用真实时钟。占位截止前的剩余值班时长少于 `min_callback_window_minutes` 时，系统按预期以 `FS016` 拒绝创建 Web 占位。营业日切换前约 10 分钟跑全套测试会导致 Web 占位测试失败（测试将值班窗口放宽至 `0–1800`，以 6 点切日，对应 JST 05:50–06:00），CI 应避开此时段。
 
 ## 仓库规矩
 
