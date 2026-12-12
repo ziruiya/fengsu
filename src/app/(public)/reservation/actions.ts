@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { refresh } from "next/cache";
 import {
   cancelBooking,
@@ -13,14 +12,13 @@ import {
 } from "@/server/guest/booking";
 import { parseBookingRef, parseLast4 } from "@/lib/guest-booking";
 import { readGuestTokens } from "@/lib/guest-cookie";
+import { clientIp } from "@/lib/request-meta";
 
 export type LookupState = { view?: GuestBookingView; error?: string; ref?: string; last4?: string; notice?: string } | undefined;
 
-/** 限流用的来源：反向代理传入的客户端 IP（部署时确认代理会覆盖 x-forwarded-for） */
+/** 限流用的来源：可信反向代理追加的客户端 IP（见 src/lib/request-meta.ts） */
 async function clientKey() {
-  const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
-  return clientKeyOf(ip);
+  return clientKeyOf(await clientIp());
 }
 
 async function refCredential(refInput: string, last4Input: string): Promise<Credential | null> {

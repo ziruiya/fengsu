@@ -2,7 +2,15 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { previewBooking, submitBooking, type PreviewResult, type SubmitResult } from "@/server/guest/booking";
+import {
+  previewBooking,
+  submitBooking,
+  TOO_MANY_SUBMITS_MESSAGE,
+  type PreviewResult,
+  type SubmitResult,
+} from "@/server/guest/booking";
+import { clientIp } from "@/lib/request-meta";
+import { isLimited, RATE_LIMITS, recordHit } from "@/server/security/rate-limit";
 import { NOMINATION_CODES } from "@/server/pricing/engine";
 import { normalizePhone } from "@/lib/guest-booking";
 import { rememberGuestToken } from "@/lib/guest-cookie";
@@ -44,8 +52,11 @@ export async function submitAction(
   if (!r.success || !s.success || !c.success || !key.success) return INVALID;
   const phone = normalizePhone(c.data.phone);
   if (!phone) return { ok: false, message: "電話番号を正しく入力してください（例：090-1234-5678）。" };
+  const ip = await clientIp();
+  if (await isLimited(RATE_LIMITS.bookingPerClient, ip)) return { ok: false, message: TOO_MANY_SUBMITS_MESSAGE };
   const result = await submitBooking(r.data, s.data, { phone, name: c.data.name || null, note: c.data.note || null }, key.data);
   if (!result.ok) return result;
+  await recordHit(RATE_LIMITS.bookingPerClient, ip);
   // 令牌只进 httpOnly cookie，不回传给浏览器脚本；完成页凭它显示（URL 里不带任何预约信息）
   if (result.guestToken) await rememberGuestToken(result.guestToken);
   redirect("/reserve/complete");

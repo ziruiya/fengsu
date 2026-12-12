@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getPool, query, withTransaction } from "../db";
+import { countOpenWebHolds, MAX_OPEN_WEB_HOLDS_PER_PHONE } from "../security/rate-limit";
 import { BookingError, createHold, hashGuestToken, setActor, terminate, type BookingErrorCode, type BookingStatus } from "../booking/kernel";
 import { quote, PricingError, NOMINATION_LABELS, type NominationCode, type PriceBook, type QuoteLine } from "../pricing/engine";
 import { createPriceQuote, loadEffectivePriceBook } from "../pricing/repo";
@@ -263,6 +264,10 @@ const RETRYABLE: BookingErrorCode[] = ["slot_taken", "no_shift_at_shop", "cast_a
  * 提交仮予約：同一事务内 计价快照 → 内核建单（重验、清过期占位、占枠、生成电话待办）。
  * フリー：按顺序为能接这一格的女孩逐个尝试（SAVEPOINT），先成功者接单；店方确认时可再改派。
  */
+export const TOO_MANY_HOLDS_MESSAGE =
+  "この電話番号で確認待ちのご予約がすでにあります。お店からの確認電話をお待ちいただくか、お店へ直接お電話ください。";
+export const TOO_MANY_SUBMITS_MESSAGE = "短時間に多くのご予約操作がありました。しばらくしてから、またはお電話でお試しください。";
+
 export async function submitBooking(
   ref: DraftRef,
   s: Selection,
@@ -301,6 +306,10 @@ export async function submitBooking(
       startsAt: dup.starts_at,
       totalYen: dup.total_yen,
     };
+  }
+  // 同一号码同时挂着的网上仮予約有上限，防止用一个号码把时间表占满
+  if ((await countOpenWebHolds(contact.phone)) >= MAX_OPEN_WEB_HOLDS_PER_PHONE) {
+    return { ok: false, message: TOO_MANY_HOLDS_MESSAGE };
   }
   const r = await loadDraft(ref, now);
   if (!r.ok) return { ok: false, message: DRAFT_ERROR_MESSAGES[r.error] };

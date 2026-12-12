@@ -3,9 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isLocale, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE } from "@/i18n/config";
-
-const safePath = (p: string | null | undefined) =>
-  p && p.startsWith("/") && !p.startsWith("//") && !p.includes("\\") ? p : null;
+import { safeInternalPath as safePath } from "@/lib/request-meta";
 
 /**
  * 语言切换（管理端・女孩端・登录页）：写 Cookie 后回到原页面。
@@ -21,7 +19,7 @@ export async function setLocaleAction(formData: FormData): Promise<void> {
       secure: process.env.NODE_ENV === "production",
     });
   }
-  let back = safePath(formData.get("back") as string | null);
+  let back = safePath(formData.get("back"));
   if (!back) {
     const h = await headers();
     try {

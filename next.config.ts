@@ -1,7 +1,29 @@
 import type { NextConfig } from "next";
 
+/** 全站安全响应头（安全审查 2026-12-12）。HSTS 只在生产环境发（本地 http 开发不受影响）。 */
+const SECURITY_HEADERS = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+  ...(process.env.NODE_ENV === "production"
+    ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]
+    : []),
+];
+/** 内部画面不进搜索引擎（与客人端的 SITE_INDEXABLE 开关无关，永远 noindex） */
+const PRIVATE_AREA_HEADERS = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  async headers() {
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      { source: "/admin/:path*", headers: PRIVATE_AREA_HEADERS },
+      { source: "/admin", headers: PRIVATE_AREA_HEADERS },
+      { source: "/cast/:path*", headers: PRIVATE_AREA_HEADERS },
+      { source: "/cast", headers: PRIVATE_AREA_HEADERS },
+      { source: "/login", headers: PRIVATE_AREA_HEADERS },
+    ];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   // 女孩端照片投稿走 Server Action（上限 12MB，见 src/server/media/image.ts），留出表单余量

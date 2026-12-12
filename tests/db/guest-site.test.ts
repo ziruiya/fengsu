@@ -11,6 +11,7 @@ import {
   LOOKUP_LIMITS,
   previewBooking,
   submitBooking,
+  TOO_MANY_HOLDS_MESSAGE,
   type DraftRef,
   type Selection,
 } from "@/server/guest/booking";
@@ -19,6 +20,7 @@ import { getAreaPage } from "@/server/guest/area";
 import { getStationPage, listStationPaths } from "@/server/guest/station";
 import { getShopById } from "@/server/shops";
 import { parseBookingRef } from "@/lib/guest-booking";
+import { MAX_OPEN_WEB_HOLDS_PER_PHONE } from "@/server/security/rate-limit";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
@@ -58,9 +60,11 @@ d("客人端预约与查询", () => {
     cast: cast === "free" ? "free" : s.castIds[cast],
     start: at(date, from).toISOString(),
   });
-  const contact = { phone: "09012345678", name: "テスト客", note: null };
+  // 同一号码同时挂着的网上仮予約有上限（MAX_OPEN_WEB_HOLDS_PER_PHONE），每件换中间四位；下 4 桁固定 5678
+  let phoneSeq = 1000;
+  const contact = () => ({ phone: `090${phoneSeq++}5678`, name: "テスト客", note: null });
   const book = async (r: DraftRef, x: Selection, key = randomUUID()) => {
-    const res = await submitBooking(r, x, contact, key);
+    const res = await submitBooking(r, x, contact(), key);
     if (!res.ok) throw new Error(res.message);
     return res;
   };
@@ -174,7 +178,7 @@ d("客人端预约与查询", () => {
       [[a, b].map((x) => parseBookingRef(x.bookingRef)!.bookingNo)],
     );
     expect(new Set(casts.map((c) => c.cast_id)).size).toBe(2);
-    const third = await submitBooking(r, sel("gifu", 70, { nomination: "free" }), contact, randomUUID());
+    const third = await submitBooking(r, sel("gifu", 70, { nomination: "free" }), contact(), randomUUID());
     expect(third.ok).toBe(false);
   });
 
@@ -240,6 +244,26 @@ d("客人端预约与查询", () => {
     await sql(`UPDATE booking_shop_settings SET guest_cancel_cutoff_minutes = 60 WHERE shop_id = $1`, [s.shopIds.komaki]);
     const ok = await cancelBooking(credOf(again.bookingRef));
     expect(ok.ok && ok.view.status).toBe("cancelled_by_customer");
+  });
+
+  it("同一电话号码同时挂着的网上仮予約有上限；取消一件后可再约（防一个号码占满时间表）", async () => {
+    const date = nextDate();
+    await addShift("komaki", "mio", date, "12:00", "20:00");
+    const same = { phone: "08099990001", name: null, note: null };
+    const starts = ["12:00", "14:00", "16:00", "18:00"];
+    const made = [];
+    for (let i = 0; i < MAX_OPEN_WEB_HOLDS_PER_PHONE; i++) {
+      const r = await submitBooking(ref("komaki", "mio", date, starts[i]), sel("komaki", 60), same, randomUUID());
+      expect(r.ok).toBe(true);
+      made.push(r);
+    }
+    const over = await submitBooking(ref("komaki", "mio", date, starts[MAX_OPEN_WEB_HOLDS_PER_PHONE]), sel("komaki", 60), same, randomUUID());
+    expect(over).toEqual({ ok: false, message: TOO_MANY_HOLDS_MESSAGE });
+    const first = made[0];
+    if (!first.ok) throw new Error("unreachable");
+    await cancelBooking({ kind: "token", token: first.guestToken! });
+    const again = await submitBooking(ref("komaki", "mio", date, starts[MAX_OPEN_WEB_HOLDS_PER_PHONE]), sel("komaki", 60), same, randomUUID());
+    expect(again.ok).toBe(true);
   });
 
   it("エリア着陆页只为真实存在的组合生成（業種未定不生成组合页）", async () => {
