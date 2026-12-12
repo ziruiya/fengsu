@@ -6,6 +6,7 @@ import { listAccessibleShops } from "@/server/users";
 import { SignedInBar } from "@/components/SignedInBar";
 import { canViewInterShopReport } from "@/server/dispatch/inter-shop-report";
 import { canViewBacks } from "@/server/settlement/backs";
+import { isHq } from "@/server/admin/master-common";
 import { settlementMessages } from "@/i18n/messages/settlement";
 import { canViewAuditLog } from "@/server/ops/audit";
 import { hqMessages } from "@/i18n/messages/hq";
@@ -65,6 +66,13 @@ async function AdminHomeContent() {
           <p className="mt-2 text-sm">
             <Link href="/admin/hq/backs" className="underline">
               {settlementMessages[locale].backs.title}
+            </Link>
+          </p>
+        )}
+        {isHq(user) && (
+          <p className="mt-2 text-sm">
+            <Link href="/admin/hq/master" className="underline">
+              {t.hqMaster}
             </Link>
           </p>
         )}

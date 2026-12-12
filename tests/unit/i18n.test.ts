@@ -9,6 +9,7 @@ import { settlementMessages } from "@/i18n/messages/settlement";
 import { adminMessages } from "@/i18n/messages/admin";
 import { guestMessages } from "@/i18n/messages/guest";
 import { hqMessages } from "@/i18n/messages/hq";
+import { masterMessages } from "@/i18n/messages/master";
 
 describe("客人端语言 URL（日文无前缀、中文 /zh）", () => {
   it.each([
@@ -63,6 +64,7 @@ describe("词典完整性", () => {
     ["admin", adminMessages],
     ["guest", guestMessages],
     ["hq", hqMessages],
+    ["master", masterMessages],
   ] as const)("%s：中文无空串、无日文假名", (_, m) => {
     const ja = leaves(m.ja).map(([k]) => k);
     const zh = leaves(m.zh);

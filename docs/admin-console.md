@@ -213,6 +213,19 @@ content_submissions
 
 ---
 
+## 12. 主数据录入（批次 6）
+
+每个日文输入框旁都有「中文（选填）」栏，留空存 `NULL`（显示回退日文，见 `docs/i18n.md` §6）。源氏名、本名、电话、slug、登录名不翻译。所有写操作一个事务：先按 `(id, corporation_id)` 锁行再判权限（别法人/别店的 id 一律 not_found），写 `audit_logs`（`action = master.*`，只记变了的字段；本名、密码不进审计）。结果以码回跳（`?ok=`、`?err=invalid.<字段>|dup.<对象>|forbidden|not_found|in_use|self_lock`），文案在 `messages/master.ts`。
+
+| 画面 | 内容 | 谁能改 |
+|---|---|---|
+| `/admin/shops/[id]/settings` | 店铺资料、业态开关（店舗型必须有地址；無店舗型前台不出地址只出派遣エリア）、营业时间（30 小时制，须在「营业日切换时刻」起 24h 内）、切换时刻、时段粒度、接受网上预约/公开/応援标记；予約運用（占位时限、两次电话督促、最短准备、回电窗口、前后缓冲、电话值守时间、客人取消截止）；派遣エリア（增改删，被预约/价格引用的不能删）；最寄り駅（挂上/摘下、步行分钟） | 本店店长、本部。slug 三项只有本部 |
+| `/admin/shops/[id]/casts`、`…/casts/[castId]` | 所属女孩一览与新登记；档案（含本名，只在这里显示）；退店（有未完结预约时拒绝）；转所属店（本部，或同时管两店的店长；触发器写履历）；合同新版本（只追加，各明细种类的比例%＋固定额，生效时刻不能早于现在）；女孩登录账号的开通、重设密码、停用 | 所属店店长、本部（与特別指名料同一规则；応援先店长看不到） |
+| `/admin/shops/[id]/staff` | 在本店有角色的员工账号：新建、改显示名、重设密码、停用/启用、增删角色 | 店长只能建/管「只在自己管的店当店员」的账号、只能授予 staff；本部可授店长/本部/经理 |
+| `/admin/hq/master` | 法人名与店间移动缓冲默认值、店对单独缓冲、新开店铺（初始不公开，价格簿在料金画面另建）、车站总表、本部/经理账号 | 本部 |
+
+规则〔推测，客户可改〕：密码至少 10 字符；重设密码、停用、角色变更后该账号的会话全部失效；任何人不能在这里改自己的账号（防止锁死）。车站总表目前全系统共用一张（没有法人列）。コース/オプション价格、特別指名料、卡手续费率不在这里（料金画面与日报设定）。
+
 ## 实现状态
 
 | 批次 | 内容 | 代码 |
@@ -223,6 +236,7 @@ content_submissions
 | 4 | 资料/照片审核画面（§8）：待审队列（资料现值→新值对照、照片私有预览与 EXIF/GPS 风险提示）、通过并公开、驳回（理由必填、本人可见）、公开中照片的下架 | `src/app/admin/shops/[shopId]/review`；数据与存储层、审核函数在 `src/server/content/submissions.ts`（照片媒体串，见 `docs/media.md`） |
 | 5 | 日报的收款方式汇总、卡手续费估算（店铺承担）、按女孩バック明细（本部/经理）、合同补登后重算 | 见 `docs/settlement.md`；`src/server/settlement/`、`src/app/admin/hq/backs`；测试 `tests/db/settlement-reports.test.ts` |
 | — | 价格维护画面（§9） | 「计价引擎」串实现（`/prices`） |
+| 6 | 主数据录入（§12）：店舗設定、キャスト登録・档案・合同、スタッフアカウント、本部マスタ | `src/server/admin/master-{common,shops,casts,staff}.ts`、`src/app/admin/master-actions.ts`、`src/app/admin/shops/[shopId]/{settings,casts,staff}`、`src/app/admin/hq/master`；词典 `src/i18n/messages/master.ts`；测试 `tests/db/admin-master.test.ts` |
 | — | 中日双语 | 词典 `src/i18n/messages/admin.ts`（日文为源，中文同构）；各页 `getLocale()` 后查词典；操作结果与错误在 URL 里只带码（`?ok=<码>`、`?err=<组>.<码>`），画面按语言解析，不认识的码显示通用文案 |
 
 ### 与设计稿的差异（实现时定的）

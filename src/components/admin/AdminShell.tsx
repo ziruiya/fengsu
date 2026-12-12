@@ -1,24 +1,42 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SignedInBar } from "@/components/SignedInBar";
-import { hasRole, type SessionUser } from "@/server/authz";
+import { canAccessShop, type Role, type SessionUser } from "@/server/authz";
 import type { BookingStatus } from "@/server/booking/kernel";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { HTML_LANG, type Locale } from "@/i18n/config";
 import { adminErrorText, adminMessages, adminOkText } from "@/i18n/messages/admin";
 import { l10n } from "@/i18n/content";
 
-export type AdminTab = "home" | "ledger" | "new" | "dispatch" | "shifts" | "reports" | "review" | "prices";
+export type AdminTab =
+  | "home"
+  | "ledger"
+  | "new"
+  | "dispatch"
+  | "shifts"
+  | "reports"
+  | "review"
+  | "prices"
+  | "settings"
+  | "casts"
+  | "staff";
 
-const TABS: { key: AdminTab; path: string; managerOnly?: boolean }[] = [
+const MANAGERISH: readonly Role[] = ["manager", "hq", "finance"];
+const EDITORS: readonly Role[] = ["manager", "hq"];
+
+/** roles：能看到这个标签的角色（按本店判断；省略＝所有管理端角色） */
+const TABS: { key: AdminTab; path: string; roles?: readonly Role[] }[] = [
   { key: "home", path: "" },
   { key: "ledger", path: "/ledger" },
   { key: "new", path: "/bookings/new" },
   { key: "dispatch", path: "/dispatch" },
   { key: "shifts", path: "/shifts" },
   { key: "reports", path: "/reports/daily" },
-  { key: "review", path: "/review", managerOnly: true },
-  { key: "prices", path: "/prices", managerOnly: true },
+  { key: "review", path: "/review", roles: MANAGERISH },
+  { key: "prices", path: "/prices", roles: MANAGERISH },
+  { key: "settings", path: "/settings", roles: EDITORS },
+  { key: "casts", path: "/casts", roles: EDITORS },
+  { key: "staff", path: "/staff", roles: EDITORS },
 ];
 
 /** 管理端店铺画面的共用外框：登录条 + 店名 + 标签导航。 */
@@ -30,13 +48,13 @@ export function AdminShell({
   children,
 }: {
   user: SessionUser;
-  shop: { id: string; name: string; name_zh?: string | null };
+  shop: { id: string; corporation_id: string; name: string; name_zh?: string | null };
   active: AdminTab;
   locale: Locale;
   children: ReactNode;
 }) {
   const t = adminMessages[locale];
-  const isManagerish = hasRole(user, ["manager", "hq", "finance"]);
+  const scope = { id: shop.id, corporationId: shop.corporation_id };
   return (
     <>
       <SignedInBar user={user} area={t.area} locale={locale} />
@@ -49,7 +67,7 @@ export function AdminShell({
             <span className="font-bold">{l10n(shop.name, shop.name_zh, locale)}</span>
           </div>
           <nav className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-4 text-sm">
-            {TABS.filter((tab) => !tab.managerOnly || isManagerish).map((tab) => (
+            {TABS.filter((tab) => !tab.roles || canAccessShop(user, scope, tab.roles)).map((tab) => (
               <Link
                 key={tab.key}
                 href={`/admin/shops/${shop.id}${tab.path}`}
