@@ -55,6 +55,8 @@ npm run dev                     # http://localhost:3000
 
 运维（定时任务、个人信息保存期限、审计日志、日志与监控、备份/恢复演练、四套环境）见 [docs/operations.md](docs/operations.md)。
 
+演示/压测数据（三店几十名女孩、数周的班次・预约・完成・收款，只灌开发库）：`npm run db:demo`；负载测试：`npm run loadtest`。见 [docs/demo-and-loadtest.md](docs/demo-and-loadtest.md)。
+
 ## 目录
 
 ```
