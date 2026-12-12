@@ -7,6 +7,8 @@ import { SignedInBar } from "@/components/SignedInBar";
 import { canViewInterShopReport } from "@/server/dispatch/inter-shop-report";
 import { canViewBacks } from "@/server/settlement/backs";
 import { settlementMessages } from "@/i18n/messages/settlement";
+import { canViewAuditLog } from "@/server/ops/audit";
+import { hqMessages } from "@/i18n/messages/hq";
 import { Loading } from "@/components/admin/AdminShell";
 import { HTML_LANG } from "@/i18n/config";
 import { getLocale } from "@/i18n/server";
@@ -45,9 +47,17 @@ async function AdminHomeContent() {
           ))}
         </ul>
         {canViewInterShopReport(user) && (
-          <p className="mt-6 text-sm">
+          <p className="mt-6 flex flex-wrap gap-4 text-sm">
             <Link href="/admin/hq/reports" className="underline">
               {t.interShopReport}
+            </Link>
+            {canViewAuditLog(user) && (
+              <Link href="/admin/hq/audit" className="underline">
+                {hqMessages[locale].nav.audit}
+              </Link>
+            )}
+            <Link href="/admin/hq/data" className="underline">
+              {hqMessages[locale].nav.data}
             </Link>
           </p>
         )}

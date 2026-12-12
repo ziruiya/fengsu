@@ -53,6 +53,8 @@ npm run dev                     # http://localhost:3000
 
 测试账号见 [docs/pilot-shops.md](docs/pilot-shops.md)。照片文件存于 `MEDIA_ROOT`（默认 `./media`），残留清扫：`npm run media:sweep`。常用命令：`npm run lint` / `npm run typecheck` / `npm test` / `npm run build`。CI（`.github/workflows/ci.yml`）在 PostgreSQL 16 服务容器上依次跑这些。
 
+运维（定时任务、个人信息保存期限、审计日志、日志与监控、备份/恢复演练、四套环境）见 [docs/operations.md](docs/operations.md)。
+
 ## 目录
 
 ```
@@ -70,6 +72,9 @@ src/server/dispatch/  班次审批（応援双店长）、请假停工、店员�
 src/server/content/   资料/照片投稿与审核
 src/server/media/     媒体存储抽象与图片处理（去元数据、派生图）
 src/app/media/        公开派生图与私有母版的鉴权路由
+src/server/ops/       运维：保存期限与匿名化、审计查询、脱敏日志与错误上报、环境校验
+scripts/ops/          定时任务与运维脚本（保存期限、加密备份、恢复演练、环境检查）
+deploy/env/           开发/测试/预发/生产的环境变量模板
 tests/unit/           纯函数单测
 tests/db/             连 PostgreSQL 的集成测试
 ```

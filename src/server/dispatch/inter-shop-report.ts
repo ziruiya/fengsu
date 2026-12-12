@@ -15,7 +15,7 @@ export const REPORT_EXPORT_ROLES = ["finance"] as const;
 export const canViewInterShopReport = (u: SessionUser) => hasRole(u, REPORT_VIEW_ROLES);
 export const canExportInterShopReport = (u: SessionUser) => hasRole(u, REPORT_EXPORT_ROLES);
 
-export type ShopRef = { id: string; name: string; slug: string };
+export type ShopRef = { id: string; name: string; nameZh?: string | null; slug: string };
 
 export type InterShopRow = {
   homeShopId: string;
@@ -51,7 +51,7 @@ export function validRange(from: string, to: string): boolean {
 export async function getInterShopReport(viewer: SessionUser, from: string, to: string): Promise<InterShopReport | null> {
   if (!canViewInterShopReport(viewer) || !validRange(from, to)) return null;
   const shops = await query<ShopRef>(
-    `SELECT id, name, slug FROM shops WHERE corporation_id = $1 ORDER BY slug`,
+    `SELECT id, name, name_zh AS "nameZh", slug FROM shops WHERE corporation_id = $1 ORDER BY slug`,
     [viewer.corporationId],
   );
   const raw = await query<{
