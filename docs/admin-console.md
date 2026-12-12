@@ -42,6 +42,7 @@
 | `/admin/shops/[id]/review` | 资料/照片待审队列，通过/驳回/下架 | manager |
 | `/admin/shops/[id]/prices` | 价格维护：价格簿版本列表、草稿编辑、预览、发布 | manager |
 | `/admin/hq/reports` | 全店日报汇总、所属店×勤務店矩阵（数据留全，二期出报表） | hq/finance |
+| `/admin/hq/backs` | 按女孩バック明细、合同补登后重算、CSV（见 `docs/settlement.md`） | hq/finance（CSV 仅 finance） |
 
 全部是 Server Components + Server Actions（SSR，与骨架一致）。写操作一律走 Server Action → `withTransaction` → `setActor({id: user.id, role: "staff", source})` → 内核函数。
 
@@ -220,6 +221,7 @@ content_submissions
 | 2 | 派单与在途看板（§5，超时 10 分钟标红并提示本店下一单）、基础日报（§7，含応援人次、所属店的派出応援、店长以上看バック合计） | `src/server/admin/reports.ts`、`src/app/admin/shops/[shopId]/{dispatch,reports/daily}` |
 | 3 | 出勤管理（§4）：承認待ち（出勤・取消，勤務店侧/所属店侧）、代理登録（理由必填）、応援借用/派出、取り下げ・再申請・取消申請、休み・停止登记与解除、キャスト異議提示、「お客様への連絡待ち」（出勤取消/応援取消/休み/キャスト辞退）| `src/server/admin/shifts.ts`、`src/app/admin/shops/[shopId]/shifts`；测试 `tests/db/admin-shifts.test.ts` |
 | 4 | 资料/照片审核画面（§8）：待审队列（资料现值→新值对照、照片私有预览与 EXIF/GPS 风险提示）、通过并公开、驳回（理由必填、本人可见）、公开中照片的下架 | `src/app/admin/shops/[shopId]/review`；数据与存储层、审核函数在 `src/server/content/submissions.ts`（照片媒体串，见 `docs/media.md`） |
+| 5 | 日报的收款方式汇总、卡手续费估算（店铺承担）、按女孩バック明细（本部/经理）、合同补登后重算 | 见 `docs/settlement.md`；`src/server/settlement/`、`src/app/admin/hq/backs`；测试 `tests/db/settlement-reports.test.ts` |
 | — | 价格维护画面（§9） | 「计价引擎」串实现（`/prices`） |
 | — | 中日双语 | 词典 `src/i18n/messages/admin.ts`（日文为源，中文同构）；各页 `getLocale()` 后查词典；操作结果与错误在 URL 里只带码（`?ok=<码>`、`?err=<组>.<码>`），画面按语言解析，不认识的码显示通用文案 |
 

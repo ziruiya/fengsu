@@ -236,9 +236,12 @@ export const priceMessages = defineMessages({
 });
 
 /** 问题码 → 文案（"incomplete.course:<名称>" 带参数） */
-export function problemText(locale: Locale, p: string): string {
+export function problemText(locale: Locale, p: string, names: ReadonlyMap<string, string> = new Map()): string {
   const t = priceMessages[locale];
-  if (p.startsWith("incomplete.course:")) return t.unpricedCourse(p.slice("incomplete.course:".length));
+  if (p.startsWith("incomplete.course:")) {
+    const id = p.slice("incomplete.course:".length);
+    return t.unpricedCourse(names.get(id) ?? id);
+  }
   return t.problem[p] ?? p;
 }
 
@@ -246,7 +249,12 @@ export function problemText(locale: Locale, p: string): string {
  * Server Action 回传的结果码（放在 ?ok= / ?err= 里，不放成句文案）→ 当前语言的提示。
  * ok: "created|2" "saved" "published|2|2026-12-13 10:00" …；err: "INVALID|invalid.number,invalid.x" …
  */
-export function flashText(locale: Locale, kind: "ok" | "err", raw: string | undefined): string | undefined {
+export function flashText(
+  locale: Locale,
+  kind: "ok" | "err",
+  raw: string | undefined,
+  names: ReadonlyMap<string, string> = new Map(),
+): string | undefined {
   if (!raw) return undefined;
   const t = priceMessages[locale];
   const [code, ...args] = raw.split("|");
@@ -266,6 +274,6 @@ export function flashText(locale: Locale, kind: "ok" | "err", raw: string | unde
     }
   }
   const head = t.err[code] ?? t.err.UNKNOWN;
-  const details = (args[0] ?? "").split(",").filter(Boolean).map((p) => problemText(locale, p));
+  const details = (args[0] ?? "").split(",").filter(Boolean).map((p) => problemText(locale, p, names));
   return details.length ? `${head}${details.join(t.sep)}` : head;
 }

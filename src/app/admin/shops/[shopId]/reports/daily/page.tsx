@@ -12,6 +12,10 @@ import type { LineKind, NominationCode } from "@/server/pricing/engine";
 import type { BookingChannel, BookingStatus } from "@/server/booking/kernel";
 import { getLocale } from "@/i18n/server";
 import { adminMessages } from "@/i18n/messages/admin";
+import { settlementMessages } from "@/i18n/messages/settlement";
+import { getPaymentSummary } from "@/server/settlement/payments";
+import { canViewBacks } from "@/server/settlement/backs";
+import { PaymentSummaryTable } from "@/components/admin/PaymentSummaryTable";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: adminMessages[await getLocale()].titles.daily };
@@ -36,7 +40,11 @@ async function DailyReportContent({ params, searchParams }: PageProps<"/admin/sh
   const today = businessDateOf(new Date(), shop.day_cutoff_hour);
   const date = typeof sp.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
   const scope = shopScope(shop);
-  const [r, ouenOut] = await Promise.all([getDailyReport(user, scope, date, locale), getOuenOutReport(user, scope, date, date)]);
+  const [r, ouenOut, pay] = await Promise.all([
+    getDailyReport(user, scope, date, locale),
+    getOuenOutReport(user, scope, date, date),
+    getPaymentSummary(user, scope, date),
+  ]);
   if (!r) return null;
   const base = `/admin/shops/${shop.id}/reports/daily`;
 
@@ -71,6 +79,8 @@ async function DailyReportContent({ params, searchParams }: PageProps<"/admin/sh
         <Tile label={R.ouenIn} value={t.units(r.ouenIn)} />
         <Tile label={R.open} value={t.count(r.open)} />
       </section>
+
+      {pay && <PaymentSummaryTable summary={pay} locale={locale} />}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Table title={R.byLine} head={[R.item, R.amount]} empty={t.none}>
@@ -148,6 +158,13 @@ async function DailyReportContent({ params, searchParams }: PageProps<"/admin/sh
             {r.backPending ? <span className="ml-2 text-red-700">{R.backPending(r.backPending)}</span> : null}
           </p>
           <p className="text-xs text-gray-500">{R.backHelp}</p>
+          {canViewBacks(user) && (
+            <p className="mt-1">
+              <Link href={`/admin/hq/backs?from=${date}&to=${date}`} className="underline">
+                {settlementMessages[locale].backs.dailyLink}
+              </Link>
+            </p>
+          )}
         </section>
       )}
 

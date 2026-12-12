@@ -23,6 +23,7 @@ import {
   deleteDraftAction,
   publishAction,
   saveDraftAction,
+  setCardFeeAction,
   setCastFeeAction,
   withdrawAction,
 } from "./actions";
@@ -30,6 +31,8 @@ import { getLocale } from "@/i18n/server";
 import { HTML_LANG, type Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { flashText, priceMessages } from "@/i18n/messages/prices";
+import { settlementMessages } from "@/i18n/messages/settlement";
+import { getCardFeeBp } from "@/server/settlement/payments";
 
 export async function generateMetadata() {
   return { title: priceMessages[await getLocale()].title };
@@ -80,6 +83,11 @@ async function PricesContent({ params, searchParams }: Props) {
     : [];
   const castFees = await listCastFees(db, shop.id, now);
   const editable = canEdit && editor?.status === "draft";
+  const courseNames = new Map((editor?.courses ?? []).map((c) => [c.courseId, c.name]));
+  const cardFeeBp = await getCardFeeBp(shop.id);
+  const cf = settlementMessages[locale].cardFee;
+  const okText = ok === "cardfee" ? cf.ok : flashText(locale, "ok", ok);
+  const errText = err === "CARDFEE_INVALID" ? cf.err : flashText(locale, "err", err, courseNames);
 
   return (
     <AdminShell user={user} shop={shop} active="prices" locale={locale}>
@@ -89,7 +97,7 @@ async function PricesContent({ params, searchParams }: Props) {
           <p className="text-sm text-gray-600">{m.intro}</p>
           {!canEdit && <p className="text-sm text-amber-800">{m.readonly}</p>}
         </header>
-        <Flash ok={flashText(locale, "ok", ok)} err={flashText(locale, "err", err)} />
+        <Flash ok={okText} err={errText} />
 
         <section className="space-y-2">
           <h2 className="font-bold">{m.versions}</h2>
@@ -264,6 +272,31 @@ async function PricesContent({ params, searchParams }: Props) {
               ))}
             </tbody>
           </table>
+        </section>
+
+        <section className="space-y-2" id="card-fee">
+          <h2 className="font-bold">{cf.title}</h2>
+          <p className="text-xs text-gray-500">{cf.help}</p>
+          {canEdit ? (
+            <form action={setCardFeeAction} className="flex flex-wrap items-center gap-2 text-sm">
+              <input type="hidden" name="shopId" value={shop.id} />
+              <label>
+                {cf.label}
+                <input
+                  name="percent"
+                  inputMode="decimal"
+                  required
+                  defaultValue={(cardFeeBp / 100).toFixed(2)}
+                  className="ml-1 w-20 rounded border px-2 py-1 text-right"
+                />
+              </label>
+              <button className="rounded border px-3 py-1">{cf.save}</button>
+            </form>
+          ) : (
+            <p className="text-sm">
+              {cf.label}: {(cardFeeBp / 100).toFixed(2)}
+            </p>
+          )}
         </section>
       </div>
     </AdminShell>

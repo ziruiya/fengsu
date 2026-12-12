@@ -13,6 +13,8 @@ import {
   withdrawBook,
 } from "@/server/pricing/admin";
 import { formatTokyo } from "@/lib/time/tokyo";
+import { shopScope } from "@/server/admin/ledger";
+import { parsePercentToBp, setCardFeeBp } from "@/server/settlement/payments";
 import { withFlash } from "../flash";
 import { parseDraftForm, parseLocalTokyo } from "./form";
 
@@ -144,6 +146,20 @@ export async function setCastFeeAction(f: FormData): Promise<void> {
     target = withFlash(back, "ok", "fee");
   } catch (err) {
     target = withFlash(back, "err", describe(err));
+  }
+  redirect(target);
+}
+
+/** 卡手续费率（店铺承担，日报估算用）。本店店长或总部。 */
+export async function setCardFeeAction(f: FormData): Promise<void> {
+  const { user, shop } = await editor(f);
+  const bp = parsePercentToBp(s(f, "percent"));
+  let target: string;
+  if (bp === null || bp > 2000) {
+    target = withFlash(pricesPath(shop.id), "err", "CARDFEE_INVALID");
+  } else {
+    await withTransaction((c) => setCardFeeBp(c, user, shopScope(shop), bp));
+    target = withFlash(pricesPath(shop.id), "ok", "cardfee");
   }
   redirect(target);
 }

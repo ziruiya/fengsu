@@ -120,7 +120,7 @@ d("管理端价格维护", () => {
     await tx((c) => saveDraft(c, actor, shop, draft.id, missing));
     const inc = await tx((c) => publishDraft(c, actor, shop, draft.id, now, now)).catch((x) => x);
     expect(inc.code).toBe("INCOMPLETE");
-    expect(inc.details).toContain(`incomplete.course:${c60.name}`);
+    expect(inc.details).toContain(`incomplete.course:${c60.courseId}`);
 
     // 改价后预约到明天生效
     const raised = toInput(e);

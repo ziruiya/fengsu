@@ -395,7 +395,8 @@ export function completenessProblems(data: EditorData): string[] {
   const problems: string[] = [];
   if (!data.courses.some((c) => c.amountYen !== null)) problems.push("incomplete.no_course");
   const unpriced = data.courses.filter((c) => c.active && c.amountYen === null);
-  for (const c of unpriced) problems.push(`incomplete.course:${c.name}`);
+  // 只放 id（结果码经 URL 回传，限 ASCII）；画面按 id 查名称
+  for (const c of unpriced) problems.push(`incomplete.course:${c.courseId}`);
   if (data.nominations.free === null) problems.push("incomplete.free_nomination");
   return problems;
 }

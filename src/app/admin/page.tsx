@@ -5,6 +5,8 @@ import { requireAdmin } from "@/lib/auth/session";
 import { listAccessibleShops } from "@/server/users";
 import { SignedInBar } from "@/components/SignedInBar";
 import { canViewInterShopReport } from "@/server/dispatch/inter-shop-report";
+import { canViewBacks } from "@/server/settlement/backs";
+import { settlementMessages } from "@/i18n/messages/settlement";
 import { Loading } from "@/components/admin/AdminShell";
 import { HTML_LANG } from "@/i18n/config";
 import { getLocale } from "@/i18n/server";
@@ -46,6 +48,13 @@ async function AdminHomeContent() {
           <p className="mt-6 text-sm">
             <Link href="/admin/hq/reports" className="underline">
               {t.interShopReport}
+            </Link>
+          </p>
+        )}
+        {canViewBacks(user) && (
+          <p className="mt-2 text-sm">
+            <Link href="/admin/hq/backs" className="underline">
+              {settlementMessages[locale].backs.title}
             </Link>
           </p>
         )}
