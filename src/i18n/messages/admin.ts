@@ -21,6 +21,7 @@ export const adminMessages = defineMessages({
       dispatch: "派遣・進行",
       shifts: "出勤管理",
       daily: "日報",
+      review: "掲載審査",
     },
     tabs: {
       home: "本日",
@@ -109,6 +110,9 @@ export const adminMessages = defineMessages({
       absence_registered: "休みを登録しました。未確定の出勤は保留になり、影響する予約は「お客様への連絡待ち」に入りました。",
       absence_lifted: "休みを解除しました。保留中の出勤は必要に応じて再申請してください。",
       followup_closed: "対応済みにしました。",
+      sub_approved: "承認し、公開しました。",
+      sub_rejected: "却下しました。本人に理由が表示されます。",
+      sub_taken_down: "写真を取り下げました。",
     },
     err: {
       unknown: "操作できませんでした。画面を更新してもう一度お試しください。",
@@ -175,6 +179,15 @@ export const adminMessages = defineMessages({
         settlement_not_found: "精算記録が見つかりません。",
         settlement_already_reversed: "すでに取り消し済みです。",
         shift_overlap: "同じ時間帯に別の出勤（他店を含む）があります。",
+      } as Record<string, string>,
+      content: {
+        not_found: "対象の投稿が見つかりません（すでに処理済みの可能性があります）。",
+        not_pending: "この投稿はすでに審査済みです。",
+        not_withdrawable: "この写真は公開中ではないため取り下げできません。",
+        invalid_profile: "申請内容に不備があるため承認できません。却下して再申請を依頼してください。",
+        stage_name_taken: "この源氏名はすでに使われています。却下して別の名前で再申請を依頼してください。",
+        reason_required: "理由を入力してください（キャスト本人に表示されます）。",
+        broken_image: "画像を処理できませんでした。却下して撮り直しを依頼してください。",
       } as Record<string, string>,
     },
 
@@ -405,6 +418,32 @@ export const adminMessages = defineMessages({
       bookings: "予約",
     },
 
+    review: {
+      heading: "掲載審査",
+      help: "当店所属キャストのプロフィール変更・写真の投稿です。承認するまで公開されません。却下・取り下げの理由はキャスト本人に表示されます。",
+      queue: (n: number) => `審査待ち（${n}）`,
+      queueNone: "審査待ちの投稿はありません。",
+      profile: "プロフィール変更",
+      photo: "写真",
+      submitted: (at: string) => `投稿 ${at}`,
+      consent: (at: string) => `掲載同意 ${at}`,
+      field: { stage_name: "源氏名", age: "年齢", height_cm: "身長(cm)", catch_copy: "キャッチコピー" } as Record<string, string>,
+      before: "現在",
+      after: "変更後",
+      size: (w: number, h: number) => `${w}×${h}px`,
+      exifWarn: "元画像に撮影情報（EXIF）が含まれていました。公開画像からは削除済みです。",
+      gpsWarn:
+        "元画像に位置情報（GPS）が含まれていました。公開画像からは削除済みです。同じ画像が他所に出ていないか本人に確認してください。",
+      approve: "承認して公開",
+      rejectReason: "却下理由（必須・本人に表示）",
+      reject: "却下",
+      published: (n: number) => `公開中の写真（${n}）`,
+      publishedNone: "公開中の写真はありません。",
+      takeDownReason: "取り下げ理由（必須・本人に表示）",
+      takeDown: "取り下げ",
+      approvedAt: (at: string) => `承認 ${at}`,
+    },
+
     shifts: {
       prevWeek: "← 前の週",
       nextWeek: "次の週 →",
@@ -482,6 +521,7 @@ export const adminMessages = defineMessages({
       dispatch: "派单与进行",
       shifts: "出勤管理",
       daily: "日报",
+      review: "上架审核",
     },
     tabs: {
       home: "今日",
@@ -570,6 +610,9 @@ export const adminMessages = defineMessages({
       absence_registered: "已登记休假。未确定的出勤已冻结，受影响的预约已进入「待联系客人」。",
       absence_lifted: "已解除休假。冻结的出勤如需要请重新申请。",
       followup_closed: "已标记为处理完毕。",
+      sub_approved: "已通过并公开。",
+      sub_rejected: "已驳回，本人会看到理由。",
+      sub_taken_down: "照片已下架。",
     },
     err: {
       unknown: "操作未完成，请刷新页面后再试。",
@@ -636,6 +679,15 @@ export const adminMessages = defineMessages({
         settlement_not_found: "找不到结算记录。",
         settlement_already_reversed: "已经冲销过了。",
         shift_overlap: "同一时段已有其他出勤（含其他店）。",
+      },
+      content: {
+        not_found: "找不到该投稿（可能已被处理）。",
+        not_pending: "该投稿已审核过。",
+        not_withdrawable: "这张照片不在公开中，无法下架。",
+        invalid_profile: "申请内容有误，无法通过。请驳回并请她重新申请。",
+        stage_name_taken: "这个艺名已被使用。请驳回并请她换名重新申请。",
+        reason_required: "请填写理由（女孩本人会看到）。",
+        broken_image: "图片无法处理。请驳回并请她重新拍摄。",
       },
     },
 
@@ -866,6 +918,31 @@ export const adminMessages = defineMessages({
       bookings: "预约",
     },
 
+    review: {
+      heading: "上架审核",
+      help: "本店所属女孩提交的资料修改和照片。通过之前不会公开。驳回或下架的理由女孩本人能看到。",
+      queue: (n: number) => `待审核（${n}）`,
+      queueNone: "没有待审核的投稿。",
+      profile: "资料修改",
+      photo: "照片",
+      submitted: (at: string) => `提交于 ${at}`,
+      consent: (at: string) => `同意公开于 ${at}`,
+      field: { stage_name: "艺名", age: "年龄", height_cm: "身高(cm)", catch_copy: "宣传语" },
+      before: "现在",
+      after: "修改后",
+      size: (w: number, h: number) => `${w}×${h}px`,
+      exifWarn: "原图带有拍摄信息（EXIF），公开图片中已删除。",
+      gpsWarn: "原图带有位置信息（GPS），公开图片中已删除。请向本人确认同一张图没有在别处流出。",
+      approve: "通过并公开",
+      rejectReason: "驳回理由（必填，本人可见）",
+      reject: "驳回",
+      published: (n: number) => `公开中的照片（${n}）`,
+      publishedNone: "没有公开中的照片。",
+      takeDownReason: "下架理由（必填，本人可见）",
+      takeDown: "下架",
+      approvedAt: (at: string) => `通过于 ${at}`,
+    },
+
     shifts: {
       prevWeek: "← 上一周",
       nextWeek: "下一周 →",
@@ -957,6 +1034,8 @@ export function adminErrorText(t: AdminMessages, code: string): string {
       return pick(t.err.payment) ?? t.err.unknown;
     case "dispatch":
       return pick(t.err.dispatch) ?? t.err.unknown;
+    case "content":
+      return pick(t.err.content) ?? t.err.unknown;
     default:
       return t.err.unknown;
   }

@@ -219,8 +219,9 @@ content_submissions
 | 1 | 台账（§2）、单据详情与电话确认（§3）、号码遮盖/查看留痕/店铺隔离（§10）、新单提醒轮询、漏拨提醒、电话/现场入单与改期、精算流水（§6） | `db/migrations/0007_admin_console.sql`、`src/server/admin/{ledger,operations,catalog}.ts`、`src/app/admin/shops/[shopId]/{ledger,bookings}`；测试 `tests/db/admin-console.test.ts` |
 | 2 | 派单与在途看板（§5，超时 10 分钟标红并提示本店下一单）、基础日报（§7，含応援人次、所属店的派出応援、店长以上看バック合计） | `src/server/admin/reports.ts`、`src/app/admin/shops/[shopId]/{dispatch,reports/daily}` |
 | 3 | 出勤管理（§4）：承認待ち（出勤・取消，勤務店侧/所属店侧）、代理登録（理由必填）、応援借用/派出、取り下げ・再申請・取消申請、休み・停止登记与解除、キャスト異議提示、「お客様への連絡待ち」（出勤取消/応援取消/休み/キャスト辞退）| `src/server/admin/shifts.ts`、`src/app/admin/shops/[shopId]/shifts`；测试 `tests/db/admin-shifts.test.ts` |
-| 4 | 资料/照片审核画面（§8） | 数据与存储层、审核函数由「照片媒体处理」串做（复用 0007 的 `content_submissions`），本串只做 `/review` 画面 |
-| — | 价格维护画面（§9） | 移交「计价引擎」串（`/prices` 与 `src/server/pricing/admin.ts`） |
+| 4 | 资料/照片审核画面（§8）：待审队列（资料现值→新值对照、照片私有预览与 EXIF/GPS 风险提示）、通过并公开、驳回（理由必填、本人可见）、公开中照片的下架 | `src/app/admin/shops/[shopId]/review`；数据与存储层、审核函数在 `src/server/content/submissions.ts`（照片媒体串，见 `docs/media.md`） |
+| — | 价格维护画面（§9） | 「计价引擎」串实现（`/prices`） |
+| — | 中日双语 | 词典 `src/i18n/messages/admin.ts`（日文为源，中文同构）；各页 `getLocale()` 后查词典；操作结果与错误在 URL 里只带码（`?ok=<码>`、`?err=<组>.<码>`），画面按语言解析，不认识的码显示通用文案 |
 
 ### 与设计稿的差异（实现时定的）
 - 精算状态 `booking_payment_summary` 视图推导：未収 / 一部入金 / 精算済 / 過入金 / 全額返金。收款只在対応中・対応完了时可记（一期无事前支付）；退款须写理由、不得超过已收；流水只追加（触发器，FS080–FS083）。
@@ -231,4 +232,4 @@ content_submissions
 - 日报口径：营业日内「开始」的本店（勤務店）预约；売上＝对応完了单的报价快照总额，按明细种类、コース、オプション、指名分类、女孩拆分；入金/返金/未収分列；终止分支逐项计数。店员也能看本店日报〔推测〕，バック合计只给店长・本部・经理。
 - 到期清理：台账与看板加载、轮询接口每次顺带调用内核 `expireDue`（幂等）。多实例部署时另配外部定时任务。
 - 出勤：店员可代理登记（进入申請中、写代理人与理由），只有店长能确认/却下/裁决取消申请；店长登记时可勾「当店侧も同時に承認」。派出応援只限店长、只限本店所属女孩；借用他店女孩时本店是勤務店，对方店长确认后生效。休み・停止只能由所属店登记/解除〔推测〕（按人生效于全店）。他店的预约与金额不出现，派出方向只显示时间与勤務店。
-- 中日双语：画面文案先集中为页面顶部的常量（如出勤画面的 `T`），i18n 底座推上 main 后按 key 抽取并补中文。
+- 中日双语：错误由服务端以码返回（`adminErrorCode` / `shiftErrorCode`，表单校验原因见 `InvalidReason`），文案只在词典里；料金画面用自己的 `messages/prices.ts`，`Flash` 不传 `locale` 时按已解析文案显示。

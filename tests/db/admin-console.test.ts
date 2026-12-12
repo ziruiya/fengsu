@@ -498,6 +498,10 @@ d("管理端", () => {
       // URL 里伪造的码不会原样显示
       expect(adminErrorText(t, "invalid.<script>")).toBe(t.err.unknown);
       expect(adminErrorText(t, "anything")).toBe(t.err.unknown);
+      // 审核画面用到的投稿错误码都有文案
+      for (const code of ["not_found", "not_pending", "not_withdrawable", "invalid_profile", "stage_name_taken", "reason_required"]) {
+        expect(adminErrorText(t, `content.${code}`)).not.toBe(t.err.unknown);
+      }
     }
   });
 });
