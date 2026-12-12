@@ -1,0 +1,218 @@
+import { businessMinutesOf } from "@/lib/time/tokyo";
+
+/**
+ * 计价引擎（纯函数，不碰数据库）。
+ *
+ * 单一数据源（计划书 §0-3、验收⑨）：店铺页/女孩页的展示价与下单计价都调用本文件里的同一组行构造函数，
+ * 输入是同一个版本的 PriceBook。展示＝{コース, 指名, 特別指名} 这几行之和；计价＝这几行再加上
+ * 时间带、オプション、延長、交通費、入会金。任何一处想「自己算」都是违规。
+ *
+ * 金额全部为税込整数円，只做整数加法，不存在舍入；总额为负直接报错（フリー割引不能大于コース价）。
+ */
+
+export const ENGINE_VERSION = "pricing-1";
+
+export const NOMINATION_CODES = ["free", "photo", "net", "main"] as const;
+export type NominationCode = (typeof NOMINATION_CODES)[number];
+
+/** 默认分类（计划书 §7.2）；§12-4 客户未拍板，定版后只改文案/数据。 */
+export const NOMINATION_LABELS: Record<NominationCode, string> = {
+  free: "フリー",
+  photo: "写真指名",
+  net: "ネット指名",
+  main: "本指名",
+};
+
+export type DayKind = "all" | "weekday" | "weekend_holiday";
+
+export type PriceBook = {
+  id: string;
+  shopId: string;
+  version: number;
+  effectiveFrom: Date;
+  /** 店铺营业日切换时刻（判定时间带用） */
+  dayCutoffHour: number;
+  admissionFeeYen: number;
+  extraCostNote: string | null;
+  courses: { courseId: string; name: string; minutes: number; amountYen: number }[];
+  nominations: Partial<Record<NominationCode, number>>;
+  /** shopCastId → 特別指名料 */
+  castFees: Record<string, number>;
+  options: { optionId: string; name: string; amountYen: number; includedFromCourseMinutes: number | null }[];
+  extensions: { minutes: number; amountYen: number }[];
+  surcharges: { label: string; dayKind: DayKind; fromMinute: number; toMinute: number; amountYen: number }[];
+  areaFees: { dispatchAreaId: string; name: string; amountYen: number }[];
+  /** 祝日（营业日 "YYYY-MM-DD"） */
+  holidays: ReadonlySet<string>;
+};
+
+export type QuoteInput = {
+  startAt: Date;
+  courseId: string;
+  nomination: NominationCode;
+  /** 指名时必填；フリー时可空（派单时才定人，不加特別指名料） */
+  shopCastId?: string | null;
+  optionIds?: readonly string[];
+  extensionMinutes?: number;
+  /** 無店舗型派遣时的エリア；店舗型到店为空 */
+  dispatchAreaId?: string | null;
+  firstVisit?: boolean;
+};
+
+export type LineKind =
+  | "course"
+  | "nomination"
+  | "cast_fee"
+  | "time_surcharge"
+  | "option"
+  | "extension"
+  | "area_fee"
+  | "admission_fee";
+
+export type QuoteLine = { kind: LineKind; label: string; refId: string | null; amountYen: number };
+
+export type Quote = {
+  priceBookId: string;
+  priceBookVersion: number;
+  engineVersion: string;
+  courseMinutes: number;
+  lines: QuoteLine[];
+  totalYen: number;
+};
+
+export type PricingErrorCode =
+  | "COURSE_NOT_PRICED"
+  | "NOMINATION_NOT_PRICED"
+  | "CAST_REQUIRED"
+  | "OPTION_NOT_PRICED"
+  | "DUPLICATE_OPTION"
+  | "EXTENSION_NOT_PRICED"
+  | "AREA_NOT_PRICED"
+  | "NEGATIVE_TOTAL"
+  | "NO_PRICE_BOOK";
+
+export class PricingError extends Error {
+  constructor(
+    readonly code: PricingErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PricingError";
+  }
+}
+
+const sum = (lines: QuoteLine[]) => lines.reduce((a, l) => a + l.amountYen, 0);
+
+function findCourse(book: PriceBook, courseId: string) {
+  const c = book.courses.find((x) => x.courseId === courseId);
+  if (!c) throw new PricingError("COURSE_NOT_PRICED", `course ${courseId} has no price in v${book.version}`);
+  return c;
+}
+
+/** 基本部分：コース＋指名料＋特別指名料。展示价只由这几行构成。 */
+export function baseLines(
+  book: PriceBook,
+  input: Pick<QuoteInput, "courseId" | "nomination" | "shopCastId">,
+): QuoteLine[] {
+  const course = findCourse(book, input.courseId);
+  const lines: QuoteLine[] = [{ kind: "course", label: course.name, refId: course.courseId, amountYen: course.amountYen }];
+
+  const nominationFee = book.nominations[input.nomination];
+  if (nominationFee === undefined) {
+    throw new PricingError("NOMINATION_NOT_PRICED", `nomination ${input.nomination} has no price in v${book.version}`);
+  }
+  if (input.nomination !== "free" && !input.shopCastId) {
+    throw new PricingError("CAST_REQUIRED", "a nominated booking needs shopCastId");
+  }
+  if (nominationFee !== 0) {
+    lines.push({
+      kind: "nomination",
+      label: NOMINATION_LABELS[input.nomination],
+      refId: input.nomination,
+      amountYen: nominationFee,
+    });
+  }
+  if (input.nomination !== "free" && input.shopCastId) {
+    const castFee = book.castFees[input.shopCastId] ?? 0;
+    if (castFee > 0) {
+      lines.push({ kind: "cast_fee", label: "特別指名料", refId: input.shopCastId, amountYen: castFee });
+    }
+  }
+  return lines;
+}
+
+/** 展示用基本价（女孩页/店铺页的料金表）——与 quote() 共用 baseLines。 */
+export function basePrice(book: PriceBook, input: Pick<QuoteInput, "courseId" | "nomination" | "shopCastId">): number {
+  return sum(baseLines(book, input));
+}
+
+function isWeekendOrHoliday(businessDate: string, holidays: ReadonlySet<string>): boolean {
+  if (holidays.has(businessDate)) return true;
+  const dow = new Date(`${businessDate}T00:00:00Z`).getUTCDay();
+  return dow === 0 || dow === 6;
+}
+
+export function surchargeLines(book: PriceBook, startAt: Date): QuoteLine[] {
+  const { businessDate, minutes } = businessMinutesOf(startAt, book.dayCutoffHour);
+  const weekendHoliday = isWeekendOrHoliday(businessDate, book.holidays);
+  return book.surcharges
+    .filter(
+      (s) =>
+        minutes >= s.fromMinute &&
+        minutes < s.toMinute &&
+        (s.dayKind === "all" || (s.dayKind === "weekend_holiday") === weekendHoliday),
+    )
+    .filter((s) => s.amountYen > 0)
+    .map((s) => ({ kind: "time_surcharge" as const, label: s.label, refId: null, amountYen: s.amountYen }));
+}
+
+/** 下单计价：服务端用它重算价并写快照（客人端传来的金额一律不信）。 */
+export function quote(book: PriceBook, input: QuoteInput): Quote {
+  const course = findCourse(book, input.courseId);
+  const lines: QuoteLine[] = [...baseLines(book, input), ...surchargeLines(book, input.startAt)];
+
+  const optionIds = input.optionIds ?? [];
+  if (new Set(optionIds).size !== optionIds.length) {
+    throw new PricingError("DUPLICATE_OPTION", "option selected twice");
+  }
+  for (const id of optionIds) {
+    const o = book.options.find((x) => x.optionId === id);
+    if (!o) throw new PricingError("OPTION_NOT_PRICED", `option ${id} has no price in v${book.version}`);
+    const included = o.includedFromCourseMinutes !== null && course.minutes >= o.includedFromCourseMinutes;
+    lines.push({
+      kind: "option",
+      label: included ? `${o.name}（コース込み）` : o.name,
+      refId: o.optionId,
+      amountYen: included ? 0 : o.amountYen,
+    });
+  }
+
+  const ext = input.extensionMinutes ?? 0;
+  if (ext > 0) {
+    const e = book.extensions.find((x) => x.minutes === ext);
+    if (!e) throw new PricingError("EXTENSION_NOT_PRICED", `extension ${ext}min has no price in v${book.version}`);
+    lines.push({ kind: "extension", label: `延長${ext}分`, refId: null, amountYen: e.amountYen });
+  }
+
+  if (input.dispatchAreaId) {
+    const a = book.areaFees.find((x) => x.dispatchAreaId === input.dispatchAreaId);
+    if (!a) throw new PricingError("AREA_NOT_PRICED", `area ${input.dispatchAreaId} has no fee in v${book.version}`);
+    lines.push({ kind: "area_fee", label: `交通費（${a.name}）`, refId: a.dispatchAreaId, amountYen: a.amountYen });
+  }
+
+  if (input.firstVisit && book.admissionFeeYen > 0) {
+    lines.push({ kind: "admission_fee", label: "入会金", refId: null, amountYen: book.admissionFeeYen });
+  }
+
+  const totalYen = sum(lines);
+  if (totalYen < 0) throw new PricingError("NEGATIVE_TOTAL", `total is negative (${totalYen})`);
+
+  return {
+    priceBookId: book.id,
+    priceBookVersion: book.version,
+    engineVersion: ENGINE_VERSION,
+    courseMinutes: course.minutes,
+    lines,
+    totalYen,
+  };
+}

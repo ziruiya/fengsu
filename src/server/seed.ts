@@ -25,8 +25,17 @@ type ShopSeed = {
   close: string;
   dispatchAreas: { name: string; buffer: number }[];
   courses: { name: string; minutes: number; yen: number }[];
-  options: { name: string; yen: number }[];
+  /** includedFrom：该分钟数以上的コース免费包含（コース连动） */
+  options: { name: string; yen: number; includedFrom?: number }[];
+  /** 指名料默认四分类（计划书 §7.2；§12-4 客户未拍板，按默认施工） */
   nominations: Record<"free" | "photo" | "net" | "main", number>;
+  /** 特別指名料（逐女孩，key = CastSeed.key） */
+  castFees: Record<string, number>;
+  extensions: { minutes: number; yen: number }[];
+  surcharges: { label: string; dayKind: "all" | "weekday" | "weekend_holiday"; from: string; to: string; yen: number }[];
+  /** 交通費（按派遣エリア名） */
+  areaFees: Record<string, number>;
+  admissionFee: number;
   casts: CastSeed[];
 };
 
@@ -57,6 +66,11 @@ export const PILOT_SHOPS: ShopSeed[] = [
       { name: "コスプレB", yen: 2000 },
     ],
     nominations: { free: 0, photo: 1000, net: 1000, main: 2000 },
+    castFees: { sakura: 1000 },
+    extensions: [{ minutes: 30, yen: 8000 }],
+    surcharges: [{ label: "土日祝料金", dayKind: "weekend_holiday", from: "10:00", to: "24:00", yen: 1000 }],
+    areaFees: { 小牧市: 0, 春日井市: 1000, 犬山市: 2000 },
+    admissionFee: 1000,
     casts: [
       { key: "aoi", stageName: "あおい", age: 23, heightCm: 158, catchCopy: "小牧・名古屋の両店で出勤（跨店テスト用）" },
       { key: "hinata", stageName: "ひなた", age: 21, heightCm: 152, catchCopy: "テスト用プロフィール" },
@@ -89,7 +103,15 @@ export const PILOT_SHOPS: ShopSeed[] = [
       { name: "コスプレA", yen: 1500 },
       { name: "アロマ", yen: 2000 },
     ],
-    nominations: { free: 0, photo: 1000, net: 500, main: 1500 },
+    nominations: { free: -1000, photo: 1000, net: 500, main: 1500 },
+    castFees: { kaede: 2000 },
+    extensions: [
+      { minutes: 15, yen: 4000 },
+      { minutes: 30, yen: 7000 },
+    ],
+    surcharges: [{ label: "深夜料金", dayKind: "all", from: "24:00", to: "25:00", yen: 1000 }],
+    areaFees: { 岐阜市: 0, 各務原市: 1000, 大垣市: 2000 },
+    admissionFee: 0,
     casts: [
       { key: "yui", stageName: "ゆい", age: 22, heightCm: 150, catchCopy: "テスト用プロフィール" },
       { key: "rin", stageName: "りん", age: 25, heightCm: 160, catchCopy: "テスト用プロフィール" },
@@ -121,9 +143,14 @@ export const PILOT_SHOPS: ShopSeed[] = [
     options: [
       { name: "コスプレA", yen: 2000 },
       { name: "コスプレB", yen: 3000 },
-      { name: "アロマ", yen: 2000 },
+      { name: "アロマ", yen: 2000, includedFrom: 120 },
     ],
     nominations: { free: 0, photo: 2000, net: 1000, main: 3000 },
+    castFees: { nana: 3000, saki: 1000 },
+    extensions: [{ minutes: 30, yen: 10000 }],
+    surcharges: [{ label: "深夜料金", dayKind: "all", from: "24:00", to: "29:30", yen: 2000 }],
+    areaFees: { 名古屋市中区: 0, 名古屋市中村区: 1000, 名古屋市東区: 1000 },
+    admissionFee: 0,
     casts: [
       // 与小牧店「あおい」是同一个人（cast_person 相同），店内资料独立
       { key: "aoi", stageName: "あおい", age: 23, heightCm: 158, catchCopy: "小牧・名古屋の両店で出勤（跨店テスト用）" },
@@ -229,27 +256,31 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     const shopId = rows[0].id;
     shopIds[s.slug] = shopId;
 
+    const areaIds: Record<string, string> = {};
     for (const [i, a] of s.dispatchAreas.entries()) {
-      await client.query(
-        `INSERT INTO shop_dispatch_areas (shop_id, name, travel_buffer_minutes, sort) VALUES ($1,$2,$3,$4)`,
+      const { rows: ar } = await client.query<{ id: string }>(
+        `INSERT INTO shop_dispatch_areas (shop_id, name, travel_buffer_minutes, sort) VALUES ($1,$2,$3,$4) RETURNING id`,
         [shopId, a.name, a.buffer, i],
       );
+      areaIds[a.name] = ar[0].id;
     }
 
-    // 价格 v1（生效于种子当天之前，确保马上可见）
-    const { rows: pv } = await client.query<{ id: string }>(
-      `INSERT INTO price_versions (shop_id, version, effective_from, note)
-       VALUES ($1, 1, $2, 'テスト用初期価格') RETURNING id`,
-      [shopId, fromBusinessMinutes(addDays(startDate, -30), 0)],
+    // 价格簿 v1：先建草稿、填明细，女孩建好后补特別指名料，最后发布（发布后冻结）。
+    // 生效于种子当天之前 30 天，确保马上可见。
+    const { rows: pb } = await client.query<{ id: string }>(
+      `INSERT INTO price_books (shop_id, version, effective_from, note, admission_fee_yen, extra_cost_note)
+       VALUES ($1, 1, $2, 'テスト用初期価格', $3, 'ホテル代・カード手数料は別途（テスト表示）') RETURNING id`,
+      [shopId, fromBusinessMinutes(addDays(startDate, -30), 0), s.admissionFee],
     );
+    const bookId = pb[0].id;
     for (const [i, c] of s.courses.entries()) {
       const { rows: cr } = await client.query<{ id: string }>(
         `INSERT INTO courses (shop_id, name, minutes, sort) VALUES ($1,$2,$3,$4) RETURNING id`,
         [shopId, c.name, c.minutes, i],
       );
       await client.query(
-        `INSERT INTO price_items (price_version_id, shop_id, kind, course_id, amount_yen) VALUES ($1,$2,'course',$3,$4)`,
-        [pv[0].id, shopId, cr[0].id, c.yen],
+        `INSERT INTO price_book_courses (price_book_id, shop_id, course_id, amount_yen) VALUES ($1,$2,$3,$4)`,
+        [bookId, shopId, cr[0].id, c.yen],
       );
     }
     for (const [i, o] of s.options.entries()) {
@@ -258,15 +289,34 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
         [shopId, o.name, i],
       );
       await client.query(
-        `INSERT INTO price_items (price_version_id, shop_id, kind, option_id, amount_yen) VALUES ($1,$2,'option',$3,$4)`,
-        [pv[0].id, shopId, or[0].id, o.yen],
+        `INSERT INTO price_book_options (price_book_id, shop_id, option_id, amount_yen, included_from_course_minutes)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [bookId, shopId, or[0].id, o.yen, o.includedFrom ?? null],
       );
     }
     for (const [code, yen] of Object.entries(s.nominations)) {
       await client.query(
-        `INSERT INTO price_items (price_version_id, shop_id, kind, nomination_code, amount_yen)
-         VALUES ($1,$2,'nomination',$3,$4)`,
-        [pv[0].id, shopId, code, yen],
+        `INSERT INTO price_book_nominations (price_book_id, shop_id, code, amount_yen) VALUES ($1,$2,$3,$4)`,
+        [bookId, shopId, code, yen],
+      );
+    }
+    for (const e of s.extensions) {
+      await client.query(
+        `INSERT INTO price_book_extensions (price_book_id, shop_id, minutes, amount_yen) VALUES ($1,$2,$3,$4)`,
+        [bookId, shopId, e.minutes, e.yen],
+      );
+    }
+    for (const [i, x] of s.surcharges.entries()) {
+      await client.query(
+        `INSERT INTO price_book_time_surcharges (price_book_id, shop_id, label, day_kind, from_minute, to_minute,
+           amount_yen, sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [bookId, shopId, x.label, x.dayKind, parseHourLabel(x.from), parseHourLabel(x.to), x.yen, i],
+      );
+    }
+    for (const [name, yen] of Object.entries(s.areaFees)) {
+      await client.query(
+        `INSERT INTO price_book_area_fees (price_book_id, shop_id, dispatch_area_id, amount_yen) VALUES ($1,$2,$3,$4)`,
+        [bookId, shopId, areaIds[name], yen],
       );
     }
 
@@ -288,9 +338,20 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
       );
       shopCastIds[`${s.slug}:${c.key}`] = sc[0].id;
     }
+    for (const [key, yen] of Object.entries(s.castFees)) {
+      await client.query(
+        `INSERT INTO price_book_cast_fees (price_book_id, shop_id, shop_cast_id, amount_yen) VALUES ($1,$2,$3,$4)`,
+        [bookId, shopId, shopCastIds[`${s.slug}:${key}`], yen],
+      );
+    }
 
-    await grant(await insertUser(`${s.slug}.manager`, `${s.name} 店長（テスト）`), "manager", shopId);
+    const managerId = await insertUser(`${s.slug}.manager`, `${s.name} 店長（テスト）`);
+    await grant(managerId, "manager", shopId);
     await grant(await insertUser(`${s.slug}.staff`, `${s.name} スタッフ（テスト）`), "staff", shopId);
+    await client.query(
+      `UPDATE price_books SET status = 'published', published_at = now(), published_by = $2 WHERE id = $1`,
+      [bookId, managerId],
+    );
   }
 
   // 出勤
@@ -329,6 +390,8 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
 
 /** 清空所有业务表（保留结构与迁移记录）。仅供开发/测试。 */
 export async function truncateAll(client: PoolClient): Promise<void> {
-  await client.query(`TRUNCATE audit_logs, sessions, user_roles, users, price_items, price_versions, options,
+  await client.query(`TRUNCATE audit_logs, sessions, user_roles, users, price_quotes, price_book_courses, price_book_nominations,
+    price_book_cast_fees, price_book_options, price_book_extensions, price_book_time_surcharges, price_book_area_fees,
+    price_books, public_holidays, options,
     courses, shifts, shop_casts, cast_persons, shop_dispatch_areas, shops, corporations RESTART IDENTITY CASCADE`);
 }

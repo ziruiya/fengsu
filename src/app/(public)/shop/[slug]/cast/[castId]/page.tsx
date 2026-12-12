@@ -5,6 +5,8 @@ import Link from "next/link";
 import { getPublicShopBySlug, getShopWeekBoard } from "@/server/shops";
 import { businessDateOf } from "@/lib/time/tokyo";
 import { WeekBoard } from "@/components/WeekBoard";
+import { CastPriceTable } from "@/components/PriceTable";
+import { getCastPriceTable } from "@/server/pricing/display";
 
 type Params = PageProps<"/shop/[slug]/cast/[castId]">["params"];
 
@@ -28,6 +30,7 @@ async function CastContent({ params }: { params: Params }) {
   });
   const cast = board.casts.find((c) => c.shopCastId === castId);
   if (!cast) notFound();
+  const prices = await getCastPriceTable(shop.id, cast.shopCastId, new Date());
 
   return (
     <article className="space-y-6">
@@ -51,6 +54,10 @@ async function CastContent({ params }: { params: Params }) {
           <dt className="text-gray-500">身長</dt>
           <dd>{cast.heightCm ? `${cast.heightCm}cm` : "-"}</dd>
         </dl>
+      </section>
+      <section>
+        <h2 className="mb-2 font-bold">料金</h2>
+        {prices ? <CastPriceTable table={prices} /> : <p className="text-sm">料金は準備中です。</p>}
       </section>
       <section>
         <h2 className="mb-2 font-bold">出勤予定</h2>

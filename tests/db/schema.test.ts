@@ -95,8 +95,8 @@ d("数据库约束", () => {
 
   it("各店价格独立：三店 60/50 分最便宜コース价格各不相同", async () => {
     const rows = await query<{ slug: string; yen: number }>(
-      `SELECT s.slug, min(pi.amount_yen)::int AS yen FROM price_items pi JOIN shops s ON s.id = pi.shop_id
-        WHERE pi.kind = 'course' GROUP BY s.slug ORDER BY s.slug`,
+      `SELECT s.slug, min(pi.amount_yen)::int AS yen FROM price_book_courses pi JOIN shops s ON s.id = pi.shop_id
+        GROUP BY s.slug ORDER BY s.slug`,
     );
     expect(new Set(rows.map((r) => r.yen)).size).toBe(3);
   });

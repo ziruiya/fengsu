@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { getPriceList, getPublicShopBySlug, getShopWeekBoard } from "@/server/shops";
+import { getPublicShopBySlug, getShopWeekBoard } from "@/server/shops";
+import { getShopPriceList } from "@/server/pricing/display";
 import { businessDateOf, formatBusinessHours } from "@/lib/time/tokyo";
 import { WeekBoard } from "@/components/WeekBoard";
 import { PriceTable } from "@/components/PriceTable";
@@ -24,7 +25,7 @@ async function ShopContent({ params }: { params: PageProps<"/shop/[slug]">["para
   const today = businessDateOf(now, shop.dayCutoffHour);
   const [board, prices] = await Promise.all([
     getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, today, 7, { publicOnly: true }),
-    getPriceList(shop.id, now),
+    getShopPriceList(shop.id, now),
   ]);
 
   return (
@@ -54,7 +55,7 @@ async function ShopContent({ params }: { params: PageProps<"/shop/[slug]">["para
 
       <section>
         <h2 className="mb-2 text-lg font-bold">料金システム</h2>
-        <PriceTable prices={prices} />
+        {prices ? <PriceTable prices={prices} /> : <p className="text-sm">料金は準備中です。</p>}
       </section>
 
       <section>
