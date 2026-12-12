@@ -51,9 +51,9 @@ async function Price({ params }: { params: PageProps<"/[lang]/shop/[slug]/price"
         ]}
       />
       <ShopTabs slug={shop.slug} current="price" locale={locale} />
-      <h1 className="text-lg font-bold">{m.nav.price}</h1>
-      {prices ? <PriceTable prices={prices} locale={locale} /> : <p className="text-sm">{m.shop.pricePreparing}</p>}
-      <p className="text-xs text-gray-600">{m.shop.priceOuenNote}</p>
+      <h1 className="text-xl font-bold">{m.nav.price}</h1>
+      {prices ? <PriceTable prices={prices} locale={locale} /> : <p className="g-info">{m.shop.pricePreparing}</p>}
+      <p className="g-note">{m.shop.priceOuenNote}</p>
     </article>
   );
 }

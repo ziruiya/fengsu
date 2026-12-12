@@ -35,14 +35,20 @@ export function LanguageSwitcher({ locale, back, label }: { locale: Locale; back
  */
 export function PublicLanguageLinks({ locale, path }: { locale: Locale; path: string }) {
   return (
-    <nav className="inline-flex gap-1 text-xs" aria-label="Language">
+    <nav className="inline-flex rounded-full border border-white/25 p-0.5 text-xs" aria-label="Language">
       {LOCALES.map((l) =>
         l === locale ? (
-          <span key={l} lang={HTML_LANG[l]} aria-current="true" className="rounded bg-gray-800 px-1.5 py-0.5 text-white">
+          <span key={l} lang={HTML_LANG[l]} aria-current="true" className="rounded-full bg-white px-2.5 py-1 font-bold text-ink">
             {LOCALE_LABELS[l]}
           </span>
         ) : (
-          <Link key={l} href={localizedPath(path, l)} hrefLang={HTML_LANG[l]} lang={HTML_LANG[l]} className="rounded border px-1.5 py-0.5">
+          <Link
+            key={l}
+            href={localizedPath(path, l)}
+            hrefLang={HTML_LANG[l]}
+            lang={HTML_LANG[l]}
+            className="rounded-full px-2.5 py-1 text-white/80 hover:text-white"
+          >
             {LOCALE_LABELS[l]}
           </Link>
         ),

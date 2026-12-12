@@ -56,47 +56,38 @@ async function Available({ params, searchParams }: Props) {
   const href = (p: string) => localizedPath(p, locale);
 
   return (
-    <article className="space-y-4">
+    <article className="space-y-5">
       <ShopTabs slug={shop.slug} current="schedule" locale={locale} />
-      <h1 className="text-lg font-bold">{t.heading(`${formatBusinessDateShort(date, locale)} ${displayHourLabel(start, date)}`)}</h1>
+      <h1 className="text-xl font-bold tabular-nums">{t.heading(`${formatBusinessDateShort(date, locale)} ${displayHourLabel(start, date)}`)}</h1>
       {list.length === 0 ? (
-        <p className="text-sm">
-          {t.none}
-          <Link href={href(`/shop/${shop.slug}/schedule?d=${date}`)} className="text-accent underline">
+        <div className="g-info space-y-2">
+          <p>{t.none}</p>
+          <Link href={href(`/shop/${shop.slug}/schedule?d=${date}`)} className="g-link">
             {t.back}
           </Link>
-        </p>
+        </div>
       ) : (
         <>
-          <Link
-            href={href(`/reserve?shop=${shop.slug}&cast=free&start=${startParam}`)}
-            rel="nofollow"
-            className="block rounded border-2 border-dashed border-accent p-3 text-center text-sm font-bold text-accent"
-          >
-            {t.free}
-          </Link>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="space-y-3">
             {list.map((c) => (
-              <li key={c.castId} className="flex gap-3 rounded border p-3">
-                <Avatar name={c.stageName} shopName={shop.name} />
-                <div className="min-w-0 flex-1 space-y-1 text-sm">
-                  <p className="font-bold">
-                    <Link href={href(`/girl/${c.castId}`)} className="text-accent underline">
+              <li key={c.castId} className="g-card flex gap-3 p-3">
+                <Avatar name={c.stageName} shopName={shop.name} size="sm" />
+                <div className="min-w-0 flex-1 space-y-0.5 text-sm leading-snug">
+                  <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <Link href={href(`/girl/${c.castId}`)} className="font-display text-base font-bold hover:underline">
                       {c.stageName}
                     </Link>
-                    <span className="ml-1 font-normal text-gray-600">({c.age})</span>
-                    {shop.showOuenBadge && c.ouenHere && (
-                      <span className="ml-1">
-                        <OuenBadge locale={locale} />
-                      </span>
-                    )}
+                    <span className="text-xs text-muted">({c.age})</span>
+                    {shop.showOuenBadge && c.ouenHere && <OuenBadge locale={locale} />}
                   </p>
-                  <p className="text-gray-600">{formatSizes(c.heightCm, c.extras)}</p>
-                  {c.fromYen !== null && <p>{m.badge.fromPrice(commonMessages[locale].yen(c.fromYen))}</p>}
+                  <p className="text-xs text-muted tabular-nums">{formatSizes(c.heightCm, c.extras)}</p>
+                  {c.fromYen !== null && (
+                    <p className="text-xs font-bold text-accent tabular-nums">{m.badge.fromPrice(commonMessages[locale].yen(c.fromYen))}</p>
+                  )}
                   <Link
                     href={href(`/reserve?shop=${shop.slug}&cast=${c.castId}&start=${startParam}`)}
                     rel="nofollow"
-                    className="mt-1 block w-full rounded bg-accent py-3 text-center font-bold text-white"
+                    className="g-btn g-btn-primary mt-2 w-full"
                   >
                     {t.choose}
                   </Link>
@@ -104,6 +95,13 @@ async function Available({ params, searchParams }: Props) {
               </li>
             ))}
           </ul>
+          <Link
+            href={href(`/reserve?shop=${shop.slug}&cast=free&start=${startParam}`)}
+            rel="nofollow"
+            className="g-btn w-full border border-dashed border-accent/60 bg-surface text-accent"
+          >
+            {t.free}
+          </Link>
         </>
       )}
     </article>

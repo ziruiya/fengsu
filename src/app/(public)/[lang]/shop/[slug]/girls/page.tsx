@@ -6,7 +6,7 @@ import { getShopCastCards, shopBySlug } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, CastCard, Loading, ShopTabs } from "@/components/guest/ui";
+import { Breadcrumbs, CastCard, CastGrid, Loading, ShopTabs } from "@/components/guest/ui";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]/girls">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -49,11 +49,11 @@ async function Girls({ params }: { params: PageProps<"/[lang]/shop/[slug]/girls"
         ]}
       />
       <ShopTabs slug={shop.slug} current="girls" locale={locale} />
-      <h1 className="text-lg font-bold">{m.shop.girlsHeading(cards.length)}</h1>
+      <h1 className="text-xl font-bold">{m.shop.girlsHeading(cards.length)}</h1>
       {cards.length === 0 ? (
-        <p className="text-sm">{m.shop.girlsEmpty}</p>
+        <p className="g-info">{m.shop.girlsEmpty}</p>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2">
+        <CastGrid>
           {cards.map((c) => (
             <CastCard
               key={c.castId}
@@ -64,9 +64,9 @@ async function Girls({ params }: { params: PageProps<"/[lang]/shop/[slug]/girls"
               locale={locale}
             />
           ))}
-        </ul>
+        </CastGrid>
       )}
-      <p className="text-xs text-gray-600">{m.shop.girlsNote}</p>
+      <p className="g-note">{m.shop.girlsNote}</p>
     </article>
   );
 }

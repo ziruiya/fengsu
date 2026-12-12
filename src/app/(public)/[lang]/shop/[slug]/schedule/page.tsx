@@ -65,19 +65,19 @@ async function Schedule({ params, searchParams }: Pick<Props, "params" | "search
         ]}
       />
       <ShopTabs slug={shop.slug} current="schedule" locale={locale} />
-      <h1 className="text-lg font-bold">{m.shop.scheduleHeading}</h1>
+      <h1 className="text-xl font-bold">{m.shop.scheduleHeading}</h1>
 
-      <section className="space-y-2">
-        <h2 className="font-bold">{m.shop.dayAvailability(formatBusinessDateShort(date, locale))}</h2>
+      <section className="space-y-3">
+        <h2 className="g-h2 mb-0">{m.shop.dayAvailability(formatBusinessDateShort(date, locale))}</h2>
         <DateTabs dates={dates} current={date} hrefFor={(d) => `/shop/${shop.slug}/schedule?d=${d}`} locale={locale} />
-        {!timetable.webOpenNow && <p className="rounded bg-gray-100 p-2 text-xs">{m.shop.webClosedNow}</p>}
+        {!timetable.webOpenNow && <p className="g-info">{m.shop.webClosedNow}</p>}
         <ShopTimetable slug={shop.slug} date={date} slots={timetable.slots} phone={shop.phone} locale={locale} />
       </section>
 
       <section>
-        <h2 className="mb-2 font-bold">{m.shop.weekBoard}</h2>
+        <h2 className="g-h2">{m.shop.weekBoard}</h2>
         {board.casts.length === 0 ? (
-          <p className="text-sm">{m.shop.girlsEmpty}</p>
+          <p className="g-info">{m.shop.girlsEmpty}</p>
         ) : (
           <WeekBoard
             dates={board.dates}

@@ -110,7 +110,7 @@ async function GirlContent({ params, searchParams }: Props) {
         : null;
 
   return (
-    <article className="space-y-6">
+    <article className="space-y-8">
       <Breadcrumbs
         locale={locale}
         items={[
@@ -119,7 +119,7 @@ async function GirlContent({ params, searchParams }: Props) {
           { name: cast.stageName, path: `/girl/${cast.castId}` },
         ]}
       />
-      <header className="flex gap-4">
+      <header className="flex gap-4 pt-1">
         {photos[0] ? (
           // 派生图已是多尺寸 webp，直接用 srcSet；不经 next/image，免得再生成一份下架时清不掉的缓存
           // eslint-disable-next-line @next/next/no-img-element
@@ -130,22 +130,28 @@ async function GirlContent({ params, searchParams }: Props) {
             width={photos[0].width}
             height={photos[0].height}
             alt={photos[0].caption ?? `${cast.stageName}（${cast.homeShop.name}）`}
-            className="h-40 w-32 shrink-0 rounded object-cover"
+            className="h-44 w-[8.25rem] shrink-0 rounded-lg object-cover"
           />
         ) : (
           <Avatar name={cast.stageName} shopName={cast.homeShop.name} size="lg" />
         )}
-        <div className="space-y-1">
-          {badge && <span className="inline-block rounded bg-accent px-2 py-0.5 text-xs font-bold text-white">{badge}</span>}
-          <h1 className="text-2xl font-bold">
+        <div className="min-w-0 space-y-1.5">
+          {badge && (
+            <span
+              className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${badge === t.closedToday ? "bg-[#ece6ea] text-muted" : working.has(cast.castId) ? "bg-ink text-white" : "bg-accent text-white"}`}
+            >
+              {badge}
+            </span>
+          )}
+          <h1 className="text-3xl leading-tight font-bold">
             {cast.stageName}
-            <span className="ml-2 text-base font-normal">({cast.age})</span>
+            <span className="ml-2 font-sans text-base font-normal text-muted">({cast.age})</span>
           </h1>
-          <p className="text-sm text-gray-600">{formatSizes(cast.heightCm, extras)}</p>
-          {cast.catchCopy && <p className="text-sm">{cast.catchCopy}</p>}
-          <p className="text-sm">
+          <p className="text-sm text-muted tabular-nums">{formatSizes(cast.heightCm, extras)}</p>
+          {cast.catchCopy && <p className="font-display text-sm leading-relaxed">{cast.catchCopy}</p>}
+          <p className="text-xs text-muted">
             {t.home}
-            <Link href={href(`/shop/${cast.homeShop.slug}`)} className="text-accent underline">
+            <Link href={href(`/shop/${cast.homeShop.slug}`)} className="g-link">
               {cast.homeShop.name}
             </Link>
           </p>
@@ -165,7 +171,7 @@ async function GirlContent({ params, searchParams }: Props) {
                   height={p.height}
                   alt={p.caption ?? t.photoAlt(cast.stageName, i + 2)}
                   loading="lazy"
-                  className="aspect-[3/4] w-full rounded object-cover"
+                  className="aspect-[3/4] w-full rounded-lg object-cover"
                 />
               </li>
             ))}
@@ -174,13 +180,13 @@ async function GirlContent({ params, searchParams }: Props) {
       )}
 
       <section>
-        <h2 className="mb-2 font-bold">{t.profile}</h2>
-        <dl className="grid grid-cols-[7em_1fr] gap-y-1 text-sm">
-          <dt className="text-gray-600">{t.age}</dt>
+        <h2 className="g-h2">{t.profile}</h2>
+        <dl className="g-dl tabular-nums">
+          <dt>{t.age}</dt>
           <dd>{t.ageValue(cast.age)}</dd>
-          <dt className="text-gray-600">{t.height}</dt>
+          <dt>{t.height}</dt>
           <dd>{cast.heightCm ? `${cast.heightCm}cm` : "-"}</dd>
-          <dt className="text-gray-600">{t.sizes}</dt>
+          <dt>{t.sizes}</dt>
           <dd>
             B{extras?.bustCm ?? "-"}
             {extras?.cup ? `(${extras.cup})` : ""}・W{extras?.waistCm ?? "-"}・H{extras?.hipCm ?? "-"}
@@ -188,29 +194,29 @@ async function GirlContent({ params, searchParams }: Props) {
         </dl>
       </section>
 
-      <section className="space-y-2">
-        <h2 className="font-bold">{t.availability}</h2>
+      <section className="space-y-3">
+        <h2 className="g-h2 mb-0">{t.availability}</h2>
         <DateTabs dates={days} current={date} hrefFor={(d) => `/girl/${cast.castId}?d=${d}`} locale={locale} />
-        <p className="text-xs text-gray-600">{t.availabilityNote(formatBusinessDateShort(date, locale))}</p>
+        <p className="g-note">{t.availabilityNote(formatBusinessDateShort(date, locale))}</p>
         <CastTimetable castId={cast.castId} date={date} segments={segments} phones={phoneMap} locale={locale} />
       </section>
 
       <section>
-        <h2 className="mb-2 font-bold">{t.schedule}</h2>
-        <ul className="divide-y rounded border text-sm">
+        <h2 className="g-h2">{t.schedule}</h2>
+        <ul className="g-card divide-y text-sm">
           {days.map((d) => {
             const list = byDate.get(d) ?? [];
             return (
-              <li key={d} className="flex gap-3 p-2">
-                <span className="w-16 shrink-0 text-gray-600">{formatBusinessDateShort(d, locale)}</span>
+              <li key={d} className="flex gap-3 px-3 py-2.5 tabular-nums">
+                <span className="w-16 shrink-0 text-muted">{formatBusinessDateShort(d, locale)}</span>
                 {list.length === 0 ? (
-                  <span>-</span>
+                  <span className="text-muted">-</span>
                 ) : (
                   <span className="space-y-1">
                     {list.map((s, i) => (
                       <span key={i} className="block" data-shop={s.shopSlug}>
                         {displayHourLabel(s.from, d)}〜{displayHourLabel(s.to, d)}{" "}
-                        <Link href={href(`/shop/${s.shopSlug}`)} className="text-accent underline">
+                        <Link href={href(`/shop/${s.shopSlug}`)} className="g-link">
                           {s.shopName}
                         </Link>
                         {s.isOuen && (
@@ -230,31 +236,31 @@ async function GirlContent({ params, searchParams }: Props) {
 
       {extras?.shopComment && (
         <section>
-          <h2 className="mb-2 font-bold">{t.shopComment}</h2>
-          <p className="text-sm whitespace-pre-line">{extras.shopComment}</p>
+          <h2 className="g-h2">{t.shopComment}</h2>
+          <p className="g-card p-4 text-sm leading-relaxed whitespace-pre-line">{extras.shopComment}</p>
         </section>
       )}
       {extras?.appealComment && (
         <section>
-          <h2 className="mb-2 font-bold">{t.appeal}</h2>
-          <p className="text-sm whitespace-pre-line">{extras.appealComment}</p>
+          <h2 className="g-h2">{t.appeal}</h2>
+          <p className="g-card p-4 text-sm leading-relaxed whitespace-pre-line">{extras.appealComment}</p>
         </section>
       )}
 
-      <section className="space-y-4">
-        <h2 className="font-bold">{t.price}</h2>
+      <section className="space-y-5">
+        <h2 className="g-h2 mb-0">{t.price}</h2>
         {tables.map(({ id, table, options }) => (
           <div key={id} className="space-y-2">
-            <h3 className="text-sm font-bold">{t.priceAt(shopNames.get(id) ?? "")}</h3>
+            <h3 className="text-sm font-bold text-muted">{t.priceAt(shopNames.get(id) ?? "")}</h3>
             {table ? (
               <CastPriceTable table={table} caption={t.priceAt(shopNames.get(id) ?? "")} locale={locale} />
             ) : (
-              <p className="text-sm">{m.shop.pricePreparing}</p>
+              <p className="g-info">{m.shop.pricePreparing}</p>
             )}
             {options.length > 0 && (
-              <ul className="grid grid-cols-2 gap-x-4 text-xs">
+              <ul className="grid grid-cols-1 gap-x-6 text-xs sm:grid-cols-2">
                 {options.map((o) => (
-                  <li key={o.name} className="flex justify-between border-b py-1">
+                  <li key={o.name} className="flex justify-between gap-2 border-b py-2 tabular-nums">
                     <span>{o.name}</span>
                     <span>{o.amountYen === 0 ? m.price.free : yen(o.amountYen)}</span>
                   </li>

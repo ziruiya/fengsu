@@ -17,22 +17,22 @@ export async function AgeGate({ locale }: { locale: Locale }) {
   if (confirmed) return null;
   return (
     <AgeGateDialog labelledBy="age-gate-title">
-      <div className="w-full max-w-sm space-y-5 text-center">
-        <h2 id="age-gate-title" className="text-xl font-bold">
+      <div className="w-full max-w-sm space-y-6 text-center">
+        <h2 id="age-gate-title" className="font-display text-2xl font-bold tracking-widest">
           {t.title}
         </h2>
-        <p className="text-sm leading-relaxed">
+        <p className="text-sm leading-relaxed text-white/80">
           {t.body1}
           <br />
           {t.body2}
         </p>
         <div className="flex gap-3">
           <form action={confirmAge} className="flex-1">
-            <button type="submit" autoFocus className="w-full rounded bg-accent py-3 font-bold">
+            <button type="submit" autoFocus className="g-btn g-btn-primary w-full">
               {t.enter}
             </button>
           </form>
-          <a href="https://www.google.co.jp/" className="flex-1 rounded border border-white/60 py-3">
+          <a href="https://www.google.co.jp/" className="g-btn flex-1 border border-white/40 font-normal text-white/80">
             {t.exit}
           </a>
         </div>

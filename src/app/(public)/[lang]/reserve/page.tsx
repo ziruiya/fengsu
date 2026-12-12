@@ -9,6 +9,7 @@ import { privateRobots } from "@/lib/site";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
+import { Loading } from "@/components/guest/ui";
 import { BookingWizard } from "./BookingWizard";
 
 type Props = PageProps<"/[lang]/reserve">;
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ReservePage({ params, searchParams }: Props) {
   const locale = await localeOf(params);
   return (
-    <Suspense fallback={<p className="text-sm text-gray-500">{guestMessages[locale].layout.loading}</p>}>
+    <Suspense fallback={<Loading />}>
       <Reserve searchParams={searchParams} locale={locale} />
     </Suspense>
   );
@@ -43,13 +44,13 @@ async function Reserve({ searchParams, locale }: { searchParams: Props["searchPa
   const m = guestMessages[locale];
   if (!r.ok) {
     return (
-      <div className="space-y-3">
-        <h1 className="text-xl font-bold">{m.reserve.title}</h1>
-        <p className="text-sm">{m.errors.draft[r.error]}</p>
-        <p className="text-sm">
+      <div className="space-y-4">
+        <h1 className="pt-1 text-2xl font-bold">{m.reserve.title}</h1>
+        <p className="g-alert">{m.errors.draft[r.error]}</p>
+        <p>
           <Link
             href={localizedPath(ref.shopSlug ? `/shop/${encodeURIComponent(ref.shopSlug)}/schedule` : "/", locale)}
-            className="text-accent underline"
+            className="g-btn g-btn-primary w-full"
           >
             {m.reserve.backToTimetable}
           </Link>

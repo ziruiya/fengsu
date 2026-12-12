@@ -25,7 +25,7 @@ export function AgeGateDialog({ labelledBy, children }: { labelledBy: string; ch
       open
       aria-labelledby={labelledBy}
       onCancel={(e) => e.preventDefault()}
-      className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center bg-black/90 p-6 text-white backdrop:bg-black/90"
+      className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center bg-[#1d1620]/95 p-6 text-white backdrop:bg-[#1d1620]/95"
     >
       {children}
     </dialog>

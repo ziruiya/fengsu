@@ -6,7 +6,21 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
 
-const telHref = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`;
+import { guestUiMessages } from "@/i18n/messages/guest-ui";
+import { OuenBadge, telHref } from "./ui";
+
+/**
+ * 格子样式：可约程度用臙脂的浓淡表达（◎ 实心 > ○ 淡底 > △ 描边），TEL 为墨色描边，不可约只留时刻。
+ * 手机 4 列、平板 6 列，每格高 ≥ 56px 便于拇指点按。
+ */
+const CELL = "flex min-h-14 flex-col items-center justify-center rounded-lg leading-tight tabular-nums";
+const SHOP_CELL: Record<"many" | "some" | "few", string> = {
+  many: "bg-accent text-white",
+  some: "bg-accent/12 text-accent ring-1 ring-accent/30",
+  few: "bg-surface text-accent ring-1 ring-accent/60",
+};
+const TEL_CELL = "bg-surface text-ink ring-1 ring-ink/35";
+const OFF_CELL = "text-muted/70 bg-[#efe9ed]";
 
 /**
  * 店铺级时间表（30 分一格）：◎＝空 4 人以上／○＝2–3 人／△＝1 人／TEL／-（计划书 §1.1）。
@@ -27,8 +41,9 @@ export function ShopTimetable({
 }) {
   const t = guestMessages[locale].timetable;
   return (
-    <div className="space-y-2">
-      <ul className="grid grid-cols-4 gap-1 text-center text-xs sm:grid-cols-6" data-timetable="shop">
+    <div className="space-y-3">
+      <p className="text-xs text-muted">{guestUiMessages[locale].timetableHint}</p>
+      <ul className="grid grid-cols-4 gap-1.5 text-center text-xs sm:grid-cols-6" data-timetable="shop">
         {slots.map((s) => {
           const label = displayHourLabel(s.start, date);
           const mark = SHOP_MARK_LABEL[s.mark];
@@ -38,21 +53,21 @@ export function ShopTimetable({
               {bookable ? (
                 <Link
                   href={localizedPath(`/shop/${slug}/available?start=${encodeURIComponent(s.start.toISOString())}`, locale)}
-                  className="block rounded border border-accent py-1 text-accent"
+                  className={`${CELL} ${SHOP_CELL[s.mark as "many" | "some" | "few"]} active:scale-95`}
                   rel="nofollow"
                 >
-                  <span className="block text-gray-600">{label}</span>
-                  <span className="text-base font-bold" aria-hidden="true">{mark}</span>
+                  <span className="text-[11px] opacity-85">{label}</span>
+                  <span className="text-lg font-bold" aria-hidden="true">{mark}</span>
                   <span className="sr-only">{t.shopOpenSr(s.openCount)}</span>
                 </Link>
               ) : s.mark === "tel" ? (
-                <a href={telHref(phone)} className="block rounded border py-1" aria-label={t.slotTel(label)}>
-                  <span className="block text-gray-600">{label}</span>
-                  <span className="font-bold" aria-hidden="true">{mark}</span>
+                <a href={telHref(phone)} className={`${CELL} ${TEL_CELL}`} aria-label={t.slotTel(label)}>
+                  <span className="text-[11px] text-muted">{label}</span>
+                  <span className="text-xs font-bold" aria-hidden="true">{mark}</span>
                 </a>
               ) : (
-                <span className="block rounded border border-gray-100 py-1 text-gray-500">
-                  <span className="block">{label}</span>
+                <span className={`${CELL} ${OFF_CELL}`}>
+                  <span className="text-[11px]">{label}</span>
                   <span aria-hidden="true">{mark}</span>
                   <span className="sr-only">{t.closedSr}</span>
                 </span>
@@ -61,7 +76,7 @@ export function ShopTimetable({
           );
         })}
       </ul>
-      <p className="text-xs text-gray-600">{t.shopLegend}</p>
+      <p className="g-note">{t.shopLegend}</p>
     </div>
   );
 }
@@ -82,21 +97,21 @@ export function CastTimetable({
 }) {
   const m = guestMessages[locale];
   const t = m.timetable;
-  if (segments.length === 0) return <p className="text-sm text-gray-600">{m.cast.noShift}</p>;
+  if (segments.length === 0) return <p className="g-info">{m.cast.noShift}</p>;
   return (
     <div className="space-y-4">
       {segments.map((seg) => (
         <section key={seg.shop.id + seg.shiftFrom.toISOString()} data-segment-shop={seg.shop.slug}>
-          <h3 className="mb-1 text-sm font-bold">
-            <Link href={localizedPath(`/shop/${seg.shop.slug}`, locale)} className="text-accent underline">
+          <h3 className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold">
+            <Link href={localizedPath(`/shop/${seg.shop.slug}`, locale)} className="g-link">
               {seg.shop.name}
             </Link>
-            {seg.shop.isOuen && <span className="ml-1 rounded bg-sky-100 px-1 text-xs font-normal text-sky-800">{m.badge.ouen}</span>}
-            <span className="ml-2 font-normal text-gray-600">
+            {seg.shop.isOuen && <OuenBadge locale={locale} />}
+            <span className="font-normal text-muted tabular-nums">
               {displayHourLabel(seg.shiftFrom, date)}〜{displayHourLabel(seg.shiftTo, date)}
             </span>
           </h3>
-          <ul className="grid grid-cols-4 gap-1 text-center text-xs sm:grid-cols-6">
+          <ul className="grid grid-cols-4 gap-1.5 text-center text-xs sm:grid-cols-6">
             {seg.cells.map((c) => {
               const label = displayHourLabel(c.start, date);
               return (
@@ -104,25 +119,25 @@ export function CastTimetable({
                   {c.mark === "open" ? (
                     <Link
                       href={localizedPath(`/reserve?shop=${seg.shop.slug}&cast=${castId}&start=${encodeURIComponent(c.start.toISOString())}`, locale)}
-                      className="block rounded border border-accent py-1 text-accent"
+                      className={`${CELL} ${SHOP_CELL.some} active:scale-95`}
                       rel="nofollow"
                     >
-                      <span className="block text-gray-600">{label}</span>
-                      <span className="text-base font-bold" aria-hidden="true">{SLOT_MARK_LABEL.open}</span>
+                      <span className="text-[11px] opacity-85">{label}</span>
+                      <span className="text-lg font-bold" aria-hidden="true">{SLOT_MARK_LABEL.open}</span>
                       <span className="sr-only">{t.castOpenSr}</span>
                     </Link>
                   ) : c.mark === "tel" ? (
                     <a
                       href={telHref(phones[seg.shop.id] ?? "")}
-                      className="block rounded border py-1"
+                      className={`${CELL} ${TEL_CELL}`}
                       aria-label={t.slotTel(label)}
                     >
-                      <span className="block text-gray-600">{label}</span>
-                      <span className="font-bold" aria-hidden="true">TEL</span>
+                      <span className="text-[11px] text-muted">{label}</span>
+                      <span className="text-xs font-bold" aria-hidden="true">TEL</span>
                     </a>
                   ) : (
-                    <span className="block rounded border border-gray-100 py-1 text-gray-500">
-                      <span className="block">{label}</span>
+                    <span className={`${CELL} ${OFF_CELL}`}>
+                      <span className="text-[11px]">{label}</span>
                       <span aria-hidden="true">-</span>
                       <span className="sr-only">{t.closedSr}</span>
                     </span>
@@ -133,7 +148,7 @@ export function CastTimetable({
           </ul>
         </section>
       ))}
-      <p className="text-xs text-gray-600">{t.castLegend}</p>
+      <p className="g-note">{t.castLegend}</p>
     </div>
   );
 }

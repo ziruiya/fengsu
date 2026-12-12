@@ -56,39 +56,39 @@ async function Info({ params }: { params: PageProps<"/[lang]/shop/[slug]/info">[
         ]}
       />
       <ShopTabs slug={shop.slug} current="info" locale={locale} />
-      <h1 className="text-lg font-bold">{t.infoHeading}</h1>
-      <dl className="grid grid-cols-[7em_1fr] gap-y-2 text-sm">
-        <dt className="text-gray-600">{t.name}</dt>
+      <h1 className="text-xl font-bold">{t.infoHeading}</h1>
+      <dl className="g-dl">
+        <dt>{t.name}</dt>
         <dd>{shop.name}</dd>
-        <dt className="text-gray-600">{t.genre}</dt>
+        <dt>{t.genre}</dt>
         <dd>{shop.genre}</dd>
-        <dt className="text-gray-600">{t.hours}</dt>
+        <dt>{t.hours}</dt>
         <dd>{formatBusinessHours(shop.openMinute, shop.closeMinute)}</dd>
-        <dt className="text-gray-600">{t.phone}</dt>
+        <dt>{t.phone}</dt>
         <dd>
-          <a href={`tel:${shop.phone.replace(/[^0-9+]/g, "")}`} className="text-accent underline">
+          <a href={`tel:${shop.phone.replace(/[^0-9+]/g, "")}`} className="g-link">
             {shop.phone}
           </a>
         </dd>
         {shop.location.mode === "address" ? (
           <>
-            <dt className="text-gray-600">{t.address}</dt>
+            <dt>{t.address}</dt>
             <dd>{shop.location.address}</dd>
           </>
         ) : (
           <>
-            <dt className="text-gray-600">{t.dispatchArea}</dt>
+            <dt>{t.dispatchArea}</dt>
             <dd>{shop.location.areas.length ? shop.location.areas.join(commonMessages[locale].listSep) : t.preparing}</dd>
           </>
         )}
         {stations.length > 0 && (
           <>
-            <dt className="text-gray-600">{shop.location.mode === "address" ? t.nearestStation : t.dispatchStation}</dt>
+            <dt>{shop.location.mode === "address" ? t.nearestStation : t.dispatchStation}</dt>
             <dd>
               <ul>
                 {stations.map((st) => (
                   <li key={st.slug}>
-                    <Link href={href(`/station/${st.slug}`)} className="text-accent underline">
+                    <Link href={href(`/station/${st.slug}`)} className="g-link">
                       {st.name}
                     </Link>
                     {shop.location.mode === "address" && st.walkMinutes !== null && t.walkMinutes(st.walkMinutes)}
@@ -98,10 +98,10 @@ async function Info({ params }: { params: PageProps<"/[lang]/shop/[slug]/info">[
             </dd>
           </>
         )}
-        <dt className="text-gray-600">{t.area}</dt>
+        <dt>{t.area}</dt>
         <dd>
           {shop.areaSlug ? (
-            <Link href={href(`/area/${shop.areaSlug}`)} className="text-accent underline">
+            <Link href={href(`/area/${shop.areaSlug}`)} className="g-link">
               {t.areaLink(shop.prefecture, shop.city)}
             </Link>
           ) : (
@@ -109,7 +109,7 @@ async function Info({ params }: { params: PageProps<"/[lang]/shop/[slug]/info">[
           )}
         </dd>
       </dl>
-      <p className="text-xs text-gray-600">{m.layout.ageNotice}</p>
+      <p className="g-note">{m.layout.ageNotice}</p>
     </article>
   );
 }

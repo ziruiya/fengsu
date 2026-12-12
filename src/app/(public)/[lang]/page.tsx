@@ -10,7 +10,7 @@ import { absoluteUrl, publicMetadata, SITE_NAME } from "@/lib/site";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
-import { JsonLd } from "@/components/guest/ui";
+import { JsonLd, Loading } from "@/components/guest/ui";
 import { AreaShopList } from "@/components/guest/AreaShopList";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
@@ -27,16 +27,20 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const locale = await localeOf(params);
   const m = guestMessages[locale];
   return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-bold">{m.home.heading}</h1>
-      <Suspense fallback={<p className="text-sm text-gray-500">{m.layout.loading}</p>}>
+    <div className="space-y-8">
+      <h1 className="pt-2 text-2xl font-bold">{m.home.heading}</h1>
+      <Suspense fallback={<Loading />}>
         <ShopList locale={locale} />
       </Suspense>
-      <p className="text-sm">
-        <Link href={localizedPath("/reservation", locale)} className="text-accent underline">
-          {m.nav.lookup}
-        </Link>
-      </p>
+      <Link
+        href={localizedPath("/reservation", locale)}
+        className="g-card flex min-h-14 items-center justify-between px-4 text-sm font-bold hover:border-accent/50"
+      >
+        {m.nav.lookup}
+        <span aria-hidden="true" className="text-gold">
+          ›
+        </span>
+      </Link>
     </div>
   );
 }
@@ -51,7 +55,7 @@ async function ShopList({ locale }: { locale: Locale }) {
     listAreaPaths(now, locale),
     listStationPaths(locale),
   ]);
-  if (shops.length === 0) return <p>{t.empty}</p>;
+  if (shops.length === 0) return <p className="g-info">{t.empty}</p>;
   return (
     <>
       <JsonLd
@@ -73,11 +77,11 @@ async function ShopList({ locale }: { locale: Locale }) {
 function PathLinks({ heading, items, locale }: { heading: string; items: { path: string; label: string }[]; locale: Locale }) {
   return (
     <section>
-      <h2 className="mb-2 font-bold">{heading}</h2>
+      <h2 className="g-h2">{heading}</h2>
       <ul className="flex flex-wrap gap-2 text-sm">
         {items.map((a) => (
           <li key={a.path}>
-            <Link href={localizedPath(a.path, locale)} className="block rounded border px-3 py-2 text-accent">
+            <Link href={localizedPath(a.path, locale)} className="block rounded-full border bg-surface px-4 py-2 hover:border-accent/50 hover:text-accent">
               {a.label}
             </Link>
           </li>

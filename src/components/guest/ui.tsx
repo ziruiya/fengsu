@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { absoluteUrl, jsonLdString } from "@/lib/site";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
@@ -7,6 +8,7 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
+import { guestUiMessages } from "@/i18n/messages/guest-ui";
 
 /** プロフィールの T・B(cup)・W・H。未公開项以「-」占位（CH 实证口径；数字与字母不随语言变化） */
 export function formatSizes(heightCm: number | null, x: CastExtras | undefined): string {
@@ -31,17 +33,21 @@ export function badgeText(b: CastBadge, cutoffHour: number, locale: Locale): str
   }
 }
 
+/** 状态徽章：可约（臙脂实心）> 接客中（墨色）> TEL（描边）> 受付終了／休み（淡色）。颜色深浅即优先级 */
 const BADGE_STYLE: Record<CastBadge["kind"], string> = {
   next: "bg-accent text-white",
-  working: "bg-orange-700 text-white",
-  tel: "bg-gray-700 text-white",
-  closed: "bg-gray-300 text-gray-800",
-  off: "bg-gray-100 text-gray-600",
+  working: "bg-ink text-white",
+  tel: "bg-white text-ink ring-1 ring-ink/40",
+  closed: "bg-[#ece6ea] text-muted",
+  off: "bg-[#ece6ea] text-muted",
 };
 
 export function CastBadgeView({ badge, cutoffHour, locale }: { badge: CastBadge; cutoffHour: number; locale: Locale }) {
   return (
-    <span className={`inline-block rounded px-2 py-0.5 text-xs font-bold ${BADGE_STYLE[badge.kind]}`} data-badge={badge.kind}>
+    <span
+      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums ${BADGE_STYLE[badge.kind]}`}
+      data-badge={badge.kind}
+    >
       {badgeText(badge, cutoffHour, locale)}
     </span>
   );
@@ -49,18 +55,31 @@ export function CastBadgeView({ badge, cutoffHour, locale }: { badge: CastBadge;
 
 /** 応援（他店所属の女の子の当店出勤）标记 */
 export function OuenBadge({ locale }: { locale: Locale }) {
-  return <span className="rounded bg-sky-100 px-1 text-xs font-normal text-sky-800">{guestMessages[locale].badge.ouen}</span>;
+  return (
+    <span className="inline-block rounded-full border border-fuji/40 bg-white px-2 py-0.5 text-[11px] leading-none font-bold text-fuji">
+      {guestMessages[locale].badge.ouen}
+    </span>
+  );
 }
 
-/** 照片接入（审核区 → 公开派生图）前的占位。alt 文案 = 艺名＋店名（14.1.6） */
-export function Avatar({ name, shopName, size = "md" }: { name: string; shopName: string; size?: "md" | "lg" }) {
-  const cls = size === "lg" ? "h-40 w-32 text-4xl" : "h-24 w-20 text-2xl";
+/**
+ * 照片接入（审核区 → 公开派生图）前的占位。alt 文案 = 艺名＋店名（14.1.6）。
+ * 墨→臙脂的底色上放明朝体首字，金茶细框——看起来是「待上照片」而不是破图。
+ */
+export function Avatar({ name, shopName, size = "md" }: { name: string; shopName: string; size?: "sm" | "md" | "lg" | "fill" }) {
+  const cls = {
+    sm: "h-24 w-[4.5rem] text-2xl",
+    md: "h-28 w-[5.25rem] text-3xl",
+    lg: "h-44 w-[8.25rem] text-5xl",
+    fill: "aspect-[3/4] w-full text-5xl",
+  }[size];
   return (
     <div
       role="img"
       aria-label={`${name}（${shopName}）`}
-      className={`${cls} flex shrink-0 items-center justify-center rounded bg-gradient-to-b from-pink-100 to-pink-200 font-bold text-accent`}
+      className={`${cls} relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-[#3a2433] to-[#6e1a38] font-display font-bold text-white/90`}
     >
+      <span className="pointer-events-none absolute inset-1.5 rounded-md border border-gold/40" aria-hidden="true" />
       {name.slice(0, 1)}
     </div>
   );
@@ -79,23 +98,36 @@ export function CastCard({
   showOuenBadge: boolean;
   locale: Locale;
 }) {
+  const href = localizedPath(`/girl/${card.castId}`, locale);
   return (
-    <li className="flex gap-3 rounded border p-3" data-cast={card.castId}>
-      <Avatar name={card.stageName} shopName={shopName} />
-      <div className="min-w-0 space-y-1 text-sm">
-        <div className="flex flex-wrap items-center gap-1">
+    <li className="g-card relative flex flex-col overflow-hidden" data-cast={card.castId}>
+      <div className="relative">
+        <Avatar name={card.stageName} shopName={shopName} size="fill" />
+        <div className="absolute top-2 left-2 flex flex-wrap items-center gap-1">
           <CastBadgeView badge={card.badge} cutoffHour={cutoffHour} locale={locale} />
           {showOuenBadge && card.ouenHere && <OuenBadge locale={locale} />}
         </div>
-        <Link href={localizedPath(`/girl/${card.castId}`, locale)} className="block text-base font-bold text-accent underline">
+      </div>
+      <div className="min-w-0 space-y-0.5 p-2.5 text-sm leading-snug">
+        {/* 整张卡可点：链接的伪元素铺满卡片，读屏仍只读到一个链接 */}
+        <Link href={href} className="block font-display text-base font-bold after:absolute after:inset-0 after:content-['']">
           {card.stageName}
-          <span className="ml-1 font-normal text-gray-600">({card.age})</span>
+          <span className="ml-1 font-sans text-xs font-normal text-muted">({card.age})</span>
         </Link>
-        <p className="text-gray-600">{formatSizes(card.heightCm, card.extras)}</p>
-        {card.fromYen !== null && <p>{guestMessages[locale].badge.fromPrice(commonMessages[locale].yen(card.fromYen))}</p>}
+        <p className="text-xs text-muted tabular-nums">{formatSizes(card.heightCm, card.extras)}</p>
+        {card.fromYen !== null && (
+          <p className="text-xs font-bold text-accent tabular-nums">
+            {guestMessages[locale].badge.fromPrice(commonMessages[locale].yen(card.fromYen))}
+          </p>
+        )}
       </div>
     </li>
   );
+}
+
+/** 女孩卡片网格：手机 2 列、平板起 3 列 */
+export function CastGrid({ children }: { children: ReactNode }) {
+  return <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">{children}</ul>;
 }
 
 export function ShopTabs({ slug, current, locale }: { slug: string; current: string; locale: Locale }) {
@@ -108,14 +140,14 @@ export function ShopTabs({ slug, current, locale }: { slug: string; current: str
     { href: `/shop/${slug}/info`, key: "info", label: t.info },
   ];
   return (
-    <nav aria-label={t.shopMenu} className="-mx-4 overflow-x-auto border-b px-4">
-      <ul className="flex gap-1 text-sm whitespace-nowrap">
+    <nav aria-label={t.shopMenu} className="g-scroller -mx-4 overflow-x-auto border-b px-4">
+      <ul className="flex gap-4 text-sm whitespace-nowrap">
         {tabs.map((tab) => (
           <li key={tab.key}>
             <Link
               href={localizedPath(tab.href, locale)}
               aria-current={tab.key === current ? "page" : undefined}
-              className={`block px-3 py-3 ${tab.key === current ? "border-b-2 border-accent font-bold text-accent" : "text-gray-600"}`}
+              className={`-mb-px block border-b-2 py-3 ${tab.key === current ? "border-accent font-bold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
             >
               {tab.label}
             </Link>
@@ -135,7 +167,7 @@ export function Breadcrumbs({ items, locale }: { items: { name: string; path: st
   const href = (p: string) => localizedPath(p, locale);
   return (
     <>
-      <nav aria-label={guestMessages[locale].nav.breadcrumbs} className="text-xs text-gray-600">
+      <nav aria-label={guestMessages[locale].nav.breadcrumbs} className="text-xs text-muted">
         <ol className="flex flex-wrap gap-1">
           {items.map((it, i) => (
             <li key={it.path}>
@@ -147,7 +179,7 @@ export function Breadcrumbs({ items, locale }: { items: { name: string; path: st
               {i === items.length - 1 ? (
                 <span aria-current="page">{it.name}</span>
               ) : (
-                <Link href={href(it.path)} className="underline">
+                <Link href={href(it.path)} className="hover:underline">
                   {it.name}
                 </Link>
               )}
@@ -180,14 +212,14 @@ export function DateTabs({
 }) {
   return (
     <nav aria-label={guestMessages[locale].nav.dateSelect}>
-      <ul className="flex gap-1 overflow-x-auto text-sm whitespace-nowrap">
+      <ul className="g-scroller -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 text-sm whitespace-nowrap">
         {dates.map((d) => (
           <li key={d}>
             <Link
               href={localizedPath(hrefFor(d), locale)}
               scroll={false}
               aria-current={d === current ? "date" : undefined}
-              className={`block rounded border px-3 py-2.5 ${d === current ? "border-accent bg-accent text-white" : ""}`}
+              className={`block min-w-[4.5rem] rounded-full border px-3.5 py-2 text-center tabular-nums ${d === current ? "border-ink bg-ink font-bold text-white" : "bg-surface"}`}
             >
               {formatBusinessDateShort(d, locale)}
             </Link>
@@ -198,11 +230,52 @@ export function DateTabs({
   );
 }
 
-/** Suspense 的占位（语言无关：动态段未读出前还不知道语言） */
+/** Suspense 的占位（语言无关：动态段未读出前还不知道语言）。骨架屏代替文字，减少版面跳动 */
 export function Loading() {
   return (
-    <p className="text-sm text-gray-500" aria-busy="true">
-      …
-    </p>
+    <div aria-busy="true" className="space-y-4" data-loading>
+      <div className="g-skeleton h-4 w-2/5" />
+      <div className="g-skeleton h-11 w-full" />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="g-skeleton aspect-[3/4] w-full" />
+        ))}
+      </div>
+      <span className="sr-only">…</span>
+    </div>
+  );
+}
+
+export const telHref = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`;
+
+/**
+ * 店铺页底部固定操作条（手机）：拇指够得到的位置放「打电话」与「按空闲时间预约」两个主行动。
+ * 平板以上改为页内普通一行，不遮正文。
+ */
+export function ShopActionBar({ slug, phone, locale }: { slug: string; phone: string; locale: Locale }) {
+  const t = guestUiMessages[locale].actionBar;
+  return (
+    <nav
+      aria-label={t.label}
+      className="g-actionbar fixed inset-x-0 bottom-0 z-30 border-t bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none"
+    >
+      <div className="mx-auto flex max-w-3xl gap-2">
+        <a href={telHref(phone)} className="g-btn g-btn-ghost flex-1 sm:flex-none">
+          <PhoneIcon />
+          {t.call}
+        </a>
+        <Link href={localizedPath(`/shop/${slug}/schedule`, locale)} className="g-btn g-btn-primary flex-[1.6] sm:flex-none">
+          {t.schedule}
+        </Link>
+      </div>
+    </nav>
+  );
+}
+
+export function PhoneIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
+    </svg>
   );
 }

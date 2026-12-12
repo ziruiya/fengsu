@@ -10,101 +10,105 @@ export function PriceTable({ prices, locale = "ja" }: { prices: PriceListView; l
   const yen = commonMessages[locale].yen;
   const freeOr = (n: number) => (n === 0 ? t.free : yen(n));
   return (
-    <div className="space-y-3 text-sm">
-      <table className="w-full border-collapse">
-        <caption className="text-left text-gray-600">{t.courseCaption}</caption>
+    <div className="space-y-6 text-sm">
+      <table className="g-table">
+        <caption>{t.courseCaption}</caption>
         <tbody>
           {prices.courses.map((c) => (
             <tr key={c.courseId}>
-              <th scope="row" className="border p-2 text-left font-normal">
+              <th scope="row">
                 {c.name}
               </th>
-              <td className="border p-2 text-right">{yen(c.amountYen)}</td>
+              <td>{yen(c.amountYen)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {prices.nominations.length > 0 && (
-        <table className="w-full border-collapse">
-          <caption className="text-left text-gray-600">{t.nominationCaption}</caption>
+        <table className="g-table">
+          <caption>{t.nominationCaption}</caption>
           <tbody>
             {prices.nominations.map((n) => (
               <tr key={n.code}>
-                <th scope="row" className="border p-2 text-left font-normal">
+                <th scope="row">
                   {n.label}
                 </th>
-                <td className="border p-2 text-right">{yen(n.amountYen)}</td>
+                <td>{yen(n.amountYen)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       {prices.surcharges.length > 0 && (
-        <table className="w-full border-collapse">
-          <caption className="text-left text-gray-600">{t.surchargeCaption}</caption>
+        <table className="g-table">
+          <caption>{t.surchargeCaption}</caption>
           <tbody>
             {prices.surcharges.map((s, i) => (
               <tr key={i}>
-                <th scope="row" className="border p-2 text-left font-normal">
+                <th scope="row">
                   {s.label}（{t.dayKind[s.dayKind]} {formatHourLabel(s.fromMinute)}〜{formatHourLabel(s.toMinute)}）
                 </th>
-                <td className="border p-2 text-right">+{yen(s.amountYen)}</td>
+                <td>+{yen(s.amountYen)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       {prices.extensions.length > 0 && (
-        <table className="w-full border-collapse">
-          <caption className="text-left text-gray-600">{t.extensionCaption}</caption>
+        <table className="g-table">
+          <caption>{t.extensionCaption}</caption>
           <tbody>
             {prices.extensions.map((e) => (
               <tr key={e.minutes}>
-                <th scope="row" className="border p-2 text-left font-normal">
+                <th scope="row">
                   {t.extension(e.minutes)}
                 </th>
-                <td className="border p-2 text-right">{yen(e.amountYen)}</td>
+                <td>{yen(e.amountYen)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       {prices.options.length > 0 && (
-        <table className="w-full border-collapse">
-          <caption className="text-left text-gray-600">{t.optionCaption}</caption>
+        <table className="g-table">
+          <caption>{t.optionCaption}</caption>
           <tbody>
             {prices.options.map((o) => (
               <tr key={o.name}>
-                <th scope="row" className="border p-2 text-left font-normal">
+                <th scope="row">
                   {o.name}
                   {o.includedFromCourseMinutes !== null && (
-                    <span className="ml-1 text-xs text-gray-600">{t.includedFrom(o.includedFromCourseMinutes)}</span>
+                    <span className="ml-1 text-xs text-muted">{t.includedFrom(o.includedFromCourseMinutes)}</span>
                   )}
                 </th>
-                <td className="border p-2 text-right">{freeOr(o.amountYen)}</td>
+                <td>{freeOr(o.amountYen)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       {prices.areaFees.length > 0 && (
-        <table className="w-full border-collapse">
-          <caption className="text-left text-gray-600">{t.areaCaption}</caption>
+        <table className="g-table">
+          <caption>{t.areaCaption}</caption>
           <tbody>
             {prices.areaFees.map((a) => (
               <tr key={a.name}>
-                <th scope="row" className="border p-2 text-left font-normal">
+                <th scope="row">
                   {a.name}
                 </th>
-                <td className="border p-2 text-right">{freeOr(a.amountYen)}</td>
+                <td>{freeOr(a.amountYen)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      {prices.admissionFeeYen > 0 && <p>{t.admission(yen(prices.admissionFeeYen))}</p>}
-      {prices.extraCostNote && <p>{prices.extraCostNote}</p>}
-      <p className="text-xs text-gray-600">{t.version(prices.version)}</p>
+      {(prices.admissionFeeYen > 0 || prices.extraCostNote) && (
+        <div className="g-info space-y-1">
+          {prices.admissionFeeYen > 0 && <p>{t.admission(yen(prices.admissionFeeYen))}</p>}
+          {prices.extraCostNote && <p>{prices.extraCostNote}</p>}
+        </div>
+      )}
+      <p className="g-note">{t.version(prices.version)}</p>
     </div>
   );
 }
@@ -115,15 +119,16 @@ export function CastPriceTable({ table, caption, locale = "ja" }: { table: CastP
   const yen = commonMessages[locale].yen;
   return (
     <div className="space-y-2 text-sm">
-      <table className="w-full border-collapse">
+      <div className="g-scroller -mx-4 overflow-x-auto px-4">
+      <table className="g-table min-w-[20rem]">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr>
-            <th scope="col" className="border p-2 text-left font-normal text-gray-600">
+            <th scope="col" className="text-xs text-muted">
               {t.course}
             </th>
             {table.nominations.map((n) => (
-              <th key={n.code} scope="col" className="border p-2 text-right font-normal text-gray-600">
+              <th key={n.code} scope="col" className="!text-right text-xs text-muted">
                 {n.label}
               </th>
             ))}
@@ -132,11 +137,11 @@ export function CastPriceTable({ table, caption, locale = "ja" }: { table: CastP
         <tbody>
           {table.rows.map((r) => (
             <tr key={r.courseId} data-course-id={r.courseId}>
-              <th scope="row" className="border p-2 text-left font-normal">
+              <th scope="row">
                 {r.name}
               </th>
               {table.nominations.map((n) => (
-                <td key={n.code} className="border p-2 text-right" data-nomination={n.code}>
+                <td key={n.code} data-nomination={n.code}>
                   {yen(r.byNomination[n.code]!)}
                 </td>
               ))}
@@ -144,7 +149,8 @@ export function CastPriceTable({ table, caption, locale = "ja" }: { table: CastP
           ))}
         </tbody>
       </table>
-      <p className="text-xs text-gray-600">{t.castNote(table.version)}</p>
+      </div>
+      <p className="g-note">{t.castNote(table.version)}</p>
     </div>
   );
 }

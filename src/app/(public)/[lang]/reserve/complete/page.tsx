@@ -11,6 +11,7 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
+import { Loading } from "@/components/guest/ui";
 
 type Props = PageProps<"/[lang]/reserve/complete">;
 
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CompletePage({ params }: Props) {
   const locale = await localeOf(params);
   return (
-    <Suspense fallback={<p className="text-sm text-gray-500">{guestMessages[locale].layout.loading}</p>}>
+    <Suspense fallback={<Loading />}>
       <Complete locale={locale} />
     </Suspense>
   );
@@ -37,9 +38,9 @@ async function Complete({ locale }: { locale: Locale }) {
   const lookupHref = localizedPath("/reservation", locale);
   if (!latest) {
     return (
-      <p className="text-sm">
+      <p className="g-info">
         {t.none}
-        <Link href={lookupHref} className="text-accent underline">
+        <Link href={lookupHref} className="g-link">
           {t.lookupByNo}
         </Link>
       </p>
@@ -47,36 +48,37 @@ async function Complete({ locale }: { locale: Locale }) {
   }
   const v = latest;
   return (
-    <div className="space-y-4" data-booking-done>
-      <h1 className="text-xl font-bold">{t.title}</h1>
-      <div className="rounded border-2 border-accent p-4 text-sm">
-        <p className="text-gray-600">{t.bookingNo}</p>
-        <p className="text-2xl font-bold tracking-wider" data-booking-ref>
+    <div className="space-y-6" data-booking-done>
+      <h1 className="pt-1 text-2xl font-bold">{t.title}</h1>
+      <div className="relative overflow-hidden rounded-xl bg-ink p-5 text-center text-white">
+        <span className="pointer-events-none absolute inset-2 rounded-lg border border-gold/40" aria-hidden="true" />
+        <p className="text-xs text-white/70">{t.bookingNo}</p>
+        <p className="mt-1 text-4xl font-bold tracking-[0.12em] tabular-nums" data-booking-ref>
           {v.bookingRef}
         </p>
-        <p className="mt-1 text-xs text-gray-600">{t.keepNote}</p>
+        <p className="mt-2 text-xs text-white/70">{t.keepNote}</p>
       </div>
-      <dl className="grid grid-cols-[7em_1fr] gap-y-1 text-sm">
-        <dt className="text-gray-600">{t.status}</dt>
+      <dl className="g-dl tabular-nums">
+        <dt>{t.status}</dt>
         <dd>{v.statusLabel}</dd>
-        <dt className="text-gray-600">{t.booking}</dt>
+        <dt>{t.booking}</dt>
         <dd>
           {formatSlotLabel(v.startsAt, v.shop.dayCutoffHour, locale)}〜／{v.shop.name}／{v.castName ?? m.reserve.freeShort}
         </dd>
-        <dt className="text-gray-600">{m.reserve.total}</dt>
+        <dt>{m.reserve.total}</dt>
         <dd>{commonMessages[locale].yen(v.totalYen)}</dd>
         {v.holdExpiresAt && (
           <>
-            <dt className="text-gray-600">{t.deadline}</dt>
+            <dt>{t.deadline}</dt>
             <dd>{t.until(formatSlotLabel(v.holdExpiresAt, v.shop.dayCutoffHour, locale))}</dd>
           </>
         )}
-        <dt className="text-gray-600">{t.shopPhone}</dt>
+        <dt>{t.shopPhone}</dt>
         <dd>{v.shop.phone}</dd>
       </dl>
-      <div className="rounded bg-gray-50 p-3 text-xs leading-relaxed">{t.notice(v.shop.phone)}</div>
+      <div className="g-info text-xs leading-relaxed">{t.notice(v.shop.phone)}</div>
       <p className="text-sm">
-        <Link href={lookupHref} className="text-accent underline">
+        <Link href={lookupHref} className="g-link">
           {t.toLookup}
         </Link>
       </p>

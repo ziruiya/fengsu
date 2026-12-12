@@ -28,14 +28,14 @@ export function WeekBoard({
 }) {
   const l = LABELS[locale];
   return (
-    <div className="overflow-x-auto">
-      <table className="min-w-full border-collapse text-xs">
+    <div className="overflow-x-auto rounded-lg border bg-surface">
+      <table className="min-w-full border-collapse text-xs tabular-nums">
         <caption className="sr-only">{l.caption}</caption>
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 border bg-white p-2 text-left">{l.name}</th>
+            <th scope="col" className="sticky left-0 border bg-surface p-2 text-left">{l.name}</th>
             {dates.map((d) => (
-              <th key={d} scope="col" className="border p-2 whitespace-nowrap">
+              <th key={d} scope="col" className="border bg-surface p-2 whitespace-nowrap">
                 {formatBusinessDateShort(d, locale)}
               </th>
             ))}
@@ -44,7 +44,7 @@ export function WeekBoard({
         <tbody>
           {casts.map((c) => (
             <tr key={c.castId}>
-              <th scope="row" className="sticky left-0 border bg-white p-2 text-left whitespace-nowrap">
+              <th scope="row" className="sticky left-0 border bg-surface p-2 text-left whitespace-nowrap">
                 {castHref ? (
                   <a href={castHref(c)} className="text-accent underline">
                     {c.stageName}
@@ -52,9 +52,9 @@ export function WeekBoard({
                 ) : (
                   c.stageName
                 )}
-                <span className="ml-1 font-normal text-gray-500">({c.age})</span>
+                <span className="ml-1 font-normal text-muted">({c.age})</span>
                 {showOuenBadge && c.ouenHere && (
-                  <span className="ml-1 rounded bg-sky-100 px-1 font-normal text-sky-800">{l.ouen}</span>
+                  <span className="ml-1 rounded-full border border-fuji/40 px-1.5 font-bold text-fuji">{l.ouen}</span>
                 )}
               </th>
               {dates.map((d) => {

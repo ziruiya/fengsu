@@ -21,13 +21,13 @@ export default async function ReservationPage({ params }: Props) {
   const locale = await localeOf(params);
   const t = guestMessages[locale].lookup;
   return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-bold">{t.title}</h1>
+    <div className="space-y-8">
+      <h1 className="pt-1 text-2xl font-bold">{t.title}</h1>
       <Suspense fallback={null}>
         <OwnBookings locale={locale} />
       </Suspense>
-      <section className="space-y-2">
-        <h2 className="font-bold">{t.formHeading}</h2>
+      <section>
+        <h2 className="g-h2">{t.formHeading}</h2>
         <LookupForm locale={locale} />
       </section>
     </div>
@@ -39,8 +39,8 @@ async function OwnBookings({ locale }: { locale: Locale }) {
   const views = await listBookingsByTokens(await readGuestTokens(), locale);
   if (views.length === 0) return null;
   return (
-    <section className="space-y-2">
-      <h2 className="font-bold">{guestMessages[locale].lookup.ownHeading}</h2>
+    <section className="space-y-3">
+      <h2 className="g-h2 mb-0">{guestMessages[locale].lookup.ownHeading}</h2>
       {views.map((v) => (
         <OwnBooking key={v.bookingRef} initial={v} locale={locale} />
       ))}

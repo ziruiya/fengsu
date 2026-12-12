@@ -4,17 +4,275 @@
   --background: #ffffff;
   --foreground: #1a1a1a;
   --accent: #c2185b;
+  --accent-strong: #a0144b;
+  --surface: #ffffff;
+  --line: #e5e7eb;
+  --muted: #4b5563;
+  --ink: #1d1620;
+  --gold: #b98a3e;
+  --fuji: #5b4a80;
+  --display-face: "Hiragino Mincho ProN", "Yu Mincho", serif;
+}
+
+/*
+ * 客人端主题「夜の和」：墨色页眉＋薄藤白底，臙脂为唯一行动色，金茶只做细线装饰。
+ * 只作用于公开页（.guest 包裹），管理端/女孩端仍用上面的默认值。
+ */
+.guest {
+  --background: #f7f3f5;
+  --foreground: #241b26;
+  --accent: #9e1f45;
+  --accent-strong: #7f1736;
+  --surface: #ffffff;
+  --line: #e6dde3;
+  --muted: #6b5e6d;
+  --ink: #1d1620;
+  --gold: #b98a3e;
+  --fuji: #5b4a80;
+  background: var(--background);
+  color: var(--foreground);
+}
+.guest:lang(zh-Hans) {
+  --display-face: var(--font-serif-sc), "Songti SC", "Noto Serif SC", serif;
+}
+.guest:lang(ja) {
+  --display-face: var(--font-mincho), "Hiragino Mincho ProN", "Yu Mincho", serif;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-accent: var(--accent);
-  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, system-ui, sans-serif;
+  --color-accent-strong: var(--accent-strong);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-ink: var(--ink);
+  --color-gold: var(--gold);
+  --color-fuji: var(--fuji);
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "PingFang SC", "Noto Sans SC", Meiryo, system-ui, sans-serif;
+  --font-display: var(--display-face);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+@layer base {
+  .guest *,
+  .guest ::before,
+  .guest ::after {
+    border-color: var(--line);
+  }
+  .guest {
+    font-feature-settings: "palt" 1;
+    line-height: 1.7;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .guest :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .guest a {
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+  .guest h1,
+  .guest h2 {
+    font-family: var(--display-face);
+    letter-spacing: 0.04em;
+  }
+}
+
+@layer components {
+  /* 店铺页底部固定操作条出现时，给页脚留出不被遮住的空间 */
+  .guest:has(.g-actionbar) > footer {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+  /* 小节标题：左侧一道金茶细线（标出「这是一个区块」，不作花边） */
+  .g-h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 1.125rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+  }
+  .g-h2::before {
+    content: "";
+    align-self: center;
+    width: 3px;
+    height: 1.05em;
+    background: var(--gold);
+    border-radius: 2px;
+  }
+  .g-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+  }
+  .g-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 3rem;
+    padding: 0.5rem 1.25rem;
+    border-radius: 999px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color 0.15s, transform 0.1s;
+  }
+  .g-btn:active {
+    transform: scale(0.98);
+  }
+  .g-btn:disabled,
+  .g-btn[aria-disabled="true"] {
+    opacity: 0.45;
+    transform: none;
+  }
+  .g-btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  .g-btn-primary:hover:not(:disabled) {
+    background: var(--accent-strong);
+  }
+  .g-btn-ghost {
+    background: var(--surface);
+    color: var(--foreground);
+    border: 1px solid var(--line);
+  }
+  .g-btn-danger {
+    background: var(--surface);
+    color: #b42318;
+    border: 1px solid #f1b8b2;
+  }
+  .g-link {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .g-field {
+    display: block;
+    width: 100%;
+    min-height: 3rem;
+    margin-top: 0.25rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.625rem;
+    background: var(--surface);
+    font-size: 1rem; /* 16px 以上：iOS 聚焦时不自动放大 */
+  }
+  .g-field[aria-invalid="true"] {
+    border-color: #b42318;
+  }
+  .g-note {
+    font-size: 0.75rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .g-alert {
+    border-radius: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    font-size: 0.875rem;
+    background: #fdf0ef;
+    color: #9a1c12;
+    border: 1px solid #f4c7c2;
+  }
+  .g-info {
+    border-radius: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    font-size: 0.875rem;
+    background: #efeaf3;
+    color: var(--foreground);
+  }
+  .g-ok {
+    border-radius: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    font-size: 0.875rem;
+    background: #ecf6ef;
+    color: #1d5c34;
+    border: 1px solid #c3e2cd;
+  }
+  /* 金额表：左项目右金额，金额等宽数字右对齐，行间只用细线 */
+  .g-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+  .g-table caption {
+    text-align: left;
+    font-weight: 700;
+    padding: 0 0 0.375rem;
+  }
+  .g-table th,
+  .g-table td {
+    padding: 0.625rem 0.25rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: baseline;
+  }
+  .g-table th {
+    text-align: left;
+    font-weight: 400;
+  }
+  .g-table td {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .g-table tr.g-total th,
+  .g-table tr.g-total td {
+    border-bottom: 0;
+    border-top: 2px solid var(--foreground);
+    font-weight: 700;
+    font-size: 1rem;
+  }
+  .g-dl {
+    display: grid;
+    grid-template-columns: 6.5em 1fr;
+    column-gap: 0.75rem;
+    font-size: 0.875rem;
+  }
+  .g-dl > dt,
+  .g-dl > dd {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .g-dl > dt {
+    color: var(--muted);
+  }
+  /* 横向滚动条：手机上可滑、不显示滚动条 */
+  .g-scroller {
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .g-scroller::-webkit-scrollbar {
+    display: none;
+  }
+  .g-skeleton {
+    background: linear-gradient(90deg, #ece4e9 0%, #f6f1f4 50%, #ece4e9 100%);
+    background-size: 200% 100%;
+    animation: g-shimmer 1.4s ease-in-out infinite;
+    border-radius: 0.625rem;
+  }
+}
+
+@keyframes g-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g-skeleton {
+    animation: none;
+  }
+  .g-btn {
+    transition: none;
+  }
 }

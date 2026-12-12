@@ -12,7 +12,7 @@ import { formatBusinessHours } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, CastCard, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
+import { Breadcrumbs, CastCard, CastGrid, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -60,14 +60,14 @@ async function ShopTop({ params }: { params: PageProps<"/[lang]/shop/[slug]">["p
       />
       <JsonLd data={shopJsonLd(shop, prices, locale)} />
       <ShopTabs slug={shop.slug} current="top" locale={locale} />
-      <h1 className="text-lg font-bold">{t.topHeading(shop.name)}</h1>
+      <h1 className="sr-only">{t.topHeading(shop.name)}</h1>
 
       <section>
-        <h2 className="mb-2 font-bold">{t.today(todays.length)}</h2>
+        <h2 className="g-h2">{t.today(todays.length)}</h2>
         {todays.length === 0 ? (
-          <p className="text-sm">{t.todayEmpty}</p>
+          <p className="g-info">{t.todayEmpty}</p>
         ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <CastGrid>
             {todays.map((c) => (
               <CastCard
                 key={c.castId}
@@ -78,52 +78,54 @@ async function ShopTop({ params }: { params: PageProps<"/[lang]/shop/[slug]">["p
                 locale={locale}
               />
             ))}
-          </ul>
+          </CastGrid>
         )}
-        <p className="mt-2 text-sm">
-          <Link href={href(`/shop/${shop.slug}/schedule`)} className="text-accent underline">
+        <p className="mt-3 text-sm">
+          <Link href={href(`/shop/${shop.slug}/schedule`)} className="g-link">
             {t.seeSchedule}
           </Link>
         </p>
       </section>
 
       <section>
-        <h2 className="mb-2 font-bold">{t.priceExcerpt}</h2>
+        <h2 className="g-h2">{t.priceExcerpt}</h2>
         {prices ? (
-          <ul className="text-sm">
-            {prices.courses.map((c) => (
-              <li key={c.courseId} className="flex justify-between border-b py-1">
-                <span>{c.name}</span>
-                <span>{yen(c.amountYen)}</span>
-              </li>
-            ))}
-          </ul>
+          <table className="g-table">
+            <tbody>
+              {prices.courses.map((c) => (
+                <tr key={c.courseId}>
+                  <th scope="row">{c.name}</th>
+                  <td>{yen(c.amountYen)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         ) : (
-          <p className="text-sm">{t.pricePreparing}</p>
+          <p className="g-info">{t.pricePreparing}</p>
         )}
-        <p className="mt-2 text-sm">
-          <Link href={href(`/shop/${shop.slug}/price`)} className="text-accent underline">
+        <p className="mt-3 text-sm">
+          <Link href={href(`/shop/${shop.slug}/price`)} className="g-link">
             {t.priceDetail}
           </Link>
         </p>
       </section>
 
       <section>
-        <h2 className="mb-2 font-bold">{t.infoHeading}</h2>
-        <dl className="grid grid-cols-[7em_1fr] gap-y-1 text-sm">
-          <dt className="text-gray-600">{t.hours}</dt>
+        <h2 className="g-h2">{t.infoHeading}</h2>
+        <dl className="g-dl">
+          <dt>{t.hours}</dt>
           <dd>{formatBusinessHours(shop.openMinute, shop.closeMinute)}</dd>
-          <dt className="text-gray-600">{t.phone}</dt>
+          <dt>{t.phone}</dt>
           <dd>{shop.phone}</dd>
-          <dt className="text-gray-600">{shop.location.mode === "address" ? t.address : t.dispatchArea}</dt>
+          <dt>{shop.location.mode === "address" ? t.address : t.dispatchArea}</dt>
           <dd>
             {shop.location.mode === "address"
               ? shop.location.address
               : shop.location.areas.join(commonMessages[locale].listSep) || t.preparing}
           </dd>
         </dl>
-        <p className="mt-2 text-sm">
-          <Link href={href(`/shop/${shop.slug}/info`)} className="text-accent underline">
+        <p className="mt-3 text-sm">
+          <Link href={href(`/shop/${shop.slug}/info`)} className="g-link">
             {t.infoDetail}
           </Link>
         </p>
