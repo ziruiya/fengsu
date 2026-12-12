@@ -1,0 +1,71 @@
+import "server-only";
+import { cache } from "react";
+import { query, getPool } from "../db";
+import { getPublicShopBySlug, getShopById, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
+import { loadEffectivePriceBook } from "../pricing/repo";
+import { businessDateOf } from "@/lib/time/tokyo";
+import { fromPriceYen, getShopCastBadges, getShopDayTimetable, type CastBadge } from "./timetable";
+
+/** 同一请求里 layout / generateMetadata / page 共用一次查询 */
+export const shopBySlug = cache(getPublicShopBySlug);
+
+export type CastExtras = {
+  bustCm: number | null;
+  cup: string | null;
+  waistCm: number | null;
+  hipCm: number | null;
+  shopComment: string | null;
+  appealComment: string | null;
+};
+
+export async function getCastExtras(ids: string[]): Promise<Map<string, CastExtras>> {
+  if (ids.length === 0) return new Map();
+  const rows = await query<{
+    id: string;
+    bust_cm: number | null;
+    cup: string | null;
+    waist_cm: number | null;
+    hip_cm: number | null;
+    shop_comment: string | null;
+    appeal_comment: string | null;
+  }>(`SELECT id, bust_cm, cup, waist_cm, hip_cm, shop_comment, appeal_comment FROM casts WHERE id = ANY($1::uuid[])`, [ids]);
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      { bustCm: r.bust_cm, cup: r.cup, waistCm: r.waist_cm, hipCm: r.hip_cm, shopComment: r.shop_comment, appealComment: r.appeal_comment },
+    ]),
+  );
+}
+
+export type ShopCastCard = CastWeekRow & { extras: CastExtras | undefined; badge: CastBadge; fromYen: number | null };
+
+const BADGE_ORDER: Record<CastBadge["kind"], number> = { next: 0, working: 1, tel: 2, closed: 3, off: 4 };
+
+/**
+ * 店铺的女孩卡片（女の子一覧/トップ）：本店所属 + 本周在本店有班的応援女孩。
+ * 排序：今日还有空档者置顶（按次回时刻），其次工作中、TEL、受付終了、休み（§5.1）。
+ */
+export async function getShopCastCards(shop: PublicShopView, now: Date) {
+  const row = (await getShopById(shop.id))!;
+  const today = businessDateOf(now, shop.dayCutoffHour);
+  const [board, timetable, book] = await Promise.all([
+    getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, today, 7, { publicOnly: true }),
+    getShopDayTimetable(row, today, now),
+    loadEffectivePriceBook(getPool(), shop.id, now),
+  ]);
+  const ids = board.casts.map((c) => c.castId);
+  const [badges, extras] = await Promise.all([getShopCastBadges(row, ids, now, timetable), getCastExtras(ids)]);
+  const cards: ShopCastCard[] = board.casts.map((c) => ({
+    ...c,
+    extras: extras.get(c.castId),
+    badge: badges.get(c.castId)!,
+    fromYen: fromPriceYen(book, c.castId),
+  }));
+  cards.sort((a, b) => {
+    const k = BADGE_ORDER[a.badge.kind] - BADGE_ORDER[b.badge.kind];
+    if (k !== 0) return k;
+    if (a.badge.kind === "next" && b.badge.kind === "next") return a.badge.at.getTime() - b.badge.at.getTime();
+    return 0;
+  });
+  return { board, cards, timetable };
+}

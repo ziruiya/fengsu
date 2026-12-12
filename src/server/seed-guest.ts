@@ -1,0 +1,41 @@
+import type { PoolClient } from "pg";
+
+/**
+ * 客人端用的虚构公开资料（0007）：三围、コメント、エリア URL 片段。
+ * 部分女孩故意留空某些项，验证客人端以「-」占位（计划书 §5.1）。
+ * 業種未定（genre_slug = NULL）→ 不生成エリア×業種组合页（计划书 §14.2 禁止空壳页）。
+ */
+const PROFILES: Record<
+  string,
+  { bust?: number; cup?: string; waist?: number; hip?: number; shopComment?: string; appeal?: string }
+> = {
+  aoi: { bust: 84, cup: "D", waist: 57, hip: 85, shopComment: "小牧と名古屋で出勤しています（テスト用コメント）。", appeal: "よろしくお願いします（テスト用）。" },
+  hinata: { bust: 80, cup: "C", waist: 55, hip: 82, shopComment: "テスト用の店長コメントです。" },
+  sakura: { bust: 88, cup: "E", waist: 58, hip: 87, shopComment: "テスト用の店長コメントです。", appeal: "テスト用のアピールコメントです。" },
+  mio: { cup: "B" },
+  yui: { bust: 79, cup: "B", waist: 54, hip: 80 },
+  rin: { bust: 85, cup: "D", waist: 57, hip: 86, shopComment: "テスト用の店長コメントです。" },
+  kaede: { bust: 90, cup: "F", waist: 59, hip: 89, appeal: "テスト用のアピールコメントです。" },
+  nana: { bust: 86, cup: "E", waist: 57, hip: 86, shopComment: "テスト用の店長コメントです。" },
+  mei: { bust: 78, cup: "B", waist: 53, hip: 79 },
+  saki: { bust: 87, cup: "D", waist: 58, hip: 88, shopComment: "テスト用の店長コメントです。", appeal: "テスト用のアピールコメントです。" },
+};
+
+const AREA_SLUGS: Record<string, string> = { komaki: "komaki", gifu: "gifu", nagoya: "nagoya" };
+
+export async function seedGuestSite(
+  client: PoolClient,
+  ids: { shopIds: Record<string, string>; castIds: Record<string, string> },
+): Promise<void> {
+  for (const [slug, areaSlug] of Object.entries(AREA_SLUGS)) {
+    if (ids.shopIds[slug]) await client.query(`UPDATE shops SET area_slug = $2 WHERE id = $1`, [ids.shopIds[slug], areaSlug]);
+  }
+  for (const [key, p] of Object.entries(PROFILES)) {
+    if (!ids.castIds[key]) continue;
+    await client.query(
+      `UPDATE casts SET bust_cm = $2, cup = $3, waist_cm = $4, hip_cm = $5, shop_comment = $6, appeal_comment = $7
+        WHERE id = $1`,
+      [ids.castIds[key], p.bust ?? null, p.cup ?? null, p.waist ?? null, p.hip ?? null, p.shopComment ?? null, p.appeal ?? null],
+    );
+  }
+}

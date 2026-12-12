@@ -3,7 +3,7 @@
 日本风俗连锁店自有预约网站（客户项目，私有仓库）。
 
 三端构成（同一个应用，按角色分路由，见计划书第 3 节「单体 Web 应用」）：
-- **客人端**（`src/app/(public)`）：年龄确认 → 选店铺 → 店铺页（出勤含応援、料金、店舗情報）→ 女孩个人页（全连锁一个，`/girl/[id]`，按日期标明各店出勤）→（预约流程由预约内核串实现）免登录预约，最后一步必填电话。
+- **客人端**（`src/app/(public)`）：年龄确认 → 选店铺 → 店铺页（トップ/女の子一覧/出勤情報＋30 分时间表/料金/店舗情報）→ 女孩个人页（全连锁一个，按「日期＋店铺」分段的时间表）→ 免登录 5 步预约（最后一步必填电话）→ 仮予約受理；凭予約番号＋电话下 4 位查询/取消。见 [docs/guest-site.md](docs/guest-site.md)。
 - **管理端**（`src/app/admin`）：按店铺隔离的台账入口、7 日出勤表（含申请中）；预约台账/电话确认/派单/报表后续接入。
 - **女孩端**（`src/app/cast`）：今日任务（不含客人电话/姓名）与辞退、暂停接单、応援确认/异议、跨店出勤表与出勤申请/撤回/取消申请、本人バック明细，见 [docs/cast-portal.md](docs/cast-portal.md)。
 - **服务端**（`src/server`）与**数据库迁移**（`db/migrations`）：店铺/女孩/班表/商品目录/账号角色/审计，以及数据库层的不变量约束。
@@ -12,7 +12,7 @@
 
 施工前必读：[docs/construction-plan.md](docs/construction-plan.md)（v1.2）。试点店与测试数据：[docs/pilot-shops.md](docs/pilot-shops.md)。
 
-设计文档：[预约内核](docs/booking-kernel.md)・[计价引擎](docs/pricing.md)・[跨店派遣（応援）数据模型](docs/cross-shop-dispatch.md)・[管理端设计稿](docs/admin-console.md)・[女孩端](docs/cast-portal.md)。
+设计文档：[客人端](docs/guest-site.md)・[预约内核](docs/booking-kernel.md)・[计价引擎](docs/pricing.md)・[跨店派遣（応援）数据模型](docs/cross-shop-dispatch.md)・[管理端设计稿](docs/admin-console.md)・[女孩端](docs/cast-portal.md)。
 
 要点（与计划书冲突时以计划书为准）：
 1. 网站/电话/现场接单共用同一本预约台账，禁止第二套账。
@@ -75,7 +75,7 @@ tests/db/             连 PostgreSQL 的集成测试
 - 预约（仮予約/确认/占位/到期释放）、电话确认台账、派单由「预约内核」讨论串在 `0002_` 之后的迁移里实现。
 - 价格：版本化价格簿 + 计价引擎 + 下单价格快照，见 [docs/pricing.md](docs/pricing.md)。一期未做：价格维护管理画面（目前用 `createDraftFrom` / `publishPriceBook` 服务端函数）、优惠券、积分、多人コース倍率、支付手续费（随在线支付二期）。
 - 无权访问的页面返回 404 页面内容，但因流式渲染 HTTP 状态码为 200（页面不含任何受保护数据）。
-- 一期试点期间全站 `noindex` 且 robots 全禁；SEO（计划书第 14 节）上线前再放开公开页。
+- 一期试点期间全站 `noindex` 且 robots 全禁（`SITE_INDEXABLE` 开关，见 [docs/guest-site.md](docs/guest-site.md)）；SEO 施工项已就位，上线时打开开关并提交 Search Console。
 
 ## 仓库规矩
 

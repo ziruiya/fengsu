@@ -1,0 +1,52 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { previewBooking, submitBooking, type PreviewResult, type SubmitResult } from "@/server/guest/booking";
+import { NOMINATION_CODES } from "@/server/pricing/engine";
+import { normalizePhone } from "@/lib/guest-booking";
+import { rememberGuestToken } from "@/lib/guest-cookie";
+
+const RefSchema = z.object({ shopSlug: z.string().max(100), cast: z.string().max(40), start: z.string().max(40) });
+const SelectionSchema = z.object({
+  courseId: z.uuid(),
+  extensionMinutes: z.number().int().min(0).max(600),
+  nomination: z.enum(NOMINATION_CODES),
+  optionIds: z.array(z.uuid()).max(50),
+  dispatchAreaId: z.uuid().nullable(),
+  firstVisit: z.boolean(),
+});
+const ContactSchema = z.object({
+  phone: z.string().max(40),
+  name: z.string().trim().max(50),
+  note: z.string().trim().max(500),
+});
+
+const INVALID = { ok: false as const, message: "入力内容を確認してください。" };
+
+export async function previewAction(ref: unknown, selection: unknown): Promise<PreviewResult> {
+  const r = RefSchema.safeParse(ref);
+  const s = SelectionSchema.safeParse(selection);
+  if (!r.success || !s.success) return INVALID;
+  return previewBooking(r.data, s.data);
+}
+
+export async function submitAction(
+  ref: unknown,
+  selection: unknown,
+  contact: unknown,
+  idempotencyKey: unknown,
+): Promise<Extract<SubmitResult, { ok: false }>> {
+  const r = RefSchema.safeParse(ref);
+  const s = SelectionSchema.safeParse(selection);
+  const c = ContactSchema.safeParse(contact);
+  const key = z.uuid().safeParse(idempotencyKey);
+  if (!r.success || !s.success || !c.success || !key.success) return INVALID;
+  const phone = normalizePhone(c.data.phone);
+  if (!phone) return { ok: false, message: "電話番号を正しく入力してください（例：090-1234-5678）。" };
+  const result = await submitBooking(r.data, s.data, { phone, name: c.data.name || null, note: c.data.note || null }, key.data);
+  if (!result.ok) return result;
+  // 令牌只进 httpOnly cookie，不回传给浏览器脚本；完成页凭它显示（URL 里不带任何预约信息）
+  if (result.guestToken) await rememberGuestToken(result.guestToken);
+  redirect("/reserve/complete");
+}

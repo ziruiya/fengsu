@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { addDays, businessDateOf, fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import { hashPassword } from "./password";
+import { seedGuestSite } from "./seed-guest";
 
 /**
  * 试点三店的虚构测试数据。全部为虚构：店名后缀、人名、电话、地址都不对应真实主体。
@@ -424,6 +425,8 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     }
     for (const p of crossShopPlan(d)) await insertShift(p.shop, CROSS_SHOP_CAST_KEY, date, p.start, p.end);
   }
+
+  await seedGuestSite(client, { shopIds, castIds });
 
   return { corporationId, shopIds, castIds, homeShopOf, userIds, startDate };
 }

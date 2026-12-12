@@ -1,0 +1,532 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import type { PoolClient } from "pg";
+import { getPool, query, withTransaction } from "../db";
+import { BookingError, createHold, hashGuestToken, setActor, terminate, type BookingErrorCode, type BookingStatus } from "../booking/kernel";
+import { quote, PricingError, NOMINATION_LABELS, type NominationCode, type PriceBook, type QuoteLine } from "../pricing/engine";
+import { createPriceQuote, loadEffectivePriceBook } from "../pricing/repo";
+import { toPriceListView } from "../pricing/display";
+import { getPublicShopBySlug, getShopById, type PublicShopView } from "../shops";
+import { loadBookingSettings, loadCastRanges, webWindowFor, type BookingSettings } from "./timetable";
+import { markFor, type SlotInput } from "@/lib/availability";
+import {
+  cancelRuleText,
+  formatBookingRef,
+  GUEST_STATUS_LABEL,
+  guestCancelDecision,
+  maskPhone,
+  type CancelDecision,
+} from "@/lib/guest-booking";
+
+/**
+ * 客人端免登录预约（计划书 §5.1 五步流程、§6.3 同事务建单、§7 价格快照、§10 凭证）。
+ * 服务端从不信任客人端传来的金额：预览与下单都用计价引擎按同一版本价格簿重算，下单时写不可变快照。
+ */
+
+export const FREE = "free";
+
+export type DraftRef = { shopSlug: string; cast: string; start: string };
+
+export type DraftContext = {
+  shop: PublicShopView;
+  /** null = フリー（女の子おまかせ） */
+  cast: { id: string; stageName: string; age: number; isOuen: boolean } | null;
+  start: Date;
+  courses: { courseId: string; name: string; minutes: number; amountYen: number; available: boolean }[];
+  extensions: { minutes: number; amountYen: number }[];
+  nominations: { code: NominationCode; label: string; amountYen: number }[];
+  options: { optionId: string; name: string; amountYen: number; includedFromCourseMinutes: number | null }[];
+  /** 無店舗型：派遣エリア（必选，交通費按勤務店的表）；店舗型：null */
+  dispatchAreas: { id: string; name: string; amountYen: number | null }[] | null;
+  admissionFeeYen: number;
+  extraCostNote: string | null;
+  cancelRule: string;
+  holdMinutes: number;
+  priceBookVersion: number;
+};
+
+type Loaded = {
+  ctx: DraftContext;
+  book: PriceBook;
+  settings: BookingSettings;
+  /** 能接这一格的女孩（指名时只有她本人） */
+  candidates: (minutes: number) => string[];
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type DraftError = "shop_not_found" | "cast_not_found" | "bad_start" | "no_price" | "slot_unavailable";
+
+async function loadDraft(ref: DraftRef, now: Date): Promise<{ ok: true; loaded: Loaded } | { ok: false; error: DraftError }> {
+  const shop = await getPublicShopBySlug(ref.shopSlug);
+  if (!shop) return { ok: false, error: "shop_not_found" };
+  const start = new Date(ref.start);
+  if (Number.isNaN(start.getTime()) || start.getUTCSeconds() !== 0 || start.getUTCMilliseconds() !== 0) {
+    return { ok: false, error: "bad_start" };
+  }
+  const row = (await getShopById(shop.id))!;
+  const [settings, book] = await Promise.all([loadBookingSettings(shop.id), loadEffectivePriceBook(getPool(), shop.id, now)]);
+  if (!book || book.courses.length === 0) return { ok: false, error: "no_price" };
+
+  let cast: DraftContext["cast"] = null;
+  let castIds: string[];
+  if (ref.cast === FREE) {
+    const rows = await query<{ cast_id: string }>(
+      `SELECT sh.cast_id FROM shifts sh JOIN casts c ON c.id = sh.cast_id
+        WHERE sh.shop_id = $1 AND sh.status = 'confirmed' AND c.status = 'active' AND c.profile_public
+          AND sh.period @> $2::timestamptz
+        ORDER BY (c.home_shop_id <> $1), c.sort, c.stage_name`,
+      [shop.id, start],
+    );
+    castIds = rows.map((r) => r.cast_id);
+  } else {
+    if (!UUID_RE.test(ref.cast)) return { ok: false, error: "cast_not_found" };
+    const [c] = await query<{ id: string; stage_name: string; age: number; home_shop_id: string }>(
+      `SELECT c.id, c.stage_name, c.age, c.home_shop_id FROM casts c JOIN shops s ON s.corporation_id = c.corporation_id
+        WHERE c.id = $1 AND s.id = $2 AND c.status = 'active' AND c.profile_public`,
+      [ref.cast, shop.id],
+    );
+    if (!c) return { ok: false, error: "cast_not_found" };
+    cast = { id: c.id, stageName: c.stage_name, age: c.age, isOuen: c.home_shop_id !== shop.id };
+    castIds = [c.id];
+  }
+
+  const web = webWindowFor(row, settings, now, true);
+  const longest =
+    Math.max(...book.courses.map((c) => c.minutes)) + Math.max(0, ...book.extensions.map((e) => e.minutes));
+  const ranges = await loadCastRanges(shop.id, castIds, start, new Date(start.getTime() + longest * 60_000), settings.postBufferMinutes);
+  const candidates = (minutes: number) =>
+    castIds.filter((id) => {
+      const input: SlotInput = {
+        ...ranges.get(id)!,
+        preBufferMinutes: settings.preBufferMinutes,
+        postBufferMinutes: settings.postBufferMinutes,
+        web,
+      };
+      return markFor(start, minutes, input) === "open";
+    });
+
+  const view = toPriceListView(book);
+  const courses = view.courses.map((c) => ({ ...c, available: candidates(c.minutes).length > 0 }));
+  if (!courses.some((c) => c.available)) return { ok: false, error: "slot_unavailable" };
+
+  const nominations = cast
+    ? view.nominations.map((n) => ({ ...n, amountYen: n.amountYen + (book.castFees[cast.id] ?? 0) }))
+    : book.nominations.free !== undefined
+      ? [{ code: "free" as const, label: NOMINATION_LABELS.free, amountYen: book.nominations.free }]
+      : [];
+  if (nominations.length === 0) return { ok: false, error: "no_price" };
+
+  let dispatchAreas: DraftContext["dispatchAreas"] = null;
+  if (shop.businessType === "dispatch") {
+    const areas = await query<{ id: string; name: string }>(
+      `SELECT id, name FROM shop_dispatch_areas WHERE shop_id = $1 ORDER BY sort, name`,
+      [shop.id],
+    );
+    dispatchAreas = areas.map((a) => ({
+      ...a,
+      amountYen: book.areaFees.find((f) => f.dispatchAreaId === a.id)?.amountYen ?? null,
+    }));
+  }
+
+  return {
+    ok: true,
+    loaded: {
+      book,
+      settings,
+      candidates,
+      ctx: {
+        shop,
+        cast,
+        start,
+        courses,
+        extensions: view.extensions,
+        nominations,
+        options: book.options.map((o) => ({
+          optionId: o.optionId,
+          name: o.name,
+          amountYen: o.amountYen,
+          includedFromCourseMinutes: o.includedFromCourseMinutes,
+        })),
+        dispatchAreas,
+        admissionFeeYen: book.admissionFeeYen,
+        extraCostNote: book.extraCostNote,
+        cancelRule: cancelRuleText(settings.guestCancelCutoffMinutes),
+        holdMinutes: settings.holdMinutes,
+        priceBookVersion: book.version,
+      },
+    },
+  };
+}
+
+export async function getDraftContext(ref: DraftRef, now = new Date()) {
+  const r = await loadDraft(ref, now);
+  return r.ok ? { ok: true as const, ctx: r.loaded.ctx } : r;
+}
+
+export type Selection = {
+  courseId: string;
+  extensionMinutes: number;
+  nomination: NominationCode;
+  optionIds: string[];
+  dispatchAreaId: string | null;
+  firstVisit: boolean;
+};
+
+export type PreviewResult =
+  | { ok: true; lines: QuoteLine[]; totalYen: number; priceBookVersion: number }
+  | { ok: false; message: string };
+
+function validateSelection(l: Loaded, s: Selection): string | null {
+  const course = l.ctx.courses.find((c) => c.courseId === s.courseId);
+  if (!course) return "コースを選択してください。";
+  if (l.ctx.cast === null && s.nomination !== "free") return "指名の種類を選び直してください。";
+  if (l.ctx.cast !== null && s.nomination === "free") return "指名の種類を選び直してください。";
+  if (l.ctx.dispatchAreas && !s.dispatchAreaId) return "派遣エリアを選択してください。";
+  if (!l.ctx.dispatchAreas && s.dispatchAreaId) return "派遣エリアは選択できません。";
+  if (l.candidates(course.minutes + s.extensionMinutes).length === 0) {
+    return "この時間からはそのコース（延長）をご予約いただけません。短いコースか別の時間をお選びください。";
+  }
+  return null;
+}
+
+function toQuoteInput(l: Loaded, s: Selection) {
+  return {
+    startAt: l.ctx.start,
+    courseId: s.courseId,
+    nomination: s.nomination,
+    castId: l.ctx.cast?.id ?? null,
+    optionIds: s.optionIds,
+    extensionMinutes: s.extensionMinutes,
+    dispatchAreaId: s.dispatchAreaId,
+    firstVisit: s.firstVisit,
+  };
+}
+
+/** 顶部合计：与下单同一个引擎、同一版本价格簿（不写快照） */
+export async function previewBooking(ref: DraftRef, s: Selection, now = new Date()): Promise<PreviewResult> {
+  const r = await loadDraft(ref, now);
+  if (!r.ok) return { ok: false, message: DRAFT_ERROR_MESSAGES[r.error] };
+  const invalid = validateSelection(r.loaded, s);
+  if (invalid) return { ok: false, message: invalid };
+  try {
+    const q = quote(r.loaded.book, toQuoteInput(r.loaded, s));
+    return { ok: true, lines: q.lines, totalYen: q.totalYen, priceBookVersion: q.priceBookVersion };
+  } catch (e) {
+    if (e instanceof PricingError) return { ok: false, message: "料金を計算できませんでした。選択内容をご確認ください。" };
+    throw e;
+  }
+}
+
+export type Contact = { phone: string; name: string | null; note: string | null };
+
+export type SubmitResult =
+  | {
+      ok: true;
+      bookingRef: string;
+      holdExpiresAt: Date;
+      /** 新建时才有：存进本机 cookie，凭它在本机查看/取消。重复提交为 null */
+      guestToken: string | null;
+      shopName: string;
+      shopPhone: string;
+      castName: string | null;
+      startsAt: Date;
+      totalYen: number;
+    }
+  | { ok: false; message: string };
+
+export const DRAFT_ERROR_MESSAGES: Record<DraftError, string> = {
+  shop_not_found: "店舗が見つかりません。",
+  cast_not_found: "女の子が見つかりません。",
+  bad_start: "ご予約の日時が正しくありません。時間表から選び直してください。",
+  no_price: "現在ネット予約を受け付けていません。お電話でお問い合わせください。",
+  slot_unavailable: "申し訳ありません。その時間はネット予約できなくなりました。時間表から別の時間をお選びください。",
+};
+
+const BOOKING_ERROR_MESSAGES: Partial<Record<BookingErrorCode, string>> = {
+  slot_taken: "申し訳ありません。その時間はたった今ほかのご予約で埋まりました。別の時間をお選びください。",
+  no_shift_at_shop: "出勤予定が変更されたため、その時間はご予約いただけません。",
+  cast_absent: "出勤予定が変更されたため、その時間はご予約いただけません。",
+  cast_not_active: "出勤予定が変更されたため、その時間はご予約いただけません。",
+  cast_paused: "ただいまこの女の子はご予約を受け付けていません。別の女の子・時間をお選びください。",
+  web_closed: "現在ネット予約の受付を停止しています。お電話でお問い合わせください。",
+  too_soon: "開始時刻が近いためネット予約できません。お電話でお問い合わせください。",
+  no_callback_window: "確認のお電話をする時間が取れないため、ネット予約できません。お電話でお問い合わせください。",
+  no_staff_on_duty: "ただいまネット予約の受付時間外です。お電話でお問い合わせください。",
+  area_not_in_shop: "派遣エリアを選び直してください。",
+};
+
+/** 换人时可以继续试下一个的错误（フリー自动分配） */
+const RETRYABLE: BookingErrorCode[] = ["slot_taken", "no_shift_at_shop", "cast_absent", "cast_not_active", "cast_paused"];
+
+/**
+ * 提交仮予約：同一事务内 计价快照 → 内核建单（重验、清过期占位、占枠、生成电话待办）。
+ * フリー：按顺序为能接这一格的女孩逐个尝试（SAVEPOINT），先成功者接单；店方确认时可再改派。
+ */
+export async function submitBooking(
+  ref: DraftRef,
+  s: Selection,
+  contact: Contact,
+  idempotencyKey: string,
+  now = new Date(),
+): Promise<SubmitResult> {
+  // 连点/重发：同一幂等键已建过单 → 原样返回（此时这一格已被自己占用，不能再走空档判定）
+  const [dup] = await query<{
+    booking_no: string;
+    guest_pin: string;
+    hold_expires_at: Date;
+    starts_at: Date;
+    total_yen: number;
+    shop_name: string;
+    shop_phone: string;
+    stage_name: string;
+    nomination_code: string;
+  }>(
+    `SELECT b.booking_no, b.guest_pin, b.hold_expires_at, b.starts_at, q.total_yen, s.name AS shop_name,
+            s.phone AS shop_phone, c.stage_name, q.nomination_code
+       FROM bookings b JOIN shops s ON s.id = b.shop_id JOIN casts c ON c.id = b.cast_id
+       JOIN price_quotes q ON q.id = b.price_quote_id
+      WHERE s.slug = $1 AND b.idempotency_key = $2`,
+    [ref.shopSlug, idempotencyKey],
+  );
+  if (dup) {
+    return {
+      ok: true,
+      bookingRef: formatBookingRef(Number(dup.booking_no), dup.guest_pin),
+      holdExpiresAt: dup.hold_expires_at,
+      guestToken: null,
+      shopName: dup.shop_name,
+      shopPhone: dup.shop_phone,
+      castName: dup.nomination_code === "free" ? null : dup.stage_name,
+      startsAt: dup.starts_at,
+      totalYen: dup.total_yen,
+    };
+  }
+  const r = await loadDraft(ref, now);
+  if (!r.ok) return { ok: false, message: DRAFT_ERROR_MESSAGES[r.error] };
+  const l = r.loaded;
+  const invalid = validateSelection(l, s);
+  if (invalid) return { ok: false, message: invalid };
+  const course = l.ctx.courses.find((c) => c.courseId === s.courseId)!;
+  const minutes = course.minutes + s.extensionMinutes;
+  const endsAt = new Date(l.ctx.start.getTime() + minutes * 60_000);
+  const candidates = l.ctx.cast ? [l.ctx.cast.id] : l.candidates(minutes);
+
+  try {
+    return await withTransaction(async (c) => {
+      await setActor(c, { id: null, role: "guest", source: "web" });
+      const q = await createPriceQuote(c, l.ctx.shop.id, toQuoteInput(l, s), { at: now });
+      let lastError: BookingError | null = null;
+      for (const castId of candidates) {
+        await c.query("SAVEPOINT try_cast");
+        try {
+          const hold = await createHold(c, {
+            shopId: l.ctx.shop.id,
+            castId,
+            startsAt: l.ctx.start,
+            endsAt,
+            channel: "web",
+            phone: contact.phone,
+            customerName: contact.name,
+            note: contact.note,
+            priceQuoteId: q.id,
+            idempotencyKey,
+          });
+          await c.query("RELEASE SAVEPOINT try_cast");
+          const [b] = (
+            await c.query<{ guest_pin: string; total_yen: number }>(
+              `SELECT b.guest_pin, q.total_yen FROM bookings b JOIN price_quotes q ON q.id = b.price_quote_id WHERE b.id = $1`,
+              [hold.bookingId],
+            )
+          ).rows;
+          return {
+            ok: true as const,
+            bookingRef: formatBookingRef(hold.bookingNo, b.guest_pin),
+            holdExpiresAt: hold.holdExpiresAt,
+            guestToken: hold.guestToken,
+            shopName: l.ctx.shop.name,
+            shopPhone: l.ctx.shop.phone,
+            castName: l.ctx.cast?.stageName ?? null,
+            startsAt: l.ctx.start,
+            totalYen: b.total_yen,
+          };
+        } catch (e) {
+          await c.query("ROLLBACK TO SAVEPOINT try_cast");
+          if (e instanceof BookingError && RETRYABLE.includes(e.code) && !l.ctx.cast) {
+            lastError = e;
+            continue;
+          }
+          throw e;
+        }
+      }
+      throw lastError ?? new BookingError("slot_taken", "FS001", "no candidate");
+    });
+  } catch (e) {
+    if (e instanceof BookingError) {
+      return { ok: false, message: BOOKING_ERROR_MESSAGES[e.code] ?? "ご予約を受け付けできませんでした。お電話でお問い合わせください。" };
+    }
+    if (e instanceof PricingError) return { ok: false, message: "料金を計算できませんでした。選択内容をご確認ください。" };
+    throw e;
+  }
+}
+
+// ───────────────────────── 免登录查询 / 取消 ─────────────────────────
+
+export type GuestBookingView = {
+  bookingRef: string;
+  status: BookingStatus;
+  statusLabel: string;
+  shop: { name: string; slug: string; phone: string; dayCutoffHour: number };
+  /** null = フリー（おまかせ） */
+  castName: string | null;
+  startsAt: Date;
+  endsAt: Date;
+  lines: QuoteLine[];
+  totalYen: number;
+  holdExpiresAt: Date | null;
+  phoneMasked: string;
+  cancel: CancelDecision;
+  cancelRule: string;
+};
+
+type BookingRow = {
+  id: string;
+  booking_no: string;
+  guest_pin: string;
+  status: BookingStatus;
+  starts_at: Date;
+  ends_at: Date;
+  hold_expires_at: Date | null;
+  customer_phone: string;
+  shop_name: string;
+  shop_slug: string;
+  shop_phone: string;
+  day_cutoff_hour: number;
+  stage_name: string;
+  nomination_code: NominationCode;
+  lines: QuoteLine[];
+  total_yen: number;
+  cutoff: number;
+  db_now: Date;
+};
+
+const VIEW_SQL = `
+  SELECT b.id, b.booking_no, b.guest_pin, b.status, b.starts_at, b.ends_at, b.hold_expires_at, b.customer_phone,
+         s.name AS shop_name, s.slug AS shop_slug, s.phone AS shop_phone, s.day_cutoff_hour, c.stage_name,
+         q.nomination_code, q.lines, q.total_yen, st.guest_cancel_cutoff_minutes AS cutoff, clock_timestamp() AS db_now
+    FROM bookings b
+    JOIN shops s ON s.id = b.shop_id
+    JOIN casts c ON c.id = b.cast_id
+    JOIN price_quotes q ON q.id = b.price_quote_id
+    JOIN booking_shop_settings st ON st.shop_id = b.shop_id`;
+
+function toView(r: BookingRow): GuestBookingView {
+  return {
+    bookingRef: formatBookingRef(Number(r.booking_no), r.guest_pin),
+    status: r.status,
+    statusLabel: GUEST_STATUS_LABEL[r.status],
+    shop: { name: r.shop_name, slug: r.shop_slug, phone: r.shop_phone, dayCutoffHour: r.day_cutoff_hour },
+    castName: r.nomination_code === "free" ? null : r.stage_name,
+    startsAt: r.starts_at,
+    endsAt: r.ends_at,
+    lines: r.lines,
+    totalYen: r.total_yen,
+    holdExpiresAt: r.hold_expires_at,
+    phoneMasked: maskPhone(r.customer_phone),
+    cancel: guestCancelDecision(
+      { status: r.status, startsAt: r.starts_at, holdExpiresAt: r.hold_expires_at },
+      r.cutoff,
+      r.db_now,
+    ),
+    cancelRule: cancelRuleText(r.cutoff),
+  };
+}
+
+/** 失败限流：同一予約番号 24 小时 5 次、同一来源 1 小时 20 次 */
+export const LOOKUP_LIMITS = { perBooking: 5, perBookingHours: 24, perClient: 20, perClientHours: 1 };
+
+export const clientKeyOf = (ip: string | null) => (ip ? createHash("sha256").update(`fengsu-lookup:${ip}`).digest() : null);
+
+export type Credential =
+  | { kind: "ref"; bookingNo: number; pin: string; last4: string; clientKey: Buffer | null }
+  | { kind: "token"; token: string };
+
+export type LookupResult = { ok: true; view: GuestBookingView } | { ok: false; error: "not_found" | "locked" };
+
+async function isLocked(db: Pick<PoolClient, "query">, bookingNo: number, clientKey: Buffer | null): Promise<boolean> {
+  const { rows } = await db.query<{ by_booking: number; by_client: number }>(
+    `SELECT (SELECT count(*)::int FROM guest_lookup_failures
+              WHERE booking_no = $1 AND at > clock_timestamp() - make_interval(hours => $3)) AS by_booking,
+            (SELECT count(*)::int FROM guest_lookup_failures
+              WHERE $2::bytea IS NOT NULL AND client_key = $2 AND at > clock_timestamp() - make_interval(hours => $4)) AS by_client`,
+    [bookingNo, clientKey, LOOKUP_LIMITS.perBookingHours, LOOKUP_LIMITS.perClientHours],
+  );
+  return rows[0].by_booking >= LOOKUP_LIMITS.perBooking || rows[0].by_client >= LOOKUP_LIMITS.perClient;
+}
+
+/** 按凭证找预约（forUpdate 时锁行）。予約番号凭证会先查限流、失败记一次。 */
+async function findByCredential(
+  db: Pick<PoolClient, "query">,
+  cred: Credential,
+  forUpdate: boolean,
+): Promise<LookupResult & { id?: string }> {
+  const lock = forUpdate ? " FOR UPDATE OF b" : "";
+  if (cred.kind === "token") {
+    const { rows } = await db.query<BookingRow>(`${VIEW_SQL} WHERE b.guest_token_hash = $1${lock}`, [hashGuestToken(cred.token)]);
+    return rows[0] ? { ok: true, view: toView(rows[0]), id: rows[0].id } : { ok: false, error: "not_found" };
+  }
+  if (await isLocked(db, cred.bookingNo, cred.clientKey)) return { ok: false, error: "locked" };
+  const { rows } = await db.query<BookingRow>(
+    `${VIEW_SQL} WHERE b.booking_no = $1 AND b.guest_pin = $2 AND b.customer_phone_last4 = $3${lock}`,
+    [cred.bookingNo, cred.pin, cred.last4],
+  );
+  if (rows[0]) return { ok: true, view: toView(rows[0]), id: rows[0].id };
+  await db.query(`INSERT INTO guest_lookup_failures (booking_no, client_key) VALUES ($1, $2)`, [cred.bookingNo, cred.clientKey]);
+  return { ok: false, error: "not_found" };
+}
+
+export async function lookupBooking(cred: Credential): Promise<LookupResult> {
+  const r = await findByCredential(getPool(), cred, false);
+  return r.ok ? { ok: true, view: r.view } : r;
+}
+
+/** 本机 cookie 里保存的凭证 → 预约列表（新的在前） */
+export async function listBookingsByTokens(tokens: string[]): Promise<GuestBookingView[]> {
+  if (tokens.length === 0) return [];
+  const rows = await query<BookingRow>(`${VIEW_SQL} WHERE b.guest_token_hash = ANY($1::bytea[]) ORDER BY b.created_at DESC`, [
+    tokens.map(hashGuestToken),
+  ]);
+  return rows.map(toView);
+}
+
+export type CancelResult = { ok: true; view: GuestBookingView } | { ok: false; message: string };
+
+/** 客人网页取消：锁行 → 以数据库时间判规则 → 内核 terminate（审计记 guest/web）。 */
+export async function cancelBooking(cred: Credential): Promise<CancelResult> {
+  return withTransaction(async (c) => {
+    const found = await findByCredential(c, cred, true);
+    if (!found.ok) {
+      return {
+        ok: false as const,
+        message: found.error === "locked" ? LOCKED_MESSAGE : NOT_FOUND_MESSAGE,
+      };
+    }
+    const { view, id } = found;
+    if (!view.cancel.ok) {
+      return {
+        ok: false as const,
+        message:
+          view.cancel.reason === "too_late"
+            ? `ご予約開始の直前のため、このサイトからはキャンセルできません。お手数ですがお店（${view.shop.phone}）へお電話ください。`
+            : "このご予約はキャンセルできる状態ではありません。",
+      };
+    }
+    await setActor(c, { id: null, role: "guest", source: "web" });
+    await terminate(c, id!, "cancelled_by_customer", "お客様がWebでキャンセル");
+    const after = await findByCredential(c, cred, false);
+    return { ok: true as const, view: after.ok ? after.view : { ...view, status: "cancelled_by_customer", statusLabel: GUEST_STATUS_LABEL.cancelled_by_customer } };
+  });
+}
+
+export const NOT_FOUND_MESSAGE = "ご予約が見つかりません。予約番号と電話番号の下4桁をご確認ください。";
+export const LOCKED_MESSAGE = "入力の誤りが続いたため、しばらく照会できません。お急ぎの場合はお店へお電話ください。";

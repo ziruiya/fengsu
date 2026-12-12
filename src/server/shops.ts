@@ -22,6 +22,8 @@ export type ShopRow = {
   accepting_reservations: boolean;
   is_public: boolean;
   show_ouen_badge: boolean;
+  area_slug: string | null;
+  genre_slug: string | null;
 };
 
 /** 前台可见的店铺信息。地址/派遣エリア只由 business_type 推导（业态开关）。 */
@@ -46,6 +48,9 @@ export type PublicShopView = {
   acceptingReservations: boolean;
   /** 本店前台是否给応援女孩打「応援」标记（管理端开关，默认显示） */
   showOuenBadge: boolean;
+  /** エリア着陆页 /area/<areaSlug>（null = 未设定） */
+  areaSlug: string | null;
+  genreSlug: string | null;
 };
 
 export const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
@@ -81,12 +86,14 @@ export function toPublicShopView(shop: ShopRow, dispatchAreas: string[]): Public
     slotMinutes: shop.slot_minutes,
     acceptingReservations: shop.accepting_reservations,
     showOuenBadge: shop.show_ouen_badge,
+    areaSlug: shop.area_slug,
+    genreSlug: shop.genre_slug,
   };
 }
 
 const SHOP_COLUMNS = `s.id, s.corporation_id, s.slug, s.name, s.genre, s.prefecture, s.city, s.area_label,
   s.phone, s.business_type, s.public_address, s.open_minute, s.close_minute, s.day_cutoff_hour,
-  s.slot_minutes, s.accepting_reservations, s.is_public, s.show_ouen_badge`;
+  s.slot_minutes, s.accepting_reservations, s.is_public, s.show_ouen_badge, s.area_slug, s.genre_slug`;
 
 async function dispatchAreasByShop(shopIds: string[]): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();

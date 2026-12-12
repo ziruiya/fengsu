@@ -1,0 +1,294 @@
+import "server-only";
+import { query, getPool } from "../db";
+import { loadEffectivePriceBook } from "../pricing/repo";
+import { basePrice, NOMINATION_CODES, type PriceBook } from "../pricing/engine";
+import { markFor, shopMark, type Range, type ShopMark, type SlotInput, type SlotMark, type WebWindow } from "@/lib/availability";
+import { addDays, businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/tokyo";
+import type { ShopRow } from "../shops";
+
+/**
+ * 客人端时间表的数据装配（计划书 §1.1 时间表网格、§6 空档、§15.3 跨店按店分段）。
+ * 「有出勤」≠「可预约」：空档 = cast_free_ranges（全连锁一本账），再叠加新单自身的前后缓冲与网页接单条件。
+ */
+
+export type BookingSettings = {
+  holdMinutes: number;
+  minPrepMinutes: number;
+  minCallbackWindowMinutes: number;
+  preBufferMinutes: number;
+  postBufferMinutes: number;
+  staffedFromMinute: number | null;
+  staffedToMinute: number | null;
+  guestCancelCutoffMinutes: number;
+};
+
+type TimetableShop = Pick<
+  ShopRow,
+  "id" | "open_minute" | "close_minute" | "day_cutoff_hour" | "slot_minutes" | "accepting_reservations"
+>;
+
+export async function loadBookingSettings(shopId: string): Promise<BookingSettings> {
+  const [r] = await query<{
+    hold_minutes: number;
+    min_prep_minutes: number;
+    min_callback_window_minutes: number;
+    pre_buffer_minutes: number;
+    post_buffer_minutes: number;
+    staffed_from_minute: number | null;
+    staffed_to_minute: number | null;
+    guest_cancel_cutoff_minutes: number;
+  }>(`SELECT * FROM booking_shop_settings WHERE shop_id = $1`, [shopId]);
+  if (!r) throw new Error(`booking settings missing for shop ${shopId}`);
+  return {
+    holdMinutes: r.hold_minutes,
+    minPrepMinutes: r.min_prep_minutes,
+    minCallbackWindowMinutes: r.min_callback_window_minutes,
+    preBufferMinutes: r.pre_buffer_minutes,
+    postBufferMinutes: r.post_buffer_minutes,
+    staffedFromMinute: r.staffed_from_minute,
+    staffedToMinute: r.staffed_to_minute,
+    guestCancelCutoffMinutes: r.guest_cancel_cutoff_minutes,
+  };
+}
+
+/** 网页接单窗口：与内核 booking_create_hold 同口径（值班时段取「此刻所在营业日」的值班区间）。 */
+export function webWindowFor(shop: TimetableShop, st: BookingSettings, now: Date, hasPriceBook: boolean): WebWindow {
+  const day = businessDateOf(now, shop.day_cutoff_hour);
+  const from = fromBusinessMinutes(day, st.staffedFromMinute ?? shop.open_minute);
+  const to = fromBusinessMinutes(day, st.staffedToMinute ?? shop.close_minute);
+  const staffed = shop.accepting_reservations && hasPriceBook && now >= from && now < to;
+  return {
+    now,
+    minPrepMinutes: st.minPrepMinutes,
+    holdMinutes: st.holdMinutes,
+    minCallbackWindowMinutes: st.minCallbackWindowMinutes,
+    staffedTo: staffed ? to : null,
+  };
+}
+
+/** 本店最短コース（○ 判定按「至少能约最短コース」） */
+export function shortestCourseMinutes(book: PriceBook | null): number | null {
+  if (!book || book.courses.length === 0) return null;
+  return Math.min(...book.courses.map((c) => c.minutes));
+}
+
+/** 指定女孩们在本店、某区间内的空档与（全连锁）占用。 */
+export async function loadCastRanges(
+  shopId: string,
+  castIds: string[],
+  from: Date,
+  to: Date,
+  postBufferMinutes: number,
+): Promise<Map<string, { free: Range[]; busy: Range[] }>> {
+  const map = new Map<string, { free: Range[]; busy: Range[] }>();
+  for (const id of castIds) map.set(id, { free: [], busy: [] });
+  if (castIds.length === 0) return map;
+  // 缓冲可伸出班次，占用要多取一段
+  const padFrom = new Date(from.getTime() - 6 * 3600_000);
+  const padTo = new Date(to.getTime() + 6 * 3600_000);
+  const [free, busy] = await Promise.all([
+    query<{ cast_id: string; lo: Date; hi: Date }>(
+      `SELECT c AS cast_id, lower(r) AS lo, upper(r) AS hi
+         FROM unnest($1::uuid[]) AS c, unnest(cast_free_ranges(c, $2, tstzrange($3, $4, '[)'))) AS r`,
+      [castIds, shopId, from, to],
+    ),
+    // 派遣中/接客中且已过预计结束：未确认结束不当作「马上可约」（§6.6），先按「现在＋整理缓冲＋一格」占着
+    query<{ cast_id: string; lo: Date; hi: Date }>(
+      `SELECT cast_id, lower(occupied) AS lo,
+              CASE WHEN status IN ('dispatched', 'in_service')
+                   THEN greatest(upper(occupied), now() + make_interval(mins => $4 + 30))
+                   ELSE upper(occupied) END AS hi
+         FROM bookings
+        WHERE cast_id = ANY($1::uuid[]) AND booking_status_occupies(status) AND occupied && tstzrange($2, $3, '[)')
+       UNION ALL
+       SELECT cast_id, lower(period), upper(period) FROM cast_absences
+        WHERE cast_id = ANY($1::uuid[]) AND lifted_at IS NULL AND period && tstzrange($2, $3, '[)')`,
+      [castIds, padFrom, padTo, postBufferMinutes],
+    ),
+  ]);
+  for (const r of free) map.get(r.cast_id)?.free.push({ from: r.lo, to: r.hi });
+  for (const r of busy) map.get(r.cast_id)?.busy.push({ from: r.lo, to: r.hi });
+  return map;
+}
+
+export type SlotCell = { start: Date; mark: SlotMark };
+export type ShopSlotRow = { start: Date; mark: ShopMark; openCount: number };
+
+export type ShopDayTimetable = {
+  date: string;
+  slots: ShopSlotRow[];
+  /** 女孩 → 当天本店各格 */
+  byCast: Map<string, SlotCell[]>;
+  webOpenNow: boolean;
+};
+
+/** 店铺级时间表：营业时间内每格，统计可约人数（◎○△TEL-）。 */
+export async function getShopDayTimetable(shop: TimetableShop, date: string, now: Date): Promise<ShopDayTimetable> {
+  const [st, book] = await Promise.all([loadBookingSettings(shop.id), loadEffectivePriceBook(getPool(), shop.id, now)]);
+  const minutes = shortestCourseMinutes(book);
+  const web = webWindowFor(shop, st, now, minutes !== null);
+  const starts = businessSlots(shop.open_minute, shop.close_minute, shop.slot_minutes).map((m) =>
+    fromBusinessMinutes(date, m),
+  );
+  const dayFrom = fromBusinessMinutes(date, shop.open_minute);
+  const dayTo = fromBusinessMinutes(date, shop.close_minute);
+  const casts = await query<{ cast_id: string }>(
+    `SELECT DISTINCT sh.cast_id FROM shifts sh JOIN casts c ON c.id = sh.cast_id
+      WHERE sh.shop_id = $1 AND sh.status = 'confirmed' AND c.status = 'active' AND c.profile_public
+        AND sh.period && tstzrange($2, $3, '[)')`,
+    [shop.id, dayFrom, dayTo],
+  );
+  const ranges = await loadCastRanges(shop.id, casts.map((c) => c.cast_id), dayFrom, dayTo, st.postBufferMinutes);
+  const byCast = new Map<string, SlotCell[]>();
+  for (const [castId, r] of ranges) {
+    const input: SlotInput = { ...r, preBufferMinutes: st.preBufferMinutes, postBufferMinutes: st.postBufferMinutes, web };
+    byCast.set(
+      castId,
+      starts.map((start) => ({ start, mark: minutes === null ? "none" : markFor(start, minutes, input) })),
+    );
+  }
+  const slots = starts.map((start, i) => {
+    const marks = [...byCast.values()].map((cells) => cells[i].mark);
+    return { start, mark: shopMark(marks), openCount: marks.filter((m) => m === "open").length };
+  });
+  return { date, slots, byCast, webOpenNow: web.staffedTo !== null };
+}
+
+export type CastSegment = {
+  shop: { id: string; slug: string; name: string; isOuen: boolean };
+  shiftFrom: Date;
+  shiftTo: Date;
+  cells: SlotCell[];
+};
+
+/**
+ * 女孩个人页时间表：某营业日她在各店的班次，按店铺分段（同日可能上午 A 店、晚上 B 店，§15.3），
+ * 每段只列该店班次内的格子。营业日按各店自己的切换时刻判定。
+ */
+export async function getCastDaySegments(castId: string, date: string, now: Date): Promise<CastSegment[]> {
+  const shifts = await query<{
+    shop_id: string;
+    slug: string;
+    name: string;
+    is_ouen: boolean;
+    lo: Date;
+    hi: Date;
+    open_minute: number;
+    close_minute: number;
+    day_cutoff_hour: number;
+    slot_minutes: number;
+    accepting_reservations: boolean;
+  }>(
+    `SELECT s.id AS shop_id, s.slug, s.name, sh.is_ouen, lower(sh.period) AS lo, upper(sh.period) AS hi,
+            s.open_minute, s.close_minute, s.day_cutoff_hour, s.slot_minutes, s.accepting_reservations
+       FROM shifts sh JOIN shops s ON s.id = sh.shop_id
+      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND s.is_public
+        AND to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => s.day_cutoff_hour), 'YYYY-MM-DD') = $2
+      ORDER BY lower(sh.period)`,
+    [castId, date],
+  );
+  const out: CastSegment[] = [];
+  for (const sh of shifts) {
+    const shop: TimetableShop = {
+      id: sh.shop_id,
+      open_minute: sh.open_minute,
+      close_minute: sh.close_minute,
+      day_cutoff_hour: sh.day_cutoff_hour,
+      slot_minutes: sh.slot_minutes,
+      accepting_reservations: sh.accepting_reservations,
+    };
+    const [st, book] = await Promise.all([loadBookingSettings(sh.shop_id), loadEffectivePriceBook(getPool(), sh.shop_id, now)]);
+    const minutes = shortestCourseMinutes(book);
+    const web = webWindowFor(shop, st, now, minutes !== null);
+    const ranges = (await loadCastRanges(sh.shop_id, [castId], sh.lo, sh.hi, st.postBufferMinutes)).get(castId)!;
+    const input: SlotInput = { ...ranges, preBufferMinutes: st.preBufferMinutes, postBufferMinutes: st.postBufferMinutes, web };
+    const cells = businessSlots(sh.open_minute, sh.close_minute, sh.slot_minutes)
+      .map((m) => fromBusinessMinutes(date, m))
+      .filter((start) => start >= sh.lo && start < sh.hi)
+      .map((start) => ({ start, mark: minutes === null ? ("none" as const) : markFor(start, minutes, input) }));
+    out.push({
+      shop: { id: sh.shop_id, slug: sh.slug, name: sh.name, isOuen: sh.is_ouen },
+      shiftFrom: sh.lo,
+      shiftTo: sh.hi,
+      cells,
+    });
+  }
+  return out;
+}
+
+/** 客人端状态徽章：由班表＋预约推导，不人工维护（§1.1 即ヒメ、§6.6） */
+export type CastBadge =
+  | { kind: "working" }
+  | { kind: "next"; at: Date }
+  | { kind: "tel" }
+  | { kind: "closed" }
+  | { kind: "off"; nextDate: string | null };
+
+/** 「工作中」的前台文案（需求方要求显性显示，文案可调） */
+export const WORKING_LABEL = "ご案内中";
+
+/** 派遣中/接客中的女孩（全连锁：她在别店接客，本店也显示工作中） */
+export async function loadWorkingCastIds(castIds: string[]): Promise<Set<string>> {
+  if (castIds.length === 0) return new Set();
+  const rows = await query<{ cast_id: string }>(
+    `SELECT DISTINCT cast_id FROM bookings
+      WHERE cast_id = ANY($1::uuid[]) AND status IN ('dispatched', 'in_service') AND starts_at <= now() + interval '1 hour'`,
+    [castIds],
+  );
+  return new Set(rows.map((r) => r.cast_id));
+}
+
+/** 本店今日的徽章：工作中 > 次回 HH:MM～ > TEL > 受付終了（今日有班但已无空档）> 休み（附下次出勤日） */
+export async function getShopCastBadges(
+  shop: TimetableShop,
+  castIds: string[],
+  now: Date,
+  today: ShopDayTimetable,
+): Promise<Map<string, CastBadge>> {
+  const working = await loadWorkingCastIds(castIds);
+  const off = castIds.filter((id) => !today.byCast.has(id));
+  const nextDates = new Map<string, string>();
+  if (off.length) {
+    const rows = await query<{ cast_id: string; d: string }>(
+      `SELECT sh.cast_id,
+              min(to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => $3), 'YYYY-MM-DD')) AS d
+         FROM shifts sh
+        WHERE sh.shop_id = $1 AND sh.cast_id = ANY($2::uuid[]) AND sh.status = 'confirmed' AND lower(sh.period) > now()
+          AND lower(sh.period) < now() + interval '14 days'
+        GROUP BY sh.cast_id`,
+      [shop.id, off, shop.day_cutoff_hour],
+    );
+    for (const r of rows) nextDates.set(r.cast_id, r.d);
+  }
+  const out = new Map<string, CastBadge>();
+  for (const id of castIds) {
+    const cells = today.byCast.get(id);
+    if (working.has(id)) out.set(id, { kind: "working" });
+    else if (!cells) out.set(id, { kind: "off", nextDate: nextDates.get(id) ?? null });
+    else {
+      const open = cells.find((c) => c.mark === "open");
+      if (open) out.set(id, { kind: "next", at: open.start });
+      else if (cells.some((c) => c.mark === "tel")) out.set(id, { kind: "tel" });
+      else out.set(id, { kind: "closed" });
+    }
+  }
+  return out;
+}
+
+/**
+ * 「基本料金 ○円～」＝最安コース＋最便宜的指名料＋特別指名料（CH 2026-11 口径），
+ * 用计价引擎 basePrice 计算——与下单计价同源（§0-3）。
+ */
+export function fromPriceYen(book: PriceBook | null, castId: string): number | null {
+  if (!book || book.courses.length === 0) return null;
+  const codes = NOMINATION_CODES.filter((c) => c !== "free" && book.nominations[c] !== undefined);
+  if (codes.length === 0) return null;
+  const prices = book.courses.flatMap((c) => codes.map((code) => basePrice(book, { courseId: c.courseId, nomination: code, castId })));
+  return Math.min(...prices);
+}
+
+/** 7 天日期（营业日） */
+export function weekDates(now: Date, cutoffHour: number): string[] {
+  const today = businessDateOf(now, cutoffHour);
+  return Array.from({ length: 7 }, (_, i) => addDays(today, i));
+}

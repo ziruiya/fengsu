@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+
+/**
+ * 站点级 SEO 配置（计划书 §14.1）。全部走环境变量，改配置不改代码：
+ * - SITE_INDEXABLE=true 才允许搜索引擎收录公开页（默认 false：试点期全站 noindex、robots 全禁）。
+ *   robots.txt 在构建时生成，切换后需重新构建/部署。
+ * - APP_BASE_URL：正本域名（canonical / sitemap / JSON-LD 的绝对 URL；www/非 www、http/https 只留这一个）。
+ * - SITE_NAME：集团站名（title 后缀）。
+ */
+export const SITE_NAME = process.env.SITE_NAME || "テストグループ（開発環境）";
+
+export function siteIndexable(): boolean {
+  return process.env.SITE_INDEXABLE === "true";
+}
+
+export function baseUrl(): URL {
+  return new URL(process.env.APP_BASE_URL || "http://localhost:3000");
+}
+
+export function absoluteUrl(path: string): string {
+  return new URL(path, baseUrl()).toString();
+}
+
+/** 公开内容页：开关打开才 index；预约流程/查询/管理/女孩端/登录一律 noindex（14.1.4） */
+export const publicRobots = (): Metadata["robots"] =>
+  siteIndexable() ? { index: true, follow: true } : { index: false, follow: false };
+export const privateRobots: Metadata["robots"] = { index: false, follow: false };
+
+/** 不对外收录的路径（robots.txt 与 sitemap 共用） */
+export const PRIVATE_PATHS = ["/admin", "/cast", "/login", "/reserve", "/reservation"];
+
+/** 公开页的 metadata：唯一 title、description、canonical（筛选参数页 canonical 到正本页，14.1.8） */
+export function publicMetadata(input: { title: string; description: string; path: string }): Metadata {
+  return {
+    title: input.title,
+    description: input.description,
+    alternates: { canonical: input.path },
+    robots: publicRobots(),
+    openGraph: { title: input.title, description: input.description, url: input.path, siteName: SITE_NAME, locale: "ja_JP", type: "website" },
+  };
+}
+
+/** JSON-LD 序列化：把 < 转义，防止数据里的字符串闭合 script 标签 */
+export function jsonLdString(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}
