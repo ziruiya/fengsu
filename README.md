@@ -3,20 +3,23 @@
 日本风俗连锁店自有预约网站（客户项目，私有仓库）。
 
 三端构成（同一个应用，按角色分路由，见计划书第 3 节「单体 Web 应用」）：
-- **客人端**（`src/app/(public)`）：年龄确认 → 选店铺 → 店铺页（出勤、料金、店舗情報）→ 女孩个人页 →（预约流程由预约内核串实现）免登录预约，最后一步必填电话。
+- **客人端**（`src/app/(public)`）：年龄确认 → 选店铺 → 店铺页（出勤含応援、料金、店舗情報）→ 女孩个人页（全连锁一个，`/girl/[id]`，按日期标明各店出勤）→（预约流程由预约内核串实现）免登录预约，最后一步必填电话。
 - **管理端**（`src/app/admin`）：按店铺隔离的台账入口、7 日出勤表（含申请中）；预约台账/电话确认/派单/报表后续接入。
 - **女孩端**（`src/app/cast`）：本人跨店班表；出勤申请、暂停接单、任务、报酬后续接入。
 - **服务端**（`src/server`）与**数据库迁移**（`db/migrations`）：店铺/女孩/班表/商品目录/账号角色/审计，以及数据库层的不变量约束。
 
 ## 施工正本
 
-施工前必读：[docs/construction-plan.md](docs/construction-plan.md)（v1.1）。试点店与测试数据：[docs/pilot-shops.md](docs/pilot-shops.md)。
+施工前必读：[docs/construction-plan.md](docs/construction-plan.md)（v1.2）。试点店与测试数据：[docs/pilot-shops.md](docs/pilot-shops.md)。
+
+设计文档：[预约内核](docs/booking-kernel.md)・[计价引擎](docs/pricing.md)・[跨店派遣（応援）数据模型](docs/cross-shop-dispatch.md)・[管理端设计稿](docs/admin-console.md)。
 
 要点（与计划书冲突时以计划书为准）：
 1. 网站/电话/现场接单共用同一本预约台账，禁止第二套账。
 2. 客人提交＝仮予約；管理方电话确认后才确定；未确定不许派遣。
 3. 价格只许一处维护，展示价与计价同源同版本。
 4. 占位、超时释放、双约防护按计划书第 6 节实现（事务＋区间重叠约束）。
+5. 女孩一人一身份，所属店只是属性；班次带勤務店，可用性全连锁一本账（计划书第 15 节）。
 
 ## 技术选型与理由
 
@@ -60,6 +63,9 @@ src/app/login/        店员/女孩登录
 src/lib/time/         东京时区与 30 小时制
 src/lib/auth/         会话与鉴权（DAL，仅服务端）
 src/server/           数据访问、角色规则、种子
+src/server/booking/   预约内核入口
+src/server/pricing/   计价引擎
+src/server/dispatch/  班次审批（応援双店长）、请假停工、店员待办、结算与报表、空档
 tests/unit/           纯函数单测
 tests/db/             连 PostgreSQL 的集成测试
 ```

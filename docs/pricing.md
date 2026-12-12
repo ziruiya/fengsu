@@ -13,7 +13,6 @@
 |---|---|---|
 | `price_book_courses` | コース料金 | 税込円 |
 | `price_book_nominations` | 指名料 | 默认四分类 free/photo/net/main；free 可为负数＝フリー割引 |
-| `price_book_cast_fees` | 特別指名料 | 逐女孩；指名时在指名料之上加算，フリー不加 |
 | `price_book_options` | オプション | 单项价；`included_from_course_minutes` 以上的コース 0 円（コース込み） |
 | `price_book_extensions` | 延長 | 按分钟档（15/30 等），未定价的档拒绝 |
 | `price_book_time_surcharges` | 时间带加价 | 按**开始时刻**所在营业日的 30 小时制分钟判定 `[from, to)`；`all/weekday/weekend_holiday`；多条命中全部加算 |
@@ -22,13 +21,15 @@
 | `price_books.admission_fee_yen` | 入会金 | 客人申报初回时加算 |
 | `price_books.extra_cost_note` | ホテル代等 | 只做「别途」明示，不计入总额 |
 
-- `price_quotes`：下单时写入的不可变价格快照（版本 id + 版本号 + 引擎版本 + 输入 + 行明细 + 总额），只能引用已发布版本，禁止 UPDATE/DELETE。
+- **特別指名料跟人走**（计划书 §15.4）：不在店铺价格簿里，而在人级表 `cast_special_fees`（`cast_id`、`amount_yen`、`effective_from`，只追加）。她在哪家店出勤都是同一个价；指名时在指名料之上加算，フリー不加。改价＝`addCastSpecialFee` 追加一行。0006 已把旧的 `price_book_cast_fees` 迁过来并删除。
+- **其余价格跟勤務店走**：応援日用勤務店的价格簿（快照的 `shop_id` 必须等于预约的 `shop_id`）。
+- `price_quotes`：下单时写入的不可变价格快照（版本 id + 版本号 + 引擎版本 + 输入 + 行明细 + 总额；指名女孩记 `cast_id`，所用特別指名料记 `cast_special_fee_id`），只能引用已发布版本，禁止 UPDATE/DELETE。
 
 ## 计算（src/server/pricing）
 
 - `engine.ts`：纯函数。`baseLines`（コース＋指名料＋特別指名料）是展示价与计价共用的那一段；`quote` 在其上加时间带/オプション/延長/交通費/入会金。全部整数円加法，无舍入；总额为负报错。未定价的项目一律报错，不静默按 0 円。
 - `display.ts`：店铺页料金表与女孩页「コース×指名」表，金额全部来自 `basePrice`。
-- `repo.ts`：读价格簿、`createPriceQuote(client, shopId, input)`。
+- `repo.ts`：读价格簿（同时按同一时刻装入人级特別指名料）、`createPriceQuote(client, shopId, input)`、`addCastSpecialFee`。
 
 ## 给预约内核的接口
 
@@ -36,6 +37,6 @@
 
 ## 待客户拍板（按默认施工）
 
-- §12-4 指名料分类与特別指名料定价权：当前按默认四分类＋逐女孩特別指名料。定版后改数据或扩 `code` 的 CHECK，不改计价逻辑。
+- §12-4 指名料分类与特別指名料定价权：当前按默认四分类＋逐女孩特別指名料（人级，跟人走，§15.4 默认口径）。定版后改数据或扩 `code` 的 CHECK，不改计价逻辑。
 - 版本取「下单时刻」生效的版本（客人看到的价＝快照里的价）；时间带按预约开始时刻判定。若客户要求「按服务日的价格版本」需另议。
 - 税：现按税込整数円表示与计算；如需税抜表示/端数规则，待定。

@@ -1,16 +1,21 @@
 import { displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import type { CastWeekRow } from "@/server/shops";
 
-/** 7 日出勤表：女孩一行、营业日一列，时间按 30 小时制显示（客人端与管理端同构）。 */
+/**
+ * 7 日出勤表：女孩一行、营业日一列，时间按 30 小时制显示（客人端与管理端同构）。
+ * 只含本店（勤務店）的班次；応援女孩按店铺开关显示「応援」标记。
+ */
 export function WeekBoard({
   dates,
   casts,
   showRequested = false,
+  showOuenBadge = true,
   castHref,
 }: {
   dates: string[];
   casts: CastWeekRow[];
   showRequested?: boolean;
+  showOuenBadge?: boolean;
   castHref?: (c: CastWeekRow) => string;
 }) {
   return (
@@ -28,7 +33,7 @@ export function WeekBoard({
         </thead>
         <tbody>
           {casts.map((c) => (
-            <tr key={c.shopCastId}>
+            <tr key={c.castId}>
               <th className="sticky left-0 border bg-white p-2 text-left whitespace-nowrap">
                 {castHref ? (
                   <a href={castHref(c)} className="text-accent underline">
@@ -38,6 +43,9 @@ export function WeekBoard({
                   c.stageName
                 )}
                 <span className="ml-1 font-normal text-gray-500">({c.age})</span>
+                {showOuenBadge && c.ouenHere && (
+                  <span className="ml-1 rounded bg-sky-100 px-1 font-normal text-sky-800">応援</span>
+                )}
               </th>
               {dates.map((d) => {
                 const cells = c.shifts[d] ?? [];
@@ -46,9 +54,10 @@ export function WeekBoard({
                     {cells.length === 0
                       ? "-"
                       : cells.map((s, i) => (
-                          <div key={i} className={s.status === "requested" ? "text-orange-600" : undefined}>
+                          <div key={i} className={s.status === "confirmed" ? undefined : "text-orange-600"}>
                             {displayHourLabel(s.from, d)}〜{displayHourLabel(s.to, d)}
                             {showRequested && s.status === "requested" ? "（申請中）" : ""}
+                            {showRequested && s.status === "frozen" ? "（休業で凍結）" : ""}
                           </div>
                         ))}
                   </td>

@@ -21,6 +21,7 @@ export type ShopRow = {
   slot_minutes: number;
   accepting_reservations: boolean;
   is_public: boolean;
+  show_ouen_badge: boolean;
 };
 
 /** 前台可见的店铺信息。地址/派遣エリア只由 business_type 推导（业态开关）。 */
@@ -43,6 +44,8 @@ export type PublicShopView = {
   dayCutoffHour: number;
   slotMinutes: number;
   acceptingReservations: boolean;
+  /** 本店前台是否给応援女孩打「応援」标记（管理端开关，默认显示） */
+  showOuenBadge: boolean;
 };
 
 export const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
@@ -77,12 +80,13 @@ export function toPublicShopView(shop: ShopRow, dispatchAreas: string[]): Public
     dayCutoffHour: shop.day_cutoff_hour,
     slotMinutes: shop.slot_minutes,
     acceptingReservations: shop.accepting_reservations,
+    showOuenBadge: shop.show_ouen_badge,
   };
 }
 
 const SHOP_COLUMNS = `s.id, s.corporation_id, s.slug, s.name, s.genre, s.prefecture, s.city, s.area_label,
   s.phone, s.business_type, s.public_address, s.open_minute, s.close_minute, s.day_cutoff_hour,
-  s.slot_minutes, s.accepting_reservations, s.is_public`;
+  s.slot_minutes, s.accepting_reservations, s.is_public, s.show_ouen_badge`;
 
 async function dispatchAreasByShop(shopIds: string[]): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();
@@ -105,13 +109,13 @@ export function businessDayRange(shop: Pick<ShopRow, "open_minute" | "close_minu
 
 export type PublicShopListItem = PublicShopView & { todayCastCount: number };
 
-/** 集团首页店铺列表（不排名，按 slug 固定顺序）。todayCastCount = 该营业日有已确认出勤的公开女孩数。 */
+/** 集团首页店铺列表（不排名，按 slug 固定顺序）。todayCastCount = 该营业日在本店有已确认出勤的公开女孩数（含応援）。 */
 export async function listPublicShops(businessDate: string): Promise<PublicShopListItem[]> {
   const shops = await query<ShopRow & { today_cast_count: number }>(
     `SELECT ${SHOP_COLUMNS},
-       (SELECT count(DISTINCT sh.shop_cast_id)::int
-          FROM shifts sh JOIN shop_casts sc ON sc.id = sh.shop_cast_id
-         WHERE sh.shop_id = s.id AND sh.status = 'confirmed' AND sc.profile_public AND sc.status = 'active'
+       (SELECT count(DISTINCT sh.cast_id)::int
+          FROM shifts sh JOIN casts c ON c.id = sh.cast_id
+         WHERE sh.shop_id = s.id AND sh.status = 'confirmed' AND c.profile_public AND c.status = 'active'
            AND sh.period && tstzrange(
                  ($1::date + make_interval(mins => s.open_minute))::timestamp AT TIME ZONE 'Asia/Tokyo',
                  ($1::date + make_interval(mins => s.close_minute))::timestamp AT TIME ZONE 'Asia/Tokyo')
@@ -140,32 +144,49 @@ export async function getShopById(id: string): Promise<ShopRow | null> {
   return shop ?? null;
 }
 
-// ───────────────────────── 女孩与出勤 ─────────────────────────
+// ───────────────────────── 女孩与出勤（计划书 §15：一人一身份，班次带勤務店） ─────────────────────────
 
-export type ShiftCell = { from: Date; to: Date; status: "requested" | "confirmed" };
+export type ShiftStatus = "requested" | "confirmed" | "rejected" | "cancelled" | "frozen";
+export type ShiftCell = { shiftId: string; from: Date; to: Date; status: ShiftStatus; isOuen: boolean };
 
 export type CastWeekRow = {
-  shopCastId: string;
+  castId: string;
   stageName: string;
   age: number;
   heightCm: number | null;
   catchCopy: string | null;
   profilePublic: boolean;
-  /** key = 营业日 "YYYY-MM-DD" */
+  homeShopId: string;
+  /** 她的所属店不是本店（在本店是応援出勤） */
+  ouenHere: boolean;
+  /** key = 营业日 "YYYY-MM-DD"；只含本店（勤務店）的班次 */
   shifts: Record<string, ShiftCell[]>;
 };
 
 type ShiftQueryRow = {
-  shop_cast_id: string;
+  id: string;
+  cast_id: string;
   starts_at: Date;
   ends_at: Date;
-  status: "requested" | "confirmed";
+  status: ShiftStatus;
+  is_ouen: boolean;
   business_date: string;
 };
 
+type CastRow = {
+  id: string;
+  stage_name: string;
+  age: number;
+  height_cm: number | null;
+  catch_copy: string | null;
+  profile_public: boolean;
+  home_shop_id: string;
+};
+
 /**
- * 某店 N 天的出勤表（女孩×营业日）。
- * publicOnly=true 时只含公开资料的女孩与已确认出勤（客人端）；false 时含申请中（管理端）。
+ * 某店 N 天的出勤表（女孩×营业日），按「勤務店」取：
+ * 本店所属的女孩 + 区间内在本店有班次的応援女孩（ouenHere=true）。班次只显示本店的。
+ * publicOnly=true（客人端）只含公开资料的女孩与已生效班次；false（管理端）另含申请中与请假冻结的班次。
  */
 export async function getShopWeekBoard(
   shop: Pick<ShopRow, "id" | "day_cutoff_hour">,
@@ -176,93 +197,177 @@ export async function getShopWeekBoard(
   const dates = Array.from({ length: days }, (_, i) => addDays(startDate, i));
   const rangeFrom = fromBusinessMinutes(startDate, shop.day_cutoff_hour * 60);
   const rangeTo = fromBusinessMinutes(addDays(startDate, days), shop.day_cutoff_hour * 60);
-
-  const casts = await query<{
-    id: string;
-    stage_name: string;
-    age: number;
-    height_cm: number | null;
-    catch_copy: string | null;
-    profile_public: boolean;
-  }>(
-    `SELECT id, stage_name, age, height_cm, catch_copy, profile_public
-       FROM shop_casts
-      WHERE shop_id = $1 AND status = 'active' AND ($2::boolean = false OR profile_public)
-      ORDER BY sort, stage_name`,
-    [shop.id, publicOnly],
-  );
+  const statuses: ShiftStatus[] = publicOnly ? ["confirmed"] : ["requested", "confirmed", "frozen"];
 
   const shifts = await query<ShiftQueryRow>(
-    `SELECT sh.shop_cast_id, lower(sh.period) AS starts_at, upper(sh.period) AS ends_at, sh.status,
+    `SELECT sh.id, sh.cast_id, lower(sh.period) AS starts_at, upper(sh.period) AS ends_at, sh.status, sh.is_ouen,
             to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => $4), 'YYYY-MM-DD')
               AS business_date
        FROM shifts sh
-      WHERE sh.shop_id = $1 AND sh.period && tstzrange($2, $3)
-        AND (CASE WHEN $5::boolean THEN sh.status = 'confirmed' ELSE sh.status <> 'cancelled' END)
+      WHERE sh.shop_id = $1 AND sh.period && tstzrange($2, $3) AND sh.status = ANY($5::text[])
       ORDER BY lower(sh.period)`,
-    [shop.id, rangeFrom, rangeTo, shop.day_cutoff_hour, publicOnly],
+    [shop.id, rangeFrom, rangeTo, shop.day_cutoff_hour, statuses],
+  );
+
+  const casts = await query<CastRow>(
+    `SELECT id, stage_name, age, height_cm, catch_copy, profile_public, home_shop_id
+       FROM casts
+      WHERE status = 'active' AND ($2::boolean = false OR profile_public)
+        AND (home_shop_id = $1 OR id = ANY($3::uuid[]))
+      ORDER BY (home_shop_id <> $1), sort, stage_name`,
+    [shop.id, publicOnly, [...new Set(shifts.map((x) => x.cast_id))]],
   );
 
   const byCast = new Map<string, Record<string, ShiftCell[]>>();
-  for (const s of shifts) {
-    const rec = byCast.get(s.shop_cast_id) ?? {};
-    (rec[s.business_date] ??= []).push({ from: s.starts_at, to: s.ends_at, status: s.status });
-    byCast.set(s.shop_cast_id, rec);
+  for (const x of shifts) {
+    const rec = byCast.get(x.cast_id) ?? {};
+    (rec[x.business_date] ??= []).push({
+      shiftId: x.id,
+      from: x.starts_at,
+      to: x.ends_at,
+      status: x.status,
+      isOuen: x.is_ouen,
+    });
+    byCast.set(x.cast_id, rec);
   }
 
   return {
     dates,
     casts: casts.map((c) => ({
-      shopCastId: c.id,
+      castId: c.id,
       stageName: c.stage_name,
       age: c.age,
       heightCm: c.height_cm,
       catchCopy: c.catch_copy,
       profilePublic: c.profile_public,
+      homeShopId: c.home_shop_id,
+      ouenHere: c.home_shop_id !== shop.id,
       shifts: byCast.get(c.id) ?? {},
     })),
   };
 }
 
-export type CastShiftItem = {
-  shopName: string;
+export type PublicCastShift = {
+  shopId: string;
   shopSlug: string;
-  stageName: string;
+  shopName: string;
+  dayCutoffHour: number;
+  businessDate: string;
   from: Date;
   to: Date;
-  status: "requested" | "confirmed";
+  isOuen: boolean;
+};
+
+export type PublicCastProfile = {
+  castId: string;
+  stageName: string;
+  age: number;
+  heightCm: number | null;
+  catchCopy: string | null;
+  homeShop: { id: string; slug: string; name: string };
+  /** 日期区间内她在各（公开）店的已生效班次，按时间排序——同一天可能上午 A 店、晚上 B 店 */
+  shifts: PublicCastShift[];
+};
+
+/**
+ * 女孩个人页（全连锁只有一个，计划书 §15.3）：公开资料 + 区间内在各店的出勤（标明店铺）。
+ * 未公开/退店/所属店未公开 → null。
+ */
+export async function getPublicCastProfile(castId: string, from: Date, to: Date): Promise<PublicCastProfile | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(castId)) return null;
+  const [c] = await query<CastRow & { home_slug: string; home_name: string }>(
+    `SELECT c.id, c.stage_name, c.age, c.height_cm, c.catch_copy, c.profile_public, c.home_shop_id,
+            s.slug AS home_slug, s.name AS home_name
+       FROM casts c JOIN shops s ON s.id = c.home_shop_id
+      WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND s.is_public`,
+    [castId],
+  );
+  if (!c) return null;
+  const shifts = await query<{
+    shop_id: string;
+    slug: string;
+    name: string;
+    day_cutoff_hour: number;
+    starts_at: Date;
+    ends_at: Date;
+    is_ouen: boolean;
+    business_date: string;
+  }>(
+    `SELECT s.id AS shop_id, s.slug, s.name, s.day_cutoff_hour, lower(sh.period) AS starts_at,
+            upper(sh.period) AS ends_at, sh.is_ouen,
+            to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => s.day_cutoff_hour),
+                    'YYYY-MM-DD') AS business_date
+       FROM shifts sh JOIN shops s ON s.id = sh.shop_id
+      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND s.is_public AND sh.period && tstzrange($2, $3)
+      ORDER BY lower(sh.period)`,
+    [castId, from, to],
+  );
+  return {
+    castId: c.id,
+    stageName: c.stage_name,
+    age: c.age,
+    heightCm: c.height_cm,
+    catchCopy: c.catch_copy,
+    homeShop: { id: c.home_shop_id, slug: c.home_slug, name: c.home_name },
+    shifts: shifts.map((x) => ({
+      shopId: x.shop_id,
+      shopSlug: x.slug,
+      shopName: x.name,
+      dayCutoffHour: x.day_cutoff_hour,
+      businessDate: x.business_date,
+      from: x.starts_at,
+      to: x.ends_at,
+      isOuen: x.is_ouen,
+    })),
+  };
+}
+
+export type CastShiftItem = {
+  shiftId: string;
+  shopName: string;
+  shopSlug: string;
+  from: Date;
+  to: Date;
+  status: ShiftStatus;
+  isOuen: boolean;
+  /** 応援班次：本人的回应（pending/acknowledged/objected）；非応援为 null */
+  castResponse: "pending" | "acknowledged" | "objected" | null;
   dayCutoffHour: number;
 };
 
-/** 女孩本人跨店的出勤（女孩端「我的班表」），只按 cast_person_id 取，看不到他人数据。 */
-export async function getMyShifts(castPersonId: string, from: Date, to: Date): Promise<CastShiftItem[]> {
+/** 女孩本人跨店的出勤（女孩端「我的班表」），只按 cast_id 取，看不到他人数据。 */
+export async function getMyShifts(castId: string, from: Date, to: Date): Promise<CastShiftItem[]> {
   const rows = await query<{
+    id: string;
     shop_name: string;
     shop_slug: string;
-    stage_name: string;
     starts_at: Date;
     ends_at: Date;
-    status: "requested" | "confirmed";
+    status: ShiftStatus;
+    is_ouen: boolean;
+    cast_response: CastShiftItem["castResponse"];
     day_cutoff_hour: number;
   }>(
-    `SELECT s.name AS shop_name, s.slug AS shop_slug, sc.stage_name, lower(sh.period) AS starts_at,
-            upper(sh.period) AS ends_at, sh.status, s.day_cutoff_hour
+    `SELECT sh.id, s.name AS shop_name, s.slug AS shop_slug, lower(sh.period) AS starts_at,
+            upper(sh.period) AS ends_at, sh.status, sh.is_ouen, sh.cast_response, s.day_cutoff_hour
        FROM shifts sh
        JOIN shops s ON s.id = sh.shop_id
-       JOIN shop_casts sc ON sc.id = sh.shop_cast_id
-      WHERE sh.cast_person_id = $1 AND sh.status <> 'cancelled' AND sh.period && tstzrange($2, $3)
+      WHERE sh.cast_id = $1 AND sh.status IN ('requested', 'confirmed', 'frozen') AND sh.period && tstzrange($2, $3)
       ORDER BY lower(sh.period)`,
-    [castPersonId, from, to],
+    [castId, from, to],
   );
   return rows.map((r) => ({
+    shiftId: r.id,
     shopName: r.shop_name,
     shopSlug: r.shop_slug,
-    stageName: r.stage_name,
     from: r.starts_at,
     to: r.ends_at,
     status: r.status,
+    isOuen: r.is_ouen,
+    castResponse: r.cast_response,
     dayCutoffHour: r.day_cutoff_hour,
   }));
 }
 
 // 料金：见 src/server/pricing（价格簿 + 计价引擎，展示与计价同源）。
+// 班次审批、请假停工、店员待办、结算：见 src/server/dispatch。

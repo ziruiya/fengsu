@@ -3,6 +3,9 @@ import { businessMinutesOf } from "@/lib/time/tokyo";
 /**
  * 计价引擎（纯函数，不碰数据库）。
  *
+ * 价格归属（计划书 §15.4）：コース/オプション/指名料/时间带/交通費按「勤務店」的价格簿（PriceBook 即勤務店的版本），
+ * 特別指名料跟人走（castFees，全连锁一个价）。
+ *
  * 单一数据源（计划书 §0-3、验收⑨）：店铺页/女孩页的展示价与下单计价都调用本文件里的同一组行构造函数，
  * 输入是同一个版本的 PriceBook。展示＝{コース, 指名, 特別指名} 这几行之和；计价＝这几行再加上
  * 时间带、オプション、延長、交通費、入会金。任何一处想「自己算」都是违规。
@@ -36,7 +39,10 @@ export type PriceBook = {
   extraCostNote: string | null;
   courses: { courseId: string; name: string; minutes: number; amountYen: number }[];
   nominations: Partial<Record<NominationCode, number>>;
-  /** shopCastId → 特別指名料 */
+  /**
+   * castId → 特別指名料。特別指名料跟人走（计划书 §15.4）：不属于本店价格簿，而是全连锁 cast_special_fees
+   * 在同一时刻的生效值，由 repo 装入。同一女孩在哪家店出勤都是同一个价。
+   */
   castFees: Record<string, number>;
   options: { optionId: string; name: string; amountYen: number; includedFromCourseMinutes: number | null }[];
   extensions: { minutes: number; amountYen: number }[];
@@ -50,8 +56,8 @@ export type QuoteInput = {
   startAt: Date;
   courseId: string;
   nomination: NominationCode;
-  /** 指名时必填；フリー时可空（派单时才定人，不加特別指名料） */
-  shopCastId?: string | null;
+  /** 指名的女孩（全连锁身份）。指名时必填；フリー时可空（派单时才定人，不加特別指名料） */
+  castId?: string | null;
   optionIds?: readonly string[];
   extensionMinutes?: number;
   /** 無店舗型派遣时的エリア；店舗型到店为空 */
@@ -112,7 +118,7 @@ function findCourse(book: PriceBook, courseId: string) {
 /** 基本部分：コース＋指名料＋特別指名料。展示价只由这几行构成。 */
 export function baseLines(
   book: PriceBook,
-  input: Pick<QuoteInput, "courseId" | "nomination" | "shopCastId">,
+  input: Pick<QuoteInput, "courseId" | "nomination" | "castId">,
 ): QuoteLine[] {
   const course = findCourse(book, input.courseId);
   const lines: QuoteLine[] = [{ kind: "course", label: course.name, refId: course.courseId, amountYen: course.amountYen }];
@@ -121,8 +127,8 @@ export function baseLines(
   if (nominationFee === undefined) {
     throw new PricingError("NOMINATION_NOT_PRICED", `nomination ${input.nomination} has no price in v${book.version}`);
   }
-  if (input.nomination !== "free" && !input.shopCastId) {
-    throw new PricingError("CAST_REQUIRED", "a nominated booking needs shopCastId");
+  if (input.nomination !== "free" && !input.castId) {
+    throw new PricingError("CAST_REQUIRED", "a nominated booking needs castId");
   }
   if (nominationFee !== 0) {
     lines.push({
@@ -132,17 +138,17 @@ export function baseLines(
       amountYen: nominationFee,
     });
   }
-  if (input.nomination !== "free" && input.shopCastId) {
-    const castFee = book.castFees[input.shopCastId] ?? 0;
+  if (input.nomination !== "free" && input.castId) {
+    const castFee = book.castFees[input.castId] ?? 0;
     if (castFee > 0) {
-      lines.push({ kind: "cast_fee", label: "特別指名料", refId: input.shopCastId, amountYen: castFee });
+      lines.push({ kind: "cast_fee", label: "特別指名料", refId: input.castId, amountYen: castFee });
     }
   }
   return lines;
 }
 
 /** 展示用基本价（女孩页/店铺页的料金表）——与 quote() 共用 baseLines。 */
-export function basePrice(book: PriceBook, input: Pick<QuoteInput, "courseId" | "nomination" | "shopCastId">): number {
+export function basePrice(book: PriceBook, input: Pick<QuoteInput, "courseId" | "nomination" | "castId">): number {
   return sum(baseLines(book, input));
 }
 

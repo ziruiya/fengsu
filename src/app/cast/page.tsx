@@ -18,7 +18,7 @@ async function CastHomeContent() {
   const user = await requireCast();
   const today = businessDateOf(new Date());
   const shifts = await getMyShifts(
-    user.castPersonId,
+    user.castId,
     fromBusinessMinutes(today, 0),
     fromBusinessMinutes(addDays(today, 7), 0),
   );
@@ -41,7 +41,10 @@ async function CastHomeContent() {
                       {formatBusinessDateShort(date)} {displayHourLabel(s.from, date)}〜{displayHourLabel(s.to, date)}
                     </span>
                     <span className="text-gray-600">
-                      {s.shopName}（{s.stageName}）{s.status === "requested" ? "・申請中" : ""}
+                      {s.shopName}
+                      {s.isOuen ? "・応援" : ""}
+                      {s.status === "requested" ? "・申請中" : s.status === "frozen" ? "・休業で凍結" : ""}
+                      {s.castResponse === "pending" ? "・要確認" : s.castResponse === "objected" ? "・異議あり" : ""}
                     </span>
                   </li>
                 );

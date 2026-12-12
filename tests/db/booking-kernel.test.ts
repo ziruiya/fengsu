@@ -23,7 +23,8 @@ d("预约内核", () => {
   const nextDate = () => addDays(s.startDate, dayNo++);
   const at = (date: string, label: string) => fromBusinessMinutes(date, parseHourLabel(label));
   const staff = (shop: string) => s.userIds[`${shop}.staff`];
-  const sc = (shop: string, cast: string) => s.shopCastIds[`${shop}:${cast}`];
+  const castId = (cast: string) => s.castIds[cast];
+  const manager = (shop: string) => s.userIds[`${shop}.manager`];
 
   const guest: Actor = { id: null, role: "guest", source: "web" };
   const staffActor = (shop: string, source: Actor["source"] = "phone"): Actor => ({
@@ -71,7 +72,7 @@ d("预约内核", () => {
         startAt: startsAt,
         courseId,
         nomination: cast ? "main" : "free",
-        shopCastId: cast ? sc(shop, cast) : null,
+        castId: cast ? castId(cast) : null,
         dispatchAreaId,
       },
       {},
@@ -79,18 +80,36 @@ d("预约内核", () => {
     return q.id;
   }
 
-  const addShift = (shop: string, cast: string, date: string, from: string, to: string) =>
+  /** 已生效的班次（勤務店店长确认；応援另需所属店店长确认） */
+  const addShiftAt = (shop: string, cast: string, from: Date, to: Date) =>
     sql(
-      `INSERT INTO shifts (shop_id, shop_cast_id, cast_person_id, period, status)
-       VALUES ($1, $2, $3, tstzrange($4, $5, '[)'), 'confirmed')`,
-      [s.shopIds[shop], sc(shop, cast), s.castPersonIds[cast], at(date, from), at(date, to)],
+      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at,
+                           home_approved_by, home_approved_at)
+       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now(), $6, CASE WHEN $6::uuid IS NULL THEN NULL ELSE now() END)`,
+      [s.shopIds[shop], castId(cast), from, to, manager(shop), s.homeShopOf[cast] === shop ? null : manager(s.homeShopOf[cast])],
     );
+  const addShift = (shop: string, cast: string, date: string, from: string, to: string) =>
+    addShiftAt(shop, cast, at(date, from), at(date, to));
+  /** 两店之间的移动缓冲临时改为 0（验证缓冲关掉时，预约的排他约束仍按人跨店兜底） */
+  async function withTravelBuffer<T>(a: string, b: string, minutes: number, fn: () => Promise<T>): Promise<T> {
+    const [x, y] = [s.shopIds[a], s.shopIds[b]].sort();
+    await sql(
+      `INSERT INTO shop_travel_buffers (corporation_id, shop_a_id, shop_b_id, minutes) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (shop_a_id, shop_b_id) DO UPDATE SET minutes = EXCLUDED.minutes`,
+      [s.corporationId, x, y, minutes],
+    );
+    try {
+      return await fn();
+    } finally {
+      await sql("DELETE FROM shop_travel_buffers WHERE shop_a_id = $1 AND shop_b_id = $2", [x, y]);
+    }
+  }
 
   const hold = (shop: string, cast: string, date: string, from: string, to: string, extra: Partial<k.HoldInput> = {}) =>
     tx(guest, async (c) =>
       k.createHold(c, {
         shopId: s.shopIds[shop],
-        shopCastId: sc(shop, cast),
+        castId: castId(cast),
         startsAt: at(date, from),
         endsAt: at(date, to),
         channel: "web",
@@ -107,7 +126,7 @@ d("预约内核", () => {
     tx(staffActor(shop), async (c) =>
       k.createConfirmed(c, staff(shop), {
         shopId: s.shopIds[shop],
-        shopCastId: sc(shop, cast),
+        castId: castId(cast),
         startsAt: at(date, from),
         endsAt: at(date, to),
         channel: "phone",
@@ -124,7 +143,7 @@ d("预约内核", () => {
         ends_at: Date;
         occupied: string;
         price_quote_id: string;
-        shop_cast_id: string;
+        cast_id: string;
         hold_expires_at: Date | null;
         confirmed_at: Date | null;
         confirmed_by: string | null;
@@ -137,8 +156,8 @@ d("预约内核", () => {
     );
   const occupying = (castKey: string) =>
     sql<{ id: string; shop_id: string }>(
-      `SELECT id, shop_id FROM bookings WHERE cast_person_id = $1 AND booking_status_occupies(status)`,
-      [s.castPersonIds[castKey]],
+      `SELECT id, shop_id FROM bookings WHERE cast_id = $1 AND booking_status_occupies(status)`,
+      [castId(castKey)],
     );
   const setExpiry = (id: string, expr: string) =>
     tx({ id: null, role: "system", source: "system" }, (c) =>
@@ -225,10 +244,12 @@ d("预约内核", () => {
 
   // ───────────── ② 同人跨时段/跨店不重叠，三店隔离 ─────────────
   describe("② 跨店不重叠与店铺隔离", () => {
-    it("同一女孩小牧 16:00–17:00 后，名古屋 17:00 开始（缓冲重叠）被拒，17:30 可约", async () => {
+    it("移动缓冲设为 0 时：小牧 16:00–17:00 后，名古屋 17:00 开始（前后缓冲重叠）仍被拒，17:30 可约", async () => {
       const date = nextDate();
-      await addShift("komaki", "aoi", date, "12:00", "17:00");
-      await addShift("nagoya", "aoi", date, "17:00", "22:00");
+      await withTravelBuffer("komaki", "nagoya", 0, async () => {
+        await addShift("komaki", "aoi", date, "12:00", "17:00");
+        await addShift("nagoya", "aoi", date, "17:00", "22:00");
+      });
       await hold("komaki", "aoi", date, "16:00", "17:00");
       await expect(hold("nagoya", "aoi", date, "17:00", "18:00")).rejects.toMatchObject({ code: "slot_taken" });
       await hold("nagoya", "aoi", date, "17:30", "18:30");
@@ -238,8 +259,10 @@ d("预约内核", () => {
 
     it("两店并发抢同一个人的相邻时段 → 只成一单", async () => {
       const date = nextDate();
-      await addShift("komaki", "aoi", date, "12:00", "17:00");
-      await addShift("nagoya", "aoi", date, "17:00", "22:00");
+      await withTravelBuffer("komaki", "nagoya", 0, async () => {
+        await addShift("komaki", "aoi", date, "12:00", "17:00");
+        await addShift("nagoya", "aoi", date, "17:00", "22:00");
+      });
       const results = await Promise.allSettled([
         phoneOrder("komaki", "aoi", date, "16:00", "17:00"),
         hold("nagoya", "aoi", date, "17:00", "18:00"),
@@ -260,15 +283,15 @@ d("预约内核", () => {
       await hold("komaki", "mio", date, "16:00", "17:00");
     });
 
-    it("他店女孩挂本店 → 拒绝；无确认出勤的时段 → 拒绝；他店派遣エリア → 拒绝", async () => {
+    it("女孩在本店没有生效班次 → 拒绝（她在别店有班也不行）；班次外的时段 → 拒绝；他店派遣エリア → 拒绝", async () => {
       const date = nextDate();
       await addShift("komaki", "hinata", date, "12:00", "16:00");
-      // 小牧的女孩拿岐阜店的 shop_id 下单
+      // 小牧的女孩当天只在小牧有班，拿岐阜店的 shop_id 下单
       await expect(
         tx(guest, async (c) =>
           k.createHold(c, {
             shopId: s.shopIds.gifu,
-            shopCastId: sc("komaki", "hinata"),
+            castId: castId("hinata"),
             startsAt: at(date, "13:00"),
             endsAt: at(date, "13:50"),
             channel: "web",
@@ -276,8 +299,8 @@ d("预约内核", () => {
             priceQuoteId: await quoteIn(c, "gifu", null, at(date, "13:00"), at(date, "13:50")),
           }),
         ),
-      ).rejects.toMatchObject({ code: "cast_not_in_shop" });
-      await expect(hold("komaki", "hinata", date, "15:30", "16:30")).rejects.toMatchObject({ code: "no_shift" });
+      ).rejects.toMatchObject({ code: "no_shift_at_shop" });
+      await expect(hold("komaki", "hinata", date, "15:30", "16:30")).rejects.toMatchObject({ code: "no_shift_at_shop" });
       const [area] = await sql<{ id: string }>("SELECT id FROM shop_dispatch_areas WHERE shop_id = $1 LIMIT 1", [
         s.shopIds.gifu,
       ]);
@@ -530,7 +553,7 @@ d("预约内核", () => {
       await expect(
         tx(staffActor("gifu"), async (c) =>
           k.reschedule(c, mine.bookingId, {
-            shopCastId: sc("gifu", "kaede"),
+            castId: castId("kaede"),
             startsAt: at(date, "14:00"),
             endsAt: at(date, "14:50"),
             priceQuoteId: await quoteIn(c, "gifu", "kaede", at(date, "14:00"), at(date, "14:50")),
@@ -538,7 +561,7 @@ d("预约内核", () => {
           }),
         ),
       ).rejects.toMatchObject({ code: "slot_taken" });
-      expect((await booking(mine.bookingId)).shop_cast_id).toBe(sc("gifu", "rin"));
+      expect((await booking(mine.bookingId)).cast_id).toBe(castId("rin"));
     });
   });
 
@@ -597,20 +620,16 @@ d("预约内核", () => {
       const to = new Date(now + 2 * 3600_000);
       // 先取消与之重叠的种子出勤，再排一段覆盖「现在起 2 小时」的出勤
       await sql(
-        `UPDATE shifts SET status = 'cancelled' WHERE cast_person_id = $1 AND period && tstzrange($2, $3)`,
-        [s.castPersonIds.kaede, from, to],
+        `UPDATE shifts SET status = 'cancelled' WHERE cast_id = $1 AND status = 'confirmed' AND period && tstzrange($2, $3)`,
+        [castId("kaede"), from, to],
       );
-      await sql(
-        `INSERT INTO shifts (shop_id, shop_cast_id, cast_person_id, period, status)
-         VALUES ($1, $2, $3, tstzrange($4, $5, '[)'), 'confirmed')`,
-        [s.shopIds.gifu, sc("gifu", "kaede"), s.castPersonIds.kaede, from, to],
-      );
+      await addShiftAt("gifu", "kaede", from, to);
       const start = (mins: number) => new Date(now + mins * 60_000);
       const mk = (mins: number) =>
         tx(guest, async (c) =>
           k.createHold(c, {
             shopId: s.shopIds.gifu,
-            shopCastId: sc("gifu", "kaede"),
+            castId: castId("kaede"),
             startsAt: start(mins),
             endsAt: start(mins + 50),
             channel: "web",

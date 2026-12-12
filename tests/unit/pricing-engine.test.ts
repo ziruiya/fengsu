@@ -37,14 +37,14 @@ const MON_16 = at("2026-12-14", "16:00");
 
 describe("计价引擎 quote", () => {
   it("フリー：コース＋フリー割引，不加特別指名料", () => {
-    const q = quote(book, { startAt: MON_16, courseId: "c60", nomination: "free", shopCastId: "star" });
+    const q = quote(book, { startAt: MON_16, courseId: "c60", nomination: "free", castId: "star" });
     expect(q.totalYen).toBe(14000);
     expect(q.lines.map((l) => l.kind)).toEqual(["course", "nomination"]);
     expect(q.priceBookVersion).toBe(3);
   });
 
   it("本指名：コース＋指名料＋特別指名料", () => {
-    const q = quote(book, { startAt: MON_16, courseId: "c60", nomination: "main", shopCastId: "star" });
+    const q = quote(book, { startAt: MON_16, courseId: "c60", nomination: "main", castId: "star" });
     expect(q.totalYen).toBe(15000 + 2000 + 3000);
     expect(q.lines.find((l) => l.kind === "cast_fee")?.amountYen).toBe(3000);
   });
@@ -119,7 +119,7 @@ describe("计价引擎 quote", () => {
   it("展示用 basePrice 与 quote 的基本部分一致（同一组行构造）", () => {
     for (const c of book.courses) {
       for (const nomination of ["free", "photo", "net", "main"] as const) {
-        const input = { courseId: c.courseId, nomination, shopCastId: "star" };
+        const input = { courseId: c.courseId, nomination, castId: "star" };
         expect(basePrice(book, input)).toBe(quote(book, { ...input, startAt: at("2026-12-14", "16:00") }).totalYen);
       }
     }

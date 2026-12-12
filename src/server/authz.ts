@@ -11,7 +11,7 @@ export type SessionUser = {
   id: string;
   corporationId: string;
   displayName: string;
-  castPersonId: string | null;
+  castId: string | null;
   roles: RoleGrant[];
 };
 
@@ -28,7 +28,7 @@ export function canUseAdmin(user: SessionUser): boolean {
 }
 
 export function canUseCastPortal(user: SessionUser): boolean {
-  return user.castPersonId !== null && hasRole(user, ["cast"]);
+  return user.castId !== null && hasRole(user, ["cast"]);
 }
 
 /**

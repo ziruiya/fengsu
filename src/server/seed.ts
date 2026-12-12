@@ -11,7 +11,16 @@ import { hashPassword } from "./password";
 
 export const DEV_PASSWORD = "fengsu-dev-pass";
 
-type CastSeed = { key: string; stageName: string; age: number; heightCm: number; catchCopy: string };
+/** 女孩（一人一身份）。挂在哪家店的 casts 下，那家店就是她的所属店（ホーム）。 */
+type CastSeed = {
+  key: string;
+  stageName: string;
+  age: number;
+  heightCm: number;
+  catchCopy: string;
+  /** 特別指名料（跟人走，全连锁一个价） */
+  specialFee?: number;
+};
 type ShopSeed = {
   slug: string;
   name: string;
@@ -29,8 +38,6 @@ type ShopSeed = {
   options: { name: string; yen: number; includedFrom?: number }[];
   /** 指名料默认四分类（计划书 §7.2；§12-4 客户未拍板，按默认施工） */
   nominations: Record<"free" | "photo" | "net" | "main", number>;
-  /** 特別指名料（逐女孩，key = CastSeed.key） */
-  castFees: Record<string, number>;
   extensions: { minutes: number; yen: number }[];
   surcharges: { label: string; dayKind: "all" | "weekday" | "weekend_holiday"; from: string; to: string; yen: number }[];
   /** 交通費（按派遣エリア名） */
@@ -66,15 +73,15 @@ export const PILOT_SHOPS: ShopSeed[] = [
       { name: "コスプレB", yen: 2000 },
     ],
     nominations: { free: 0, photo: 1000, net: 1000, main: 2000 },
-    castFees: { sakura: 1000 },
     extensions: [{ minutes: 30, yen: 8000 }],
     surcharges: [{ label: "土日祝料金", dayKind: "weekend_holiday", from: "10:00", to: "24:00", yen: 1000 }],
     areaFees: { 小牧市: 0, 春日井市: 1000, 犬山市: 2000 },
     admissionFee: 1000,
     casts: [
-      { key: "aoi", stageName: "あおい", age: 23, heightCm: 158, catchCopy: "小牧・名古屋の両店で出勤（跨店テスト用）" },
+      // 所属＝小牧，名古屋へ応援出勤（跨店テスト用）
+      { key: "aoi", stageName: "あおい", age: 23, heightCm: 158, catchCopy: "小牧所属・名古屋へも応援出勤（テスト用）" },
       { key: "hinata", stageName: "ひなた", age: 21, heightCm: 152, catchCopy: "テスト用プロフィール" },
-      { key: "sakura", stageName: "さくら", age: 26, heightCm: 163, catchCopy: "テスト用プロフィール" },
+      { key: "sakura", stageName: "さくら", age: 26, heightCm: 163, catchCopy: "テスト用プロフィール", specialFee: 1000 },
       { key: "mio", stageName: "みお", age: 24, heightCm: 155, catchCopy: "テスト用プロフィール" },
     ],
   },
@@ -104,7 +111,6 @@ export const PILOT_SHOPS: ShopSeed[] = [
       { name: "アロマ", yen: 2000 },
     ],
     nominations: { free: -1000, photo: 1000, net: 500, main: 1500 },
-    castFees: { kaede: 2000 },
     extensions: [
       { minutes: 15, yen: 4000 },
       { minutes: 30, yen: 7000 },
@@ -115,7 +121,7 @@ export const PILOT_SHOPS: ShopSeed[] = [
     casts: [
       { key: "yui", stageName: "ゆい", age: 22, heightCm: 150, catchCopy: "テスト用プロフィール" },
       { key: "rin", stageName: "りん", age: 25, heightCm: 160, catchCopy: "テスト用プロフィール" },
-      { key: "kaede", stageName: "かえで", age: 28, heightCm: 165, catchCopy: "テスト用プロフィール" },
+      { key: "kaede", stageName: "かえで", age: 28, heightCm: 165, catchCopy: "テスト用プロフィール", specialFee: 2000 },
     ],
   },
   {
@@ -146,23 +152,38 @@ export const PILOT_SHOPS: ShopSeed[] = [
       { name: "アロマ", yen: 2000, includedFrom: 120 },
     ],
     nominations: { free: 0, photo: 2000, net: 1000, main: 3000 },
-    castFees: { nana: 3000, saki: 1000 },
     extensions: [{ minutes: 30, yen: 10000 }],
     surcharges: [{ label: "深夜料金", dayKind: "all", from: "24:00", to: "29:30", yen: 2000 }],
     areaFees: { 名古屋市中区: 0, 名古屋市中村区: 1000, 名古屋市東区: 1000 },
     admissionFee: 0,
     casts: [
-      // 与小牧店「あおい」是同一个人（cast_person 相同），店内资料独立
-      { key: "aoi", stageName: "あおい", age: 23, heightCm: 158, catchCopy: "小牧・名古屋の両店で出勤（跨店テスト用）" },
-      { key: "nana", stageName: "なな", age: 27, heightCm: 162, catchCopy: "テスト用プロフィール" },
+      { key: "nana", stageName: "なな", age: 27, heightCm: 162, catchCopy: "テスト用プロフィール", specialFee: 3000 },
       { key: "mei", stageName: "めい", age: 20, heightCm: 149, catchCopy: "テスト用プロフィール" },
-      { key: "saki", stageName: "さき", age: 29, heightCm: 167, catchCopy: "テスト用プロフィール" },
+      { key: "saki", stageName: "さき", age: 29, heightCm: 167, catchCopy: "テスト用プロフィール", specialFee: 1000 },
     ],
   },
 ];
 
-/** 跨店女孩的 key（同一 cast_person 在小牧与名古屋各有一份店内资料） */
+/** 跨店女孩：所属小牧，去名古屋応援（一人一身份，个人页全连锁一个） */
 export const CROSS_SHOP_CAST_KEY = "aoi";
+
+/**
+ * 同日跨店移动缓冲（计划书 §15.5）：法人默认 60 分；岐阜与爱知两店之间按店对覆盖为 90 分（测试设定）。
+ */
+export const TRAVEL_BUFFER_DEFAULT_MINUTES = 60;
+export const TRAVEL_BUFFER_OVERRIDES: { a: string; b: string; minutes: number }[] = [
+  { a: "gifu", b: "komaki", minutes: 90 },
+  { a: "gifu", b: "nagoya", minutes: 90 },
+];
+
+/** バック合同（虚构的测试口径）：コース 50%、指名料/特別指名料 100%、オプション 50%、延長 50%。 */
+export const DEFAULT_CONTRACT_RULES: { lineKind: string; rateBp: number; fixedYen?: number }[] = [
+  { lineKind: "course", rateBp: 5000 },
+  { lineKind: "nomination", rateBp: 10000 },
+  { lineKind: "cast_fee", rateBp: 10000 },
+  { lineKind: "option", rateBp: 5000 },
+  { lineKind: "extension", rateBp: 5000 },
+];
 
 /** 每店的常规出勤模板（30 小时制），按 day 轮换；跨店女孩单独排 */
 const SHIFT_PATTERNS: Record<string, { start: string; end: string }[]> = {
@@ -183,7 +204,7 @@ const SHIFT_PATTERNS: Record<string, { start: string; end: string }[]> = {
   ],
 };
 
-/** 跨店女孩：同一营业日先小牧 12:00–17:00、再名古屋 19:00–25:00（不重叠）；隔日只在一店 */
+/** 跨店女孩：同一营业日先小牧（所属）12:00–17:00、移动后名古屋（応援）19:00–25:00；隔日只在一店 */
 function crossShopPlan(dayIndex: number): { shop: string; start: string; end: string }[] {
   if (dayIndex % 2 === 0) {
     return [
@@ -197,8 +218,10 @@ function crossShopPlan(dayIndex: number): { shop: string; start: string; end: st
 export type SeedResult = {
   corporationId: string;
   shopIds: Record<string, string>;
-  castPersonIds: Record<string, string>;
-  shopCastIds: Record<string, string>; // key: `${shopSlug}:${castKey}`
+  /** key = CastSeed.key（一人一身份） */
+  castIds: Record<string, string>;
+  /** key = CastSeed.key → 所属店 slug */
+  homeShopOf: Record<string, string>;
   userIds: Record<string, string>;
   startDate: string;
 };
@@ -209,20 +232,21 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
 
   const [{ id: corporationId }] = (
     await client.query<{ id: string }>(
-      `INSERT INTO corporations (name) VALUES ('テスト興業株式会社（架空）') RETURNING id`,
+      `INSERT INTO corporations (name, cross_shop_travel_buffer_minutes) VALUES ('テスト興業株式会社（架空）', $1) RETURNING id`,
+      [TRAVEL_BUFFER_DEFAULT_MINUTES],
     )
   ).rows;
 
   const shopIds: Record<string, string> = {};
-  const castPersonIds: Record<string, string> = {};
-  const shopCastIds: Record<string, string> = {};
+  const castIds: Record<string, string> = {};
+  const homeShopOf: Record<string, string> = {};
   const userIds: Record<string, string> = {};
 
-  const insertUser = async (loginId: string, displayName: string, castPersonId: string | null = null) => {
+  const insertUser = async (loginId: string, displayName: string, castId: string | null = null) => {
     const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO users (corporation_id, login_id, password_hash, display_name, cast_person_id)
+      `INSERT INTO users (corporation_id, login_id, password_hash, display_name, cast_id)
        VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [corporationId, loginId, passwordHash, displayName, castPersonId],
+      [corporationId, loginId, passwordHash, displayName, castId],
     );
     userIds[loginId] = rows[0].id;
     return rows[0].id;
@@ -265,7 +289,7 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
       areaIds[a.name] = ar[0].id;
     }
 
-    // 价格簿 v1：先建草稿、填明细，女孩建好后补特別指名料，最后发布（发布后冻结）。
+    // 价格簿 v1：先建草稿、填明细，最后发布（发布后冻结）。特別指名料跟人走，不在店铺价格簿里。
     // 生效于种子当天之前 30 天，确保马上可见。
     const { rows: pb } = await client.query<{ id: string }>(
       `INSERT INTO price_books (shop_id, version, effective_from, note, admission_fee_yen, extra_cost_note)
@@ -321,28 +345,31 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     }
 
     for (const [i, c] of s.casts.entries()) {
-      if (!castPersonIds[c.key]) {
-        const { rows: cp } = await client.query<{ id: string }>(
-          `INSERT INTO cast_persons (corporation_id, legal_name) VALUES ($1, $2) RETURNING id`,
-          [corporationId, `架空 実名${c.key}`],
-        );
-        castPersonIds[c.key] = cp[0].id;
-        const uid = await insertUser(`cast.${c.key}`, `${c.stageName}（キャスト）`, cp[0].id);
-        await grant(uid, "cast");
-      }
-      const { rows: sc } = await client.query<{ id: string }>(
-        `INSERT INTO shop_casts (shop_id, corporation_id, cast_person_id, stage_name, age, height_cm, catch_copy,
-                                 profile_public, sort)
+      const { rows: cr } = await client.query<{ id: string }>(
+        `INSERT INTO casts (corporation_id, legal_name, home_shop_id, stage_name, age, height_cm, catch_copy,
+                            profile_public, sort)
          VALUES ($1,$2,$3,$4,$5,$6,$7,true,$8) RETURNING id`,
-        [shopId, corporationId, castPersonIds[c.key], c.stageName, c.age, c.heightCm, c.catchCopy, i],
+        [corporationId, `架空 実名${c.key}`, shopId, c.stageName, c.age, c.heightCm, c.catchCopy, i],
       );
-      shopCastIds[`${s.slug}:${c.key}`] = sc[0].id;
-    }
-    for (const [key, yen] of Object.entries(s.castFees)) {
-      await client.query(
-        `INSERT INTO price_book_cast_fees (price_book_id, shop_id, shop_cast_id, amount_yen) VALUES ($1,$2,$3,$4)`,
-        [bookId, shopId, shopCastIds[`${s.slug}:${key}`], yen],
+      castIds[c.key] = cr[0].id;
+      homeShopOf[c.key] = s.slug;
+      await grant(await insertUser(`cast.${c.key}`, `${c.stageName}（キャスト）`, cr[0].id), "cast");
+      if (c.specialFee !== undefined) {
+        await client.query(
+          `INSERT INTO cast_special_fees (cast_id, amount_yen, effective_from, note) VALUES ($1, $2, $3, 'テスト用初期価格')`,
+          [cr[0].id, c.specialFee, fromBusinessMinutes(addDays(startDate, -30), 0)],
+        );
+      }
+      const { rows: ct } = await client.query<{ id: string }>(
+        `INSERT INTO cast_contracts (cast_id, version, effective_from, note) VALUES ($1, 1, $2, 'テスト用合同') RETURNING id`,
+        [cr[0].id, fromBusinessMinutes(addDays(startDate, -30), 0)],
       );
+      for (const r of DEFAULT_CONTRACT_RULES) {
+        await client.query(
+          `INSERT INTO cast_contract_rules (contract_id, line_kind, rate_bp, fixed_yen) VALUES ($1, $2, $3, $4)`,
+          [ct[0].id, r.lineKind, r.rateBp, r.fixedYen ?? 0],
+        );
+      }
     }
 
     const managerId = await insertUser(`${s.slug}.manager`, `${s.name} 店長（テスト）`);
@@ -354,19 +381,32 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     );
   }
 
-  // 出勤
-  const insertShift = async (shopSlug: string, castKey: string, date: string, start: string, end: string) => {
+  for (const o of TRAVEL_BUFFER_OVERRIDES) {
+    const [x, y] = [shopIds[o.a], shopIds[o.b]].sort();
     await client.query(
-      `INSERT INTO shifts (shop_id, shop_cast_id, cast_person_id, period, status, entered_by, confirmed_by, confirmed_at)
-       VALUES ($1, $2, $3, tstzrange($4, $5, '[)'), 'confirmed', $6, $7, now())`,
+      `INSERT INTO shop_travel_buffers (corporation_id, shop_a_id, shop_b_id, minutes) VALUES ($1, $2, $3, $4)`,
+      [corporationId, x, y, o.minutes],
+    );
+  }
+
+  // 出勤：勤務店店长确认；応援（勤務店≠所属店）另由所属店店长确认、本人已确认
+  const insertShift = async (shopSlug: string, castKey: string, date: string, start: string, end: string) => {
+    const ouen = homeShopOf[castKey] !== shopSlug;
+    await client.query(
+      `INSERT INTO shifts (shop_id, cast_id, period, status, entered_by, host_approved_by, host_approved_at,
+                           home_approved_by, home_approved_at, cast_response, cast_responded_at)
+       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, $6, now(),
+               $7, CASE WHEN $7::uuid IS NULL THEN NULL ELSE now() END,
+               CASE WHEN $8 THEN 'acknowledged' END, CASE WHEN $8 THEN now() END)`,
       [
         shopIds[shopSlug],
-        shopCastIds[`${shopSlug}:${castKey}`],
-        castPersonIds[castKey],
+        castIds[castKey],
         fromBusinessMinutes(date, parseHourLabel(start)),
         fromBusinessMinutes(date, parseHourLabel(end)),
         userIds[`cast.${castKey}`],
         userIds[`${shopSlug}.manager`],
+        ouen ? userIds[`${homeShopOf[castKey]}.manager`] : null,
+        ouen,
       ],
     );
   };
@@ -385,13 +425,14 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     for (const p of crossShopPlan(d)) await insertShift(p.shop, CROSS_SHOP_CAST_KEY, date, p.start, p.end);
   }
 
-  return { corporationId, shopIds, castPersonIds, shopCastIds, userIds, startDate };
+  return { corporationId, shopIds, castIds, homeShopOf, userIds, startDate };
 }
 
 /** 清空所有业务表（保留结构与迁移记录）。仅供开发/测试。 */
 export async function truncateAll(client: PoolClient): Promise<void> {
   await client.query(`TRUNCATE audit_logs, sessions, user_roles, users, price_quotes, price_book_courses, price_book_nominations,
-    price_book_cast_fees, price_book_options, price_book_extensions, price_book_time_surcharges, price_book_area_fees,
-    price_books, public_holidays, options,
-    courses, shifts, shop_casts, cast_persons, shop_dispatch_areas, shops, corporations RESTART IDENTITY CASCADE`);
+    price_book_options, price_book_extensions, price_book_time_surcharges, price_book_area_fees,
+    price_books, public_holidays, options, courses, cast_special_fees, cast_contract_rules, cast_contracts,
+    booking_settlements, booking_followup_tasks, shift_cancel_requests, cast_absences, cast_home_shop_history,
+    shifts, casts, shop_travel_buffers, shop_dispatch_areas, shops, corporations RESTART IDENTITY CASCADE`);
 }

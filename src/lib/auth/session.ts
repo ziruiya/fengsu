@@ -55,10 +55,10 @@ export async function requireAdmin(next = "/admin"): Promise<SessionUser> {
   return user;
 }
 
-export async function requireCast(next = "/cast"): Promise<SessionUser & { castPersonId: string }> {
+export async function requireCast(next = "/cast"): Promise<SessionUser & { castId: string }> {
   const user = await requireUser(next);
-  if (!canUseCastPortal(user) || !user.castPersonId) notFound();
-  return user as SessionUser & { castPersonId: string };
+  if (!canUseCastPortal(user) || !user.castId) notFound();
+  return user as SessionUser & { castId: string };
 }
 
 /** 无权访问的店一律 404，不暴露该店是否存在 */

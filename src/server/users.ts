@@ -42,8 +42,8 @@ export async function loadUserById(userId: string): Promise<SessionUser | null> 
     id: string;
     corporation_id: string;
     display_name: string;
-    cast_person_id: string | null;
-  }>(`SELECT id, corporation_id, display_name, cast_person_id FROM users WHERE id = $1 AND active`, [userId]);
+    cast_id: string | null;
+  }>(`SELECT id, corporation_id, display_name, cast_id FROM users WHERE id = $1 AND active`, [userId]);
   if (!u) return null;
   const roles = await query<{ role: Role; shop_id: string | null }>(
     `SELECT role, shop_id FROM user_roles WHERE user_id = $1`,
@@ -53,7 +53,7 @@ export async function loadUserById(userId: string): Promise<SessionUser | null> 
     id: u.id,
     corporationId: u.corporation_id,
     displayName: u.display_name,
-    castPersonId: u.cast_person_id,
+    castId: u.cast_id,
     roles: roles.map((r) => ({ role: r.role, shopId: r.shop_id })),
   };
 }

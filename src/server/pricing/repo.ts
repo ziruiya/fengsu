@@ -29,7 +29,27 @@ export async function findEffectiveBookId(db: Queryable, shopId: string, at: Dat
   return rows[0]?.id ?? null;
 }
 
-export async function loadPriceBook(db: Queryable, priceBookId: string): Promise<PriceBook> {
+type CastFee = { feeId: string; amountYen: number };
+
+/** 某时刻生效的特別指名料（castId → 版本行），范围＝该店所在法人的全部女孩。 */
+async function loadCastFees(db: Queryable, shopId: string, at: Date): Promise<Map<string, CastFee>> {
+  const { rows } = await db.query<{ cast_id: string; id: string; amount_yen: number }>(
+    `SELECT DISTINCT ON (f.cast_id) f.cast_id, f.id, f.amount_yen
+       FROM cast_special_fees f
+       JOIN casts c ON c.id = f.cast_id
+       JOIN shops s ON s.corporation_id = c.corporation_id AND s.id = $1
+      WHERE f.effective_from <= $2
+      ORDER BY f.cast_id, f.effective_from DESC`,
+    [shopId, at],
+  );
+  return new Map(rows.map((r) => [r.cast_id, { feeId: r.id, amountYen: r.amount_yen }]));
+}
+
+/**
+ * 装载一个价格簿版本。at 决定同时装入的特別指名料（人级价，按时刻取生效行）；
+ * 默认取当前时刻——与「展示与计价都以当前时刻取版本」同一口径。
+ */
+export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date = new Date()): Promise<PriceBook> {
   const { rows: heads } = await db.query<{
     id: string;
     shop_id: string;
@@ -57,10 +77,8 @@ export async function loadPriceBook(db: Queryable, priceBookId: string): Promise
     `SELECT code, amount_yen FROM price_book_nominations WHERE price_book_id = $1`,
     [priceBookId],
   );
-  const castFees = await db.query<{ shop_cast_id: string; amount_yen: number }>(
-    `SELECT shop_cast_id, amount_yen FROM price_book_cast_fees WHERE price_book_id = $1`,
-    [priceBookId],
-  );
+  // 特別指名料跟人走：本法人全部女孩在 at 时刻生效的人级价（不属于本店价格簿）
+  const castFees = await loadCastFees(db, head.shop_id, at);
   const options = await db.query<{
     option_id: string;
     name: string;
@@ -105,7 +123,7 @@ export async function loadPriceBook(db: Queryable, priceBookId: string): Promise
     extraCostNote: head.extra_cost_note,
     courses: courses.rows.map((r) => ({ courseId: r.course_id, name: r.name, minutes: r.minutes, amountYen: r.amount_yen })),
     nominations: Object.fromEntries(nominations.rows.map((r) => [r.code, r.amount_yen])),
-    castFees: Object.fromEntries(castFees.rows.map((r) => [r.shop_cast_id, r.amount_yen])),
+    castFees: Object.fromEntries([...castFees].map(([castId, f]) => [castId, f.amountYen])),
     options: options.rows.map((r) => ({
       optionId: r.option_id,
       name: r.name,
@@ -128,7 +146,7 @@ export async function loadPriceBook(db: Queryable, priceBookId: string): Promise
 /** 某店某时刻生效的价格簿；没有已发布版本时返回 null（该店不可接单/不显示价格）。 */
 export async function loadEffectivePriceBook(db: Queryable, shopId: string, at: Date): Promise<PriceBook | null> {
   const id = await findEffectiveBookId(db, shopId, at);
-  return id ? loadPriceBook(db, id) : null;
+  return id ? loadPriceBook(db, id, at) : null;
 }
 
 export type PriceQuoteRecord = Quote & { id: string; shopId: string };
@@ -143,14 +161,17 @@ export async function createPriceQuote(
   input: QuoteInput,
   opts: { at?: Date; createdBy?: string | null } = {},
 ): Promise<PriceQuoteRecord> {
-  const book = await loadEffectivePriceBook(client, shopId, opts.at ?? new Date());
+  const at = opts.at ?? new Date();
+  const book = await loadEffectivePriceBook(client, shopId, at);
   if (!book) throw new PricingError("NO_PRICE_BOOK", `shop ${shopId} has no published price book`);
   const q = quote(book, input);
+  const feeLine = q.lines.find((l) => l.kind === "cast_fee");
+  const feeId = feeLine && input.castId ? (await loadCastFees(client, shopId, at)).get(input.castId)?.feeId : null;
   const { rows } = await client.query<{ id: string }>(
     `INSERT INTO price_quotes (shop_id, price_book_id, price_book_version, engine_version, start_at, course_id,
-       course_minutes, nomination_code, shop_cast_id, option_ids, extension_minutes, dispatch_area_id, first_visit,
-       lines, total_yen, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+       course_minutes, nomination_code, cast_id, cast_special_fee_id, option_ids, extension_minutes, dispatch_area_id,
+       first_visit, lines, total_yen, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
     [
       shopId,
       q.priceBookId,
@@ -160,7 +181,8 @@ export async function createPriceQuote(
       input.courseId,
       q.courseMinutes,
       input.nomination,
-      input.shopCastId ?? null,
+      input.castId ?? null,
+      feeId ?? null,
       [...(input.optionIds ?? [])],
       input.extensionMinutes ?? 0,
       input.dispatchAreaId ?? null,
@@ -207,7 +229,6 @@ export async function getPriceQuote(db: Queryable, id: string): Promise<PriceQuo
 const ITEM_TABLES: { table: string; cols: string }[] = [
   { table: "price_book_courses", cols: "course_id, amount_yen" },
   { table: "price_book_nominations", cols: "code, amount_yen" },
-  { table: "price_book_cast_fees", cols: "shop_cast_id, amount_yen" },
   { table: "price_book_options", cols: "option_id, amount_yen, included_from_course_minutes" },
   { table: "price_book_extensions", cols: "minutes, amount_yen" },
   { table: "price_book_time_surcharges", cols: "label, day_kind, from_minute, to_minute, amount_yen, sort" },
@@ -256,3 +277,24 @@ export async function publishPriceBook(client: Queryable, bookId: string, actorU
   );
 }
 
+
+// ───────────────────────── 特別指名料（人级，跟人走） ─────────────────────────
+
+/**
+ * 登记某女孩的特別指名料新价（追加一行，从 effectiveFrom 起生效；历史行不改不删）。
+ * 全连锁一个价：她在任何店出勤都用这个价。编辑入口在女孩档案，不在店铺价格簿。
+ */
+export async function addCastSpecialFee(
+  client: Queryable,
+  castId: string,
+  amountYen: number,
+  effectiveFrom: Date,
+  opts: { note?: string | null; createdBy?: string | null } = {},
+): Promise<string> {
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO cast_special_fees (cast_id, amount_yen, effective_from, note, created_by)
+     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+    [castId, amountYen, effectiveFrom, opts.note ?? null, opts.createdBy ?? null],
+  );
+  return rows[0].id;
+}

@@ -56,7 +56,7 @@ export type CastPriceTableView = {
 };
 
 /** 女孩页：逐コース×指名种类的总额（コース＋指名料＋特別指名料），用 engine.basePrice 计算。 */
-export function toCastPriceTable(book: PriceBook, shopCastId: string): CastPriceTableView {
+export function toCastPriceTable(book: PriceBook, castId: string): CastPriceTableView {
   const codes = NOMINATION_CODES.filter((c) => c !== "free" && book.nominations[c] !== undefined);
   return {
     version: book.version,
@@ -67,7 +67,7 @@ export function toCastPriceTable(book: PriceBook, shopCastId: string): CastPrice
       name: c.name,
       minutes: c.minutes,
       byNomination: Object.fromEntries(
-        codes.map((code) => [code, basePrice(book, { courseId: c.courseId, nomination: code, shopCastId })]),
+        codes.map((code) => [code, basePrice(book, { courseId: c.courseId, nomination: code, castId })]),
       ),
     })),
   };
@@ -78,7 +78,8 @@ export async function getShopPriceList(shopId: string, at: Date): Promise<PriceL
   return book ? toPriceListView(book) : null;
 }
 
-export async function getCastPriceTable(shopId: string, shopCastId: string, at: Date): Promise<CastPriceTableView | null> {
+/** 女孩在某店出勤时的料金表：价格跟勤務店走，特別指名料跟人走。 */
+export async function getCastPriceTable(shopId: string, castId: string, at: Date): Promise<CastPriceTableView | null> {
   const book = await loadEffectivePriceBook(getPool(), shopId, at);
-  return book ? toCastPriceTable(book, shopCastId) : null;
+  return book ? toCastPriceTable(book, castId) : null;
 }

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 
 /**
- * 预约内核的 TypeScript 入口。业务不变量全部落在数据库（db/migrations/0002_booking_kernel.sql）：
+ * 预约内核的 TypeScript 入口。业务不变量全部落在数据库（db/migrations/0002_booking_kernel.sql，§15 跨店修订见 0006）：
  * 区间排他约束、状态迁移白名单、审计触发器、到期判定。这里只负责：
  *   1. 在事务里声明操作者与来源（每个写事务必须先 setActor）
  *   2. 生成免登录查询凭证（库里只存哈希）
@@ -36,14 +36,15 @@ export type CallResult = "connected" | "no_answer" | "wrong_number" | "customer_
 export const BOOKING_ERRORS = {
   FS001: "slot_taken",
   FS010: "bad_time_range",
-  FS011: "cast_not_in_shop",
-  FS012: "no_shift",
+  FS011: "cast_not_active",
+  FS012: "no_shift_at_shop",
   FS013: "unknown_shop",
   FS014: "web_closed",
   FS015: "too_soon",
   FS016: "no_callback_window",
   FS017: "no_staff_on_duty",
   FS018: "area_not_in_shop",
+  FS019: "cast_absent",
   FS020: "cannot_claim",
   FS021: "readback_required",
   FS022: "hold_expired",
@@ -95,8 +96,10 @@ export async function setActor(client: PoolClient, actor: Actor): Promise<void> 
 }
 
 export type HoldInput = {
+  /** 勤務店：价格、营收、待办都归这家店 */
   shopId: string;
-  shopCastId: string;
+  /** 女孩（全连锁唯一身份）。她在别店的预约与本单按人排他 */
+  castId: string;
   startsAt: Date;
   endsAt: Date;
   channel: BookingChannel;
@@ -124,7 +127,7 @@ export async function createHold(client: PoolClient, input: HoldInput): Promise<
     `SELECT * FROM booking_create_hold($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
     [
       input.shopId,
-      input.shopCastId,
+      input.castId,
       input.startsAt,
       input.endsAt,
       input.channel,
@@ -158,7 +161,7 @@ export async function createConfirmed(
     [
       staffId,
       input.shopId,
-      input.shopCastId,
+      input.castId,
       input.startsAt,
       input.endsAt,
       input.channel,
@@ -202,15 +205,15 @@ export type ManualTerminal = "invalid_number" | "cancelled_by_customer" | "cance
 export const terminate = (c: PoolClient, bookingId: string, to: ManualTerminal, reason: string | null = null) =>
   call(c, "SELECT booking_terminate($1,$2,$3)", [bookingId, to, reason]).then(() => undefined);
 
-/** 改时间/女孩/价格：冲突时抛 slot_taken，调用方事务回滚，原单保持不变。 */
+/** 改时间/女孩/价格（勤務店不变）：冲突时抛 slot_taken，调用方事务回滚，原单保持不变。 */
 export const reschedule = (
   c: PoolClient,
   bookingId: string,
-  change: { shopCastId?: string | null; startsAt: Date; endsAt: Date; priceQuoteId: string; customerConsented: boolean },
+  change: { castId?: string | null; startsAt: Date; endsAt: Date; priceQuoteId: string; customerConsented: boolean },
 ) =>
   call(c, "SELECT booking_reschedule($1,$2,$3,$4,$5,$6)", [
     bookingId,
-    change.shopCastId ?? null,
+    change.castId ?? null,
     change.startsAt,
     change.endsAt,
     change.priceQuoteId,

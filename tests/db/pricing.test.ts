@@ -6,6 +6,7 @@ import { fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import type { SeedResult } from "@/server/seed";
 import {
   createDraftFrom,
+  addCastSpecialFee,
   createPriceQuote,
   findEffectiveBookId,
   getPriceQuote,
@@ -43,9 +44,9 @@ d("版本化计价引擎（价格簿 + 快照）", () => {
     for (const key of samples) {
       const shop = key.split(":")[0];
       const shopId = s.shopIds[shop];
-      const shopCastId = s.shopCastIds[key];
+      const castId = s.castIds[key.split(":")[1]];
       const book = (await loadEffectivePriceBook(getPool(), shopId, NOW))!;
-      const table = toCastPriceTable(book, shopCastId);
+      const table = toCastPriceTable(book, castId);
 
       // 实际渲染女孩页的料金表组件，从 HTML 里读出展示金额
       const html = renderToStaticMarkup(createElement(CastPriceTable, { table }));
@@ -61,7 +62,7 @@ d("版本化计价引擎（价格簿 + 快照）", () => {
       for (const courseId of allCourses) {
         for (const code of NOMINATION_CODES.filter((c) => c !== "free")) {
           const q = await withTransaction((c) =>
-            createPriceQuote(c, shopId, { startAt: PLAIN_START, courseId, nomination: code, shopCastId }, { at: NOW }),
+            createPriceQuote(c, shopId, { startAt: PLAIN_START, courseId, nomination: code, castId }, { at: NOW }),
           );
           expect(shown(courseId, code)).toBe(q.totalYen);
           expect(q.priceBookId).toBe(table.priceBookId);
@@ -89,7 +90,7 @@ d("版本化计价引擎（价格簿 + 快照）", () => {
     expect(gifu.courses[0].amountYen).toBe(13000 - 1000);
   });
 
-  it("各店严格隔离：同一个人（あおい）在小牧与名古屋价格各按本店；他店コース/女孩不可计价", async () => {
+  it("§15.4 价格跟勤務店走、特別指名料跟人走：あおい在小牧/名古屋按各店价目，特別指名料两店同价", async () => {
     const [komakiCourse] = await courseIds("komaki");
     const [nagoyaCourse] = await courseIds("nagoya");
     const quoteAt = (shop: string, courseId: string, castKey: string) =>
@@ -97,14 +98,34 @@ d("版本化计价引擎（价格簿 + 快照）", () => {
         createPriceQuote(
           c,
           s.shopIds[shop],
-          { startAt: PLAIN_START, courseId, nomination: "main", shopCastId: s.shopCastIds[`${castKey}`] },
+          { startAt: PLAIN_START, courseId, nomination: "main", castId: s.castIds[castKey] },
           { at: NOW },
         ),
       );
-    const k = await quoteAt("komaki", komakiCourse, "komaki:aoi");
-    const n = await quoteAt("nagoya", nagoyaCourse, "nagoya:aoi");
-    expect(k.totalYen).toBe(15000 + 2000);
-    expect(n.totalYen).toBe(18000 + 3000);
+    // 种子里あおい没有特別指名料：只有各店コース＋本指名料
+    expect((await quoteAt("komaki", komakiCourse, "aoi")).totalYen).toBe(15000 + 2000);
+    expect((await quoteAt("nagoya", nagoyaCourse, "aoi")).totalYen).toBe(18000 + 3000);
+
+    // 登记人级特別指名料 1,500 円（从 NOW 前 1 小时起）→ 两店都加同一个 1,500 円，快照记下所用版本
+    const feeId = await withTransaction((c) =>
+      addCastSpecialFee(c, s.castIds.aoi, 1500, new Date(NOW.getTime() - 3600_000), { note: "テスト" }),
+    );
+    const k = await quoteAt("komaki", komakiCourse, "aoi");
+    const n = await quoteAt("nagoya", nagoyaCourse, "aoi");
+    expect(k.totalYen).toBe(15000 + 2000 + 1500);
+    expect(n.totalYen).toBe(18000 + 3000 + 1500);
+    for (const q of [k, n]) {
+      expect(q.lines.find((l) => l.kind === "cast_fee")).toMatchObject({ amountYen: 1500, refId: s.castIds.aoi });
+      const [row] = await query<{ cast_id: string; cast_special_fee_id: string }>(
+        "SELECT cast_id, cast_special_fee_id FROM price_quotes WHERE id = $1",
+        [q.id],
+      );
+      expect(row).toEqual({ cast_id: s.castIds.aoi, cast_special_fee_id: feeId });
+    }
+    // 人级价只追加不改：改价＝加一行
+    await expect(query("UPDATE cast_special_fees SET amount_yen = 1 WHERE id = $1", [feeId])).rejects.toMatchObject({
+      code: "P0001",
+    });
 
     // 小牧的价格簿给名古屋的コース定价 → 外键拒绝
     const komakiBook = await findEffectiveBookId(getPool(), s.shopIds.komaki, NOW);
@@ -116,18 +137,20 @@ d("版本化计价引擎（价格簿 + 快照）", () => {
         nagoyaCourse,
       ]),
     ).rejects.toMatchObject({ code: "23503" });
-    await expect(
-      query(`INSERT INTO price_book_cast_fees (price_book_id, shop_id, shop_cast_id, amount_yen) VALUES ($1,$2,$3,1)`, [
-        draft,
-        s.shopIds.komaki,
-        s.shopCastIds["nagoya:nana"],
-      ]),
-    ).rejects.toMatchObject({ code: "23503" });
     await query("DELETE FROM price_books WHERE id = $1", [draft]); // 草稿可删
 
-    // 小牧下单用名古屋コース → 引擎拒绝；指名名古屋的女孩 → 快照外键拒绝
-    await expect(quoteAt("komaki", nagoyaCourse, "komaki:aoi")).rejects.toMatchObject({ code: "COURSE_NOT_PRICED" });
-    await expect(quoteAt("komaki", komakiCourse, "nagoya:nana")).rejects.toMatchObject({ code: "23503" });
+    // 小牧下单用名古屋コース → 引擎拒绝；不存在的女孩 → 快照外键拒绝
+    await expect(quoteAt("komaki", nagoyaCourse, "aoi")).rejects.toMatchObject({ code: "COURSE_NOT_PRICED" });
+    await expect(
+      withTransaction((c) =>
+        createPriceQuote(
+          c,
+          s.shopIds.komaki,
+          { startAt: PLAIN_START, courseId: komakiCourse, nomination: "main", castId: "00000000-0000-0000-0000-000000000000" },
+          { at: NOW },
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
   });
 
   it("时间带与オプション等全部计入快照（名古屋 27:00 深夜 + 120 分アロマ込み + 延長 + 交通費）", async () => {
@@ -147,7 +170,7 @@ d("版本化计价引擎（价格簿 + 快照）", () => {
           startAt: at("2026-12-14", "27:00"),
           courseId: c120,
           nomination: "net",
-          shopCastId: s.shopCastIds["nagoya:saki"],
+          castId: s.castIds.saki,
           optionIds: opts.filter((o) => ["アロマ", "コスプレA"].includes(o.name)).map((o) => o.id),
           extensionMinutes: 30,
           dispatchAreaId: area.id,

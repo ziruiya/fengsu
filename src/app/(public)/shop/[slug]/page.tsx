@@ -48,7 +48,8 @@ async function ShopContent({ params }: { params: PageProps<"/shop/[slug]">["para
           <WeekBoard
             dates={board.dates}
             casts={board.casts}
-            castHref={(c) => `/shop/${shop.slug}/cast/${c.shopCastId}`}
+            showOuenBadge={shop.showOuenBadge}
+            castHref={(c) => `/girl/${c.castId}`}
           />
         )}
       </section>
