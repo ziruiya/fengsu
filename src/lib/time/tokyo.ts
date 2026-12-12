@@ -118,13 +118,17 @@ export function businessSlots(openMinute: number, closeMinute: number, slotMinut
   return out;
 }
 
-const WEEKDAYS_JA = ["日", "月", "火", "水", "木", "金", "土"] as const;
+const WEEKDAYS = {
+  ja: ["日", "月", "火", "水", "木", "金", "土"],
+  zh: ["日", "一", "二", "三", "四", "五", "六"],
+} as const;
 
-/** "2026-12-12" → "12/12(土)" */
-export function formatBusinessDateShort(date: string): string {
+/** "2026-12-12" → "12/12(土)"（ja）／"12/12(周六)"（zh） */
+export function formatBusinessDateShort(date: string, locale: "ja" | "zh" = "ja"): string {
   const ms = jstMidnightMs(date) + OFFSET_MS;
   const d = new Date(ms);
-  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WEEKDAYS_JA[d.getUTCDay()]})`;
+  const w = WEEKDAYS[locale][d.getUTCDay()];
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${locale === "zh" ? `周${w}` : w})`;
 }
 
 /** 显示用：能用 30 小时制表记就用，超出范围（异常数据）则退回东京日历时刻，绝不抛错 */

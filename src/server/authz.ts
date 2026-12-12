@@ -56,14 +56,6 @@ export function homePathFor(user: SessionUser): string {
   return "/";
 }
 
-export const ROLE_LABELS: Record<Role, string> = {
-  cast: "キャスト",
-  staff: "店舗スタッフ",
-  manager: "店長",
-  hq: "本部",
-  finance: "経理",
-};
-
 /** 电话号码默认遮盖：090-1234-5678 → 090-****-5678 */
 export function maskPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");

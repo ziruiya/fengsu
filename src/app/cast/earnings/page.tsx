@@ -4,30 +4,24 @@ import { notFound } from "next/navigation";
 import { requireCast } from "@/lib/auth/session";
 import { getCastBackStatement, type BackStatementLine } from "@/server/dispatch/settlement";
 import { getMyContract } from "@/server/cast/portal";
-import type { LineKind } from "@/server/pricing/engine";
 import { addDays, businessDateOf, formatBusinessDateShort, formatTokyo } from "@/lib/time/tokyo";
-import { Badge, CastFrame, yen } from "../ui";
+import { Badge, CastFrame } from "../ui";
+import type { Metadata } from "next";
+import { getLocale } from "@/i18n/server";
+import { castMessages, type CastMessages } from "@/i18n/messages/cast";
+import { commonMessages } from "@/i18n/messages/common";
 
-export const metadata = { title: "報酬明細" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: castMessages[await getLocale()].titles.earnings };
+}
 
 export default function CastEarningsPage({ searchParams }: PageProps<"/cast/earnings">) {
   return (
-    <Suspense fallback={<p className="p-4 text-sm">読み込み中…</p>}>
+    <Suspense fallback={<p className="p-4 text-sm">…</p>}>
       <EarningsContent searchParams={searchParams} />
     </Suspense>
   );
 }
-
-const KIND_LABELS: Record<LineKind, string> = {
-  course: "コース",
-  nomination: "指名料",
-  cast_fee: "特別指名料",
-  time_surcharge: "時間帯料金",
-  option: "オプション",
-  extension: "延長",
-  area_fee: "交通費",
-  admission_fee: "入会金",
-};
 
 /** "2026-12" → [月初, 月末]（営業日） */
 function monthRange(month: string): [string, string] {
@@ -45,6 +39,10 @@ function shiftMonth(month: string, delta: number): string {
 
 async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cast/earnings">["searchParams"] }) {
   const user = await requireCast();
+  const locale = await getLocale();
+  const t = castMessages[locale].earnings;
+  const tc = castMessages[locale];
+  const yen = commonMessages[locale].yen;
   const sp = await searchParams;
   const thisMonth = businessDateOf(new Date()).slice(0, 7);
   const month = typeof sp.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : thisMonth;
@@ -65,62 +63,58 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
   const [y, m] = month.split("-").map(Number);
 
   return (
-    <CastFrame user={user} current="earnings">
+    <CastFrame user={user} locale={locale} current="earnings">
       <section>
         <div className="mb-3 flex items-center justify-between">
-          <h1 className="text-lg font-bold">
-            報酬明細 {y}年{m}月
-          </h1>
+          <h1 className="text-lg font-bold">{t.title(y, m)}</h1>
           <div className="flex gap-3 text-sm">
             <Link href={`/cast/earnings?month=${shiftMonth(month, -1)}`} className="underline">
-              ← 前月
+              {t.prevMonth}
             </Link>
             {month < thisMonth && (
               <Link href={`/cast/earnings?month=${shiftMonth(month, 1)}`} className="underline">
-                翌月 →
+                {t.nextMonth}
               </Link>
             )}
           </div>
         </div>
         <dl className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded border p-3">
-            <dt className="text-xs text-gray-600">バック合計</dt>
-            <dd className="text-lg font-bold">{yen(totalBack)}</dd>
+            <dt className="text-xs text-gray-600">{t.totalBack}</dt>
+            <dd className="text-lg font-bold whitespace-nowrap">{yen(totalBack)}</dd>
           </div>
           <div className="rounded border p-3">
-            <dt className="text-xs text-gray-600">終了した予約</dt>
-            <dd className="text-lg font-bold">{completed}件</dd>
+            <dt className="text-xs text-gray-600">{t.completed}</dt>
+            <dd className="text-lg font-bold">{t.count(completed)}</dd>
           </div>
           <div className="rounded border p-3">
-            <dt className="text-xs text-gray-600">うち応援</dt>
-            <dd className="text-lg font-bold">{ouen}件</dd>
+            <dt className="text-xs text-gray-600">{t.ouen}</dt>
+            <dd className="text-lg font-bold">{t.count(ouen)}</dd>
           </div>
         </dl>
         {pending > 0 && (
           <p className="mt-2 rounded bg-amber-50 p-2 text-sm text-amber-900">
-            契約が未登録の期間の予約が {pending} 件あり、バックは未計算です（合計に含まれていません）。店舗で登録後に反映されます。
+            {t.pending(pending)}
           </p>
         )}
-        <p className="mt-2 text-xs text-gray-500">
-          予約が「終了」になった時点で計上されます。訂正は取消行（マイナス）と再計上で表示し、過去の行は書き換えません。応援出勤でも計算方法はあなたの契約のままです。お支払い・精算の確定は店舗の精算をご確認ください。
-        </p>
+        <p className="mt-2 text-xs text-gray-500">{t.help}</p>
       </section>
 
       <section>
-        <h2 className="mb-2 font-bold">明細</h2>
+        <h2 className="mb-2 font-bold">{t.detailTitle}</h2>
         {lines.length === 0 ? (
-          <p className="rounded border p-3 text-sm text-gray-600">この月の計上はまだありません。</p>
+          <p className="rounded border p-3 text-sm text-gray-600">{t.empty}</p>
         ) : (
           <ol className="space-y-2">
             {[...byDate.entries()].map(([date, items]) => (
               <li key={date} className="rounded border">
                 <h3 className="flex justify-between border-b bg-gray-50 px-3 py-1.5 text-sm font-bold">
-                  <span>{formatBusinessDateShort(date)}</span>
+                  <span>{formatBusinessDateShort(date, locale)}</span>
                   <span>{yen(items.reduce((a, l) => a + (l.backYen ?? 0), 0))}</span>
                 </h3>
                 <ul className="divide-y">
                   {items.map((l) => (
-                    <StatementItem key={l.settlementId} line={l} />
+                    <StatementItem key={l.settlementId} t={tc} yen={yen} line={l} />
                   ))}
                 </ul>
               </li>
@@ -130,30 +124,30 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
       </section>
 
       <section>
-        <h2 className="mb-2 font-bold">現在の契約（バックの計算方法）</h2>
+        <h2 className="mb-2 font-bold">{t.contractTitle}</h2>
         {contract === null ? (
-          <p className="rounded border p-3 text-sm text-gray-600">契約が登録されていません。店舗にご確認ください。</p>
+          <p className="rounded border p-3 text-sm text-gray-600">{t.noContract}</p>
         ) : (
           <div className="rounded border p-3 text-sm">
             <p className="mb-2 text-xs text-gray-600">
-              第{contract.version}版・{formatTokyo(contract.effectiveFrom).slice(0, 10)} から適用
+              {t.contractVersion(contract.version, formatTokyo(contract.effectiveFrom).slice(0, 10))}
             </p>
             <table className="w-full">
               <tbody>
                 {contract.rules.map((r) => (
                   <tr key={r.lineKind} className="border-t">
-                    <th className="py-1 text-left font-normal">{KIND_LABELS[r.lineKind] ?? r.lineKind}</th>
+                    <th className="py-1 text-left font-normal">{t.kinds[r.lineKind] ?? r.lineKind}</th>
                     <td className="py-1 text-right">
                       {r.rateBp > 0 && `${r.rateBp / 100}%`}
                       {r.rateBp > 0 && r.fixedYen > 0 && " ＋ "}
                       {r.fixedYen > 0 && yen(r.fixedYen)}
-                      {r.rateBp === 0 && r.fixedYen === 0 && "なし"}
+                      {r.rateBp === 0 && r.fixedYen === 0 && t.none}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-2 text-xs text-gray-500">表にない項目（交通費・入会金など）はバックの対象外です。</p>
+            <p className="mt-2 text-xs text-gray-500">{t.notCovered}</p>
           </div>
         )}
       </section>
@@ -161,13 +155,13 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
   );
 }
 
-function StatementItem({ line: l }: { line: BackStatementLine }) {
+function StatementItem({ t, yen, line: l }: { t: CastMessages; yen: (n: number) => string; line: BackStatementLine }) {
   if (l.entryKind === "reversal") {
     return (
       <li className="flex justify-between px-3 py-2 text-sm text-gray-600">
         <span>
-          訂正（取消） {l.workingShopName}
-          {l.isOuen && <Badge tone="ouen">応援</Badge>}
+          {t.earnings.reversal} {l.workingShopName}
+          {l.isOuen && <Badge tone="ouen">{t.badge.ouen}</Badge>}
         </span>
         <span>{l.backYen === null ? "—" : yen(l.backYen)}</span>
       </li>
@@ -179,17 +173,17 @@ function StatementItem({ line: l }: { line: BackStatementLine }) {
       <div className="flex justify-between">
         <span>
           {l.workingShopName}
-          {l.isOuen && <Badge tone="ouen">応援</Badge>}
-          <span className="ml-2 text-xs text-gray-500">料金 {yen(l.revenueYen)}</span>
+          {l.isOuen && <Badge tone="ouen">{t.badge.ouen}</Badge>}
+          <span className="ml-2 text-xs text-gray-500">{t.earnings.price(yen(l.revenueYen))}</span>
         </span>
-        <span className="font-bold">{l.backYen === null ? <Badge tone="warn">未計算</Badge> : yen(l.backYen)}</span>
+        <span className="font-bold">{l.backYen === null ? <Badge tone="warn">{t.earnings.uncalculated}</Badge> : yen(l.backYen)}</span>
       </div>
       {backLines.length > 0 && (
         <ul className="mt-1 text-xs text-gray-600">
           {backLines.map((x, i) => (
             <li key={i} className="flex justify-between">
               <span>
-                {KIND_LABELS[x.kind] ?? x.kind}：{x.label}（{yen(x.amountYen)}）
+                {t.earnings.kinds[x.kind] ?? x.kind}：{x.label}（{yen(x.amountYen)}）
               </span>
               <span>{yen(x.backYen)}</span>
             </li>

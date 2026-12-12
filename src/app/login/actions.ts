@@ -6,7 +6,8 @@ import { endSession, startSession } from "@/lib/auth/session";
 import { homePathFor } from "@/server/authz";
 import { authenticate, loadUserById, writeAudit } from "@/server/users";
 
-export type LoginState = { error?: string } | undefined;
+/** error 为文案键（见 src/i18n/messages/auth.ts），由表单按当前语言显示 */
+export type LoginState = { error?: "missing" | "invalid" } | undefined;
 
 const LoginSchema = z.object({
   loginId: z.string().trim().min(1).max(100),
@@ -26,13 +27,13 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     password: formData.get("password"),
     next: formData.get("next") ?? undefined,
   });
-  if (!parsed.success) return { error: "ログインIDとパスワードを入力してください。" };
+  if (!parsed.success) return { error: "missing" };
 
   const userId = await authenticate(parsed.data.loginId, parsed.data.password);
-  if (!userId) return { error: "ログインIDまたはパスワードが違います。" };
+  if (!userId) return { error: "invalid" };
 
   const user = await loadUserById(userId);
-  if (!user) return { error: "ログインIDまたはパスワードが違います。" };
+  if (!user) return { error: "invalid" };
   await startSession(userId);
   await writeAudit({ actorUserId: userId, action: "auth.login" });
   redirect(safeNext(parsed.data.next) ?? homePathFor(user));
