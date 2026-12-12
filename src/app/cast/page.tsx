@@ -52,9 +52,9 @@ async function CastHomeContent({ searchParams }: { searchParams: PageProps<"/cas
   const today = businessDateOf(now);
   const [pause, tasks, upcoming, notices] = await Promise.all([
     getPauseState(user.castId),
-    listMyTasks(user.castId, today),
-    listMySchedule(user.castId, fromBusinessMinutes(today, 0), fromBusinessMinutes(addDays(today, 31), MAX_BUSINESS_MINUTES)),
-    listMyNotices(user.castId, new Date(now.getTime() - 48 * 3600_000)),
+    listMyTasks(user.castId, today, locale),
+    listMySchedule(user.castId, fromBusinessMinutes(today, 0), fromBusinessMinutes(addDays(today, 31), MAX_BUSINESS_MINUTES), locale),
+    listMyNotices(user.castId, new Date(now.getTime() - 48 * 3600_000), locale),
   ]);
   const todayShifts = upcoming.filter(
     (s) => businessDateOf(s.from, s.dayCutoffHour) === today && (s.status === "confirmed" || s.status === "requested"),

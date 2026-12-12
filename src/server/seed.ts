@@ -12,6 +12,43 @@ import { seedGuestSite } from "./seed-guest";
 
 export const DEV_PASSWORD = "fengsu-dev-pass";
 
+/**
+ * 种子数据的中文（简体）对照。key＝日文原文；查不到时中文列留 NULL（显示回退日文）。
+ * 「N分コース」按规则转「N分钟套餐」。人名（源氏名）不翻译。
+ */
+const SEED_ZH: Record<string, string> = {
+  "テスト興業株式会社（架空）": "测试兴业股份公司（虚构）",
+  テスト小牧店: "测试小牧店",
+  テスト岐阜店: "测试岐阜店",
+  テスト名古屋店: "测试名古屋店",
+  "店舗型（業種未定・テスト）": "店铺型（业种未定／测试）",
+  愛知県: "爱知县",
+  岐阜県: "岐阜县",
+  "愛知県小牧市（架空の住所・テスト用）": "爱知县小牧市（虚构地址／测试用）",
+  "岐阜県岐阜市（架空の住所・テスト用）": "岐阜县岐阜市（虚构地址／测试用）",
+  "愛知県名古屋市（架空の住所・テスト用）": "爱知县名古屋市（虚构地址／测试用）",
+  春日井市: "春日井市",
+  各務原市: "各务原市",
+  名古屋市中村区: "名古屋市中村区",
+  名古屋市東区: "名古屋市东区",
+  コスプレA: "角色扮演A",
+  コスプレB: "角色扮演B",
+  アロマ: "香薰",
+  土日祝料金: "周末及节假日加价",
+  深夜料金: "深夜加价",
+  "ホテル代・カード手数料は別途（テスト表示）": "酒店费、刷卡手续费另计（测试显示）",
+  "小牧所属・名古屋へも応援出勤（テスト用）": "所属小牧，也去名古屋支援出勤（测试用）",
+  テスト用プロフィール: "测试用简介",
+};
+
+const EXTRA_COST_NOTE = "ホテル代・カード手数料は別途（テスト表示）";
+
+export function seedZh(ja: string): string | null {
+  const course = /^(\d+)分コース$/.exec(ja);
+  if (course) return `${course[1]}分钟套餐`;
+  return SEED_ZH[ja] ?? null;
+}
+
 /** 女孩（一人一身份）。挂在哪家店的 casts 下，那家店就是她的所属店（ホーム）。 */
 type CastSeed = {
   key: string;
@@ -233,8 +270,9 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
 
   const [{ id: corporationId }] = (
     await client.query<{ id: string }>(
-      `INSERT INTO corporations (name, cross_shop_travel_buffer_minutes) VALUES ('テスト興業株式会社（架空）', $1) RETURNING id`,
-      [TRAVEL_BUFFER_DEFAULT_MINUTES],
+      `INSERT INTO corporations (name, name_zh, cross_shop_travel_buffer_minutes)
+       VALUES ('テスト興業株式会社（架空）', $2, $1) RETURNING id`,
+      [TRAVEL_BUFFER_DEFAULT_MINUTES, seedZh("テスト興業株式会社（架空）")],
     )
   ).rows;
 
@@ -262,8 +300,9 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
   for (const s of PILOT_SHOPS) {
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO shops (corporation_id, slug, name, genre, prefecture, city, area_label, phone,
-                          business_type, public_address, open_minute, close_minute, is_public)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'store',$9,$10,$11,true) RETURNING id`,
+                          business_type, public_address, open_minute, close_minute, is_public,
+                          name_zh, genre_zh, prefecture_zh, city_zh, area_label_zh, public_address_zh)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'store',$9,$10,$11,true,$12,$13,$14,$15,$16,$17) RETURNING id`,
       [
         corporationId,
         s.slug,
@@ -276,6 +315,12 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
         s.publicAddress,
         parseHourLabel(s.open),
         parseHourLabel(s.close),
+        seedZh(s.name),
+        seedZh(s.genre),
+        seedZh(s.prefecture),
+        seedZh(s.city),
+        seedZh(s.areaLabel),
+        seedZh(s.publicAddress),
       ],
     );
     const shopId = rows[0].id;
@@ -284,8 +329,8 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     const areaIds: Record<string, string> = {};
     for (const [i, a] of s.dispatchAreas.entries()) {
       const { rows: ar } = await client.query<{ id: string }>(
-        `INSERT INTO shop_dispatch_areas (shop_id, name, travel_buffer_minutes, sort) VALUES ($1,$2,$3,$4) RETURNING id`,
-        [shopId, a.name, a.buffer, i],
+        `INSERT INTO shop_dispatch_areas (shop_id, name, name_zh, travel_buffer_minutes, sort) VALUES ($1,$2,$5,$3,$4) RETURNING id`,
+        [shopId, a.name, a.buffer, i, seedZh(a.name)],
       );
       areaIds[a.name] = ar[0].id;
     }
@@ -293,15 +338,15 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     // 价格簿 v1：先建草稿、填明细，最后发布（发布后冻结）。特別指名料跟人走，不在店铺价格簿里。
     // 生效于种子当天之前 30 天，确保马上可见。
     const { rows: pb } = await client.query<{ id: string }>(
-      `INSERT INTO price_books (shop_id, version, effective_from, note, admission_fee_yen, extra_cost_note)
-       VALUES ($1, 1, $2, 'テスト用初期価格', $3, 'ホテル代・カード手数料は別途（テスト表示）') RETURNING id`,
-      [shopId, fromBusinessMinutes(addDays(startDate, -30), 0), s.admissionFee],
+      `INSERT INTO price_books (shop_id, version, effective_from, note, admission_fee_yen, extra_cost_note, extra_cost_note_zh)
+       VALUES ($1, 1, $2, 'テスト用初期価格', $3, $4, $5) RETURNING id`,
+      [shopId, fromBusinessMinutes(addDays(startDate, -30), 0), s.admissionFee, EXTRA_COST_NOTE, seedZh(EXTRA_COST_NOTE)],
     );
     const bookId = pb[0].id;
     for (const [i, c] of s.courses.entries()) {
       const { rows: cr } = await client.query<{ id: string }>(
-        `INSERT INTO courses (shop_id, name, minutes, sort) VALUES ($1,$2,$3,$4) RETURNING id`,
-        [shopId, c.name, c.minutes, i],
+        `INSERT INTO courses (shop_id, name, name_zh, minutes, sort) VALUES ($1,$2,$5,$3,$4) RETURNING id`,
+        [shopId, c.name, c.minutes, i, seedZh(c.name)],
       );
       await client.query(
         `INSERT INTO price_book_courses (price_book_id, shop_id, course_id, amount_yen) VALUES ($1,$2,$3,$4)`,
@@ -310,8 +355,8 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     }
     for (const [i, o] of s.options.entries()) {
       const { rows: or } = await client.query<{ id: string }>(
-        `INSERT INTO options (shop_id, name, sort) VALUES ($1,$2,$3) RETURNING id`,
-        [shopId, o.name, i],
+        `INSERT INTO options (shop_id, name, name_zh, sort) VALUES ($1,$2,$4,$3) RETURNING id`,
+        [shopId, o.name, i, seedZh(o.name)],
       );
       await client.query(
         `INSERT INTO price_book_options (price_book_id, shop_id, option_id, amount_yen, included_from_course_minutes)
@@ -333,9 +378,9 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     }
     for (const [i, x] of s.surcharges.entries()) {
       await client.query(
-        `INSERT INTO price_book_time_surcharges (price_book_id, shop_id, label, day_kind, from_minute, to_minute,
-           amount_yen, sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [bookId, shopId, x.label, x.dayKind, parseHourLabel(x.from), parseHourLabel(x.to), x.yen, i],
+        `INSERT INTO price_book_time_surcharges (price_book_id, shop_id, label, label_zh, day_kind, from_minute, to_minute,
+           amount_yen, sort) VALUES ($1,$2,$3,$9,$4,$5,$6,$7,$8)`,
+        [bookId, shopId, x.label, x.dayKind, parseHourLabel(x.from), parseHourLabel(x.to), x.yen, i, seedZh(x.label)],
       );
     }
     for (const [name, yen] of Object.entries(s.areaFees)) {
@@ -348,9 +393,9 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     for (const [i, c] of s.casts.entries()) {
       const { rows: cr } = await client.query<{ id: string }>(
         `INSERT INTO casts (corporation_id, legal_name, home_shop_id, stage_name, age, height_cm, catch_copy,
-                            profile_public, sort)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,true,$8) RETURNING id`,
-        [corporationId, `架空 実名${c.key}`, shopId, c.stageName, c.age, c.heightCm, c.catchCopy, i],
+                            catch_copy_zh, profile_public, sort)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$9,true,$8) RETURNING id`,
+        [corporationId, `架空 実名${c.key}`, shopId, c.stageName, c.age, c.heightCm, c.catchCopy, i, seedZh(c.catchCopy)],
       );
       castIds[c.key] = cr[0].id;
       homeShopOf[c.key] = s.slug;

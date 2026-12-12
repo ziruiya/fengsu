@@ -49,8 +49,8 @@ async function ScheduleContent({ searchParams }: { searchParams: PageProps<"/cas
   const from = clampWeekStart(typeof sp.from === "string" ? sp.from : today, today);
   const dates = Array.from({ length: DAYS }, (_, i) => addDays(from, i));
   const [shifts, shops] = await Promise.all([
-    listMySchedule(user.castId, fromBusinessMinutes(from, 0), fromBusinessMinutes(addDays(from, DAYS - 1), MAX_BUSINESS_MINUTES)),
-    listShopChoices(user),
+    listMySchedule(user.castId, fromBusinessMinutes(from, 0), fromBusinessMinutes(addDays(from, DAYS - 1), MAX_BUSINESS_MINUTES), locale),
+    listShopChoices(user, locale),
   ]);
   const self = `/cast/schedule${from === today ? "" : `?from=${from}`}`;
   const byDate = new Map<string, MyShift[]>(dates.map((d) => [d, []]));

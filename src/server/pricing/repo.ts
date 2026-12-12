@@ -58,8 +58,10 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
     day_cutoff_hour: number;
     admission_fee_yen: number;
     extra_cost_note: string | null;
+    extra_cost_note_zh: string | null;
   }>(
-    `SELECT b.id, b.shop_id, b.version, b.effective_from, s.day_cutoff_hour, b.admission_fee_yen, b.extra_cost_note
+    `SELECT b.id, b.shop_id, b.version, b.effective_from, s.day_cutoff_hour, b.admission_fee_yen, b.extra_cost_note,
+            b.extra_cost_note_zh
        FROM price_books b JOIN shops s ON s.id = b.shop_id WHERE b.id = $1`,
     [priceBookId],
   );
@@ -67,8 +69,8 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
   if (!head) throw new PricingError("NO_PRICE_BOOK", `price book ${priceBookId} not found`);
 
   // 顺序执行：client 在事务里时不允许并发 query
-  const courses = await db.query<{ course_id: string; name: string; minutes: number; amount_yen: number }>(
-    `SELECT p.course_id, c.name, c.minutes, p.amount_yen
+  const courses = await db.query<{ course_id: string; name: string; name_zh: string | null; minutes: number; amount_yen: number }>(
+    `SELECT p.course_id, c.name, c.name_zh, c.minutes, p.amount_yen
        FROM price_book_courses p JOIN courses c ON c.id = p.course_id
       WHERE p.price_book_id = $1 ORDER BY c.sort, c.minutes`,
     [priceBookId],
@@ -82,10 +84,11 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
   const options = await db.query<{
     option_id: string;
     name: string;
+    name_zh: string | null;
     amount_yen: number;
     included_from_course_minutes: number | null;
   }>(
-    `SELECT p.option_id, o.name, p.amount_yen, p.included_from_course_minutes
+    `SELECT p.option_id, o.name, o.name_zh, p.amount_yen, p.included_from_course_minutes
        FROM price_book_options p JOIN options o ON o.id = p.option_id
       WHERE p.price_book_id = $1 ORDER BY o.sort, o.name`,
     [priceBookId],
@@ -96,17 +99,18 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
   );
   const surcharges = await db.query<{
     label: string;
+    label_zh: string | null;
     day_kind: DayKind;
     from_minute: number;
     to_minute: number;
     amount_yen: number;
   }>(
-    `SELECT label, day_kind, from_minute, to_minute, amount_yen FROM price_book_time_surcharges
+    `SELECT label, label_zh, day_kind, from_minute, to_minute, amount_yen FROM price_book_time_surcharges
       WHERE price_book_id = $1 ORDER BY sort, from_minute`,
     [priceBookId],
   );
-  const areaFees = await db.query<{ dispatch_area_id: string; name: string; amount_yen: number }>(
-    `SELECT p.dispatch_area_id, a.name, p.amount_yen
+  const areaFees = await db.query<{ dispatch_area_id: string; name: string; name_zh: string | null; amount_yen: number }>(
+    `SELECT p.dispatch_area_id, a.name, a.name_zh, p.amount_yen
        FROM price_book_area_fees p JOIN shop_dispatch_areas a ON a.id = p.dispatch_area_id
       WHERE p.price_book_id = $1 ORDER BY a.sort, a.name`,
     [priceBookId],
@@ -121,24 +125,38 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
     dayCutoffHour: head.day_cutoff_hour,
     admissionFeeYen: head.admission_fee_yen,
     extraCostNote: head.extra_cost_note,
-    courses: courses.rows.map((r) => ({ courseId: r.course_id, name: r.name, minutes: r.minutes, amountYen: r.amount_yen })),
+    extraCostNoteZh: head.extra_cost_note_zh,
+    courses: courses.rows.map((r) => ({
+      courseId: r.course_id,
+      name: r.name,
+      nameZh: r.name_zh,
+      minutes: r.minutes,
+      amountYen: r.amount_yen,
+    })),
     nominations: Object.fromEntries(nominations.rows.map((r) => [r.code, r.amount_yen])),
     castFees: Object.fromEntries([...castFees].map(([castId, f]) => [castId, f.amountYen])),
     options: options.rows.map((r) => ({
       optionId: r.option_id,
       name: r.name,
+      nameZh: r.name_zh,
       amountYen: r.amount_yen,
       includedFromCourseMinutes: r.included_from_course_minutes,
     })),
     extensions: extensions.rows.map((r) => ({ minutes: r.minutes, amountYen: r.amount_yen })),
     surcharges: surcharges.rows.map((r) => ({
       label: r.label,
+      labelZh: r.label_zh,
       dayKind: r.day_kind,
       fromMinute: r.from_minute,
       toMinute: r.to_minute,
       amountYen: r.amount_yen,
     })),
-    areaFees: areaFees.rows.map((r) => ({ dispatchAreaId: r.dispatch_area_id, name: r.name, amountYen: r.amount_yen })),
+    areaFees: areaFees.rows.map((r) => ({
+      dispatchAreaId: r.dispatch_area_id,
+      name: r.name,
+      nameZh: r.name_zh,
+      amountYen: r.amount_yen,
+    })),
     holidays: new Set(holidays.rows.map((r) => r.d)),
   };
 }
@@ -231,7 +249,7 @@ const ITEM_TABLES: { table: string; cols: string }[] = [
   { table: "price_book_nominations", cols: "code, amount_yen" },
   { table: "price_book_options", cols: "option_id, amount_yen, included_from_course_minutes" },
   { table: "price_book_extensions", cols: "minutes, amount_yen" },
-  { table: "price_book_time_surcharges", cols: "label, day_kind, from_minute, to_minute, amount_yen, sort" },
+  { table: "price_book_time_surcharges", cols: "label, label_zh, day_kind, from_minute, to_minute, amount_yen, sort" },
   { table: "price_book_area_fees", cols: "dispatch_area_id, amount_yen" },
 ];
 
@@ -243,9 +261,9 @@ export async function createDraftFrom(
   note: string | null = null,
 ): Promise<string> {
   const { rows } = await client.query<{ id: string }>(
-    `INSERT INTO price_books (shop_id, version, effective_from, note, admission_fee_yen, extra_cost_note)
+    `INSERT INTO price_books (shop_id, version, effective_from, note, admission_fee_yen, extra_cost_note, extra_cost_note_zh)
      SELECT b.shop_id, (SELECT max(version) + 1 FROM price_books WHERE shop_id = b.shop_id), $2, $3,
-            b.admission_fee_yen, b.extra_cost_note
+            b.admission_fee_yen, b.extra_cost_note, b.extra_cost_note_zh
        FROM price_books b WHERE b.id = $1
      RETURNING id`,
     [baseBookId, effectiveFrom, note],

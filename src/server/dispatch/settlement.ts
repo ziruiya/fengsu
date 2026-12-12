@@ -3,6 +3,7 @@ import { query } from "../db";
 import { canAccessShop, hasRole, type SessionUser } from "../authz";
 import type { LineKind } from "../pricing/engine";
 import { call } from "./shifts";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 
 /**
  * 营收、バック、店间分账（计划书 §15.4、§7.5）与受入店的可见范围（§15.5 权限）。
@@ -67,7 +68,8 @@ export type BackStatementLine = {
   isOuen: boolean;
   revenueYen: number;
   backYen: number | null;
-  lines: { kind: LineKind; label: string; amountYen: number; backYen: number }[];
+  /** labelZh：快照里的中文名（旧数据没有）。显示用 lineLabel(line, locale) */
+  lines: { kind: LineKind; label: string; labelZh?: string; amountYen: number; backYen: number }[];
 };
 
 /**
@@ -79,6 +81,7 @@ export async function getCastBackStatement(
   castId: string,
   fromDate: string,
   toDate: string,
+  locale: Locale = DEFAULT_LOCALE,
 ): Promise<BackStatementLine[] | null> {
   const self = viewer.castId === castId && hasRole(viewer, ["cast"]);
   if (!self && !hasRole(viewer, ["hq", "finance"])) return null;
@@ -94,13 +97,13 @@ export async function getCastBackStatement(
     back_lines: BackStatementLine["lines"];
   }>(
     `SELECT st.id, st.entry_kind, st.booking_id, to_char(st.business_date, 'YYYY-MM-DD') AS business_date,
-            s.name AS shop_name, st.is_ouen, st.revenue_yen, st.back_yen, st.back_lines
+            fs_l10n(s.name, s.name_zh, $5) AS shop_name, st.is_ouen, st.revenue_yen, st.back_yen, st.back_lines
        FROM booking_settlements st
        JOIN shops s ON s.id = st.working_shop_id
        JOIN casts c ON c.id = st.cast_id
       WHERE st.cast_id = $1 AND c.corporation_id = $2 AND st.business_date BETWEEN $3::date AND $4::date
       ORDER BY st.business_date, st.id`,
-    [castId, viewer.corporationId, fromDate, toDate],
+    [castId, viewer.corporationId, fromDate, toDate, locale],
   );
   return rows.map((r) => ({
     settlementId: Number(r.id),

@@ -10,6 +10,8 @@ import type { Metadata } from "next";
 import { getLocale } from "@/i18n/server";
 import { castMessages, type CastMessages } from "@/i18n/messages/cast";
 import { commonMessages } from "@/i18n/messages/common";
+import { lineLabel } from "@/i18n/content";
+import type { Locale } from "@/i18n/config";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: castMessages[await getLocale()].titles.earnings };
@@ -47,7 +49,7 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
   const thisMonth = businessDateOf(new Date()).slice(0, 7);
   const month = typeof sp.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : thisMonth;
   const [from, to] = monthRange(month);
-  const [lines, contract] = await Promise.all([getCastBackStatement(user, user.castId, from, to), getMyContract(user.castId)]);
+  const [lines, contract] = await Promise.all([getCastBackStatement(user, user.castId, from, to, locale), getMyContract(user.castId)]);
   // 本人以外は null（ここでは本人なので起きないが、権限判定は関数側が正本）
   if (lines === null) notFound();
 
@@ -114,7 +116,7 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
                 </h3>
                 <ul className="divide-y">
                   {items.map((l) => (
-                    <StatementItem key={l.settlementId} t={tc} yen={yen} line={l} />
+                    <StatementItem key={l.settlementId} t={tc} locale={locale} yen={yen} line={l} />
                   ))}
                 </ul>
               </li>
@@ -155,7 +157,7 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
   );
 }
 
-function StatementItem({ t, yen, line: l }: { t: CastMessages; yen: (n: number) => string; line: BackStatementLine }) {
+function StatementItem({ t, locale, yen, line: l }: { t: CastMessages; locale: Locale; yen: (n: number) => string; line: BackStatementLine }) {
   if (l.entryKind === "reversal") {
     return (
       <li className="flex justify-between px-3 py-2 text-sm text-gray-600">
@@ -183,7 +185,7 @@ function StatementItem({ t, yen, line: l }: { t: CastMessages; yen: (n: number) 
           {backLines.map((x, i) => (
             <li key={i} className="flex justify-between">
               <span>
-                {t.earnings.kinds[x.kind] ?? x.kind}：{x.label}（{yen(x.amountYen)}）
+                {t.earnings.kinds[x.kind] ?? x.kind}：{lineLabel(x, locale)}（{yen(x.amountYen)}）
               </span>
               <span>{yen(x.backYen)}</span>
             </li>
