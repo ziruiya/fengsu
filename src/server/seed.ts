@@ -437,5 +437,5 @@ export async function truncateAll(client: PoolClient): Promise<void> {
     price_book_options, price_book_extensions, price_book_time_surcharges, price_book_area_fees,
     price_books, public_holidays, options, courses, cast_special_fees, cast_contract_rules, cast_contracts,
     booking_settlements, booking_followup_tasks, shift_cancel_requests, cast_absences, cast_home_shop_history,
-    shifts, casts, shop_travel_buffers, shop_dispatch_areas, shops, corporations RESTART IDENTITY CASCADE`);
+    shifts, casts, shop_travel_buffers, shop_stations, stations, shop_dispatch_areas, shops, corporations RESTART IDENTITY CASCADE`);
 }

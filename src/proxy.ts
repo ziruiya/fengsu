@@ -3,11 +3,11 @@ import { query } from "@/server/db";
 
 /**
  * 公开实体页的真 404（计划书 §14.1.8）：Cache Components 下页面壳先以 200 流出，页面内的 notFound()
- * 只能给 soft 404。这里在流式开始前查一次「这个店/女孩/エリア是否公开存在」，不存在就改写到不存在的路由，
+ * 只能给 soft 404。这里在流式开始前查一次「这个店/女孩/エリア/駅是否公开存在」，不存在就改写到不存在的路由，
  * 由 Next 渲染 not-found 并返回 404。只做存在性检查（带 60 秒内存缓存），页面内仍各自 notFound() 兜底。
  */
 export const config = {
-  matcher: ["/shop/:slug", "/shop/:slug/:tab", "/girl/:id", "/area/:area", "/area/:area/:genre"],
+  matcher: ["/shop/:slug", "/shop/:slug/:tab", "/girl/:id", "/area/:area", "/area/:area/:genre", "/station/:station", "/station/:station/:genre"],
 };
 
 const TTL_MS = 60_000;
@@ -35,6 +35,15 @@ async function exists(kind: string, a: string, b?: string): Promise<boolean> {
       if (!SLUG_RE.test(a) || (b !== undefined && !SLUG_RE.test(b))) return false;
       return (
         await query(`SELECT 1 FROM shops WHERE is_public AND area_slug = $1 AND ($2::text IS NULL OR genre_slug = $2)`, [a, b ?? null])
+      ).length > 0;
+    case "station":
+      if (!SLUG_RE.test(a) || (b !== undefined && !SLUG_RE.test(b))) return false;
+      return (
+        await query(
+          `SELECT 1 FROM stations st JOIN shop_stations ss ON ss.station_id = st.id JOIN shops s ON s.id = ss.shop_id
+            WHERE st.slug = $1 AND s.is_public AND ($2::text IS NULL OR s.genre_slug = $2)`,
+          [a, b ?? null],
+        )
       ).length > 0;
     default:
       return true;

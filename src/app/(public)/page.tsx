@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { listPublicShops } from "@/server/shops";
 import { listAreaPaths } from "@/server/guest/area";
+import { listStationPaths } from "@/server/guest/station";
 import { businessDateOf } from "@/lib/time/tokyo";
 import { absoluteUrl, publicMetadata, SITE_NAME } from "@/lib/site";
 import { JsonLd } from "@/components/guest/ui";
@@ -39,7 +40,7 @@ async function ShopList() {
   await connection();
   // 首页「今日出勤人数」按默认切换时刻 6:00 判定营业日
   const now = new Date();
-  const [shops, areas] = await Promise.all([listPublicShops(businessDateOf(now)), listAreaPaths(now)]);
+  const [shops, areas, stations] = await Promise.all([listPublicShops(businessDateOf(now)), listAreaPaths(now), listStationPaths()]);
   if (shops.length === 0) return <p>公開中の店舗はありません。</p>;
   return (
     <>
@@ -52,6 +53,20 @@ async function ShopList() {
             {areas.map((a) => (
               <li key={a.path}>
                 <Link href={a.path} className="block rounded border px-3 py-1 text-accent">
+                  {a.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {stations.length > 0 && (
+        <section>
+          <h2 className="mb-2 font-bold">駅から探す</h2>
+          <ul className="flex flex-wrap gap-2 text-sm">
+            {stations.map((a) => (
+              <li key={a.path}>
+                <Link href={a.path} className="block rounded border px-3 py-2 text-accent">
                   {a.label}
                 </Link>
               </li>

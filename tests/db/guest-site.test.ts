@@ -16,6 +16,7 @@ import {
 } from "@/server/guest/booking";
 import { getCastDaySegments, getShopDayTimetable } from "@/server/guest/timetable";
 import { getAreaPage } from "@/server/guest/area";
+import { getStationPage, listStationPaths } from "@/server/guest/station";
 import { getShopById } from "@/server/shops";
 import { parseBookingRef } from "@/lib/guest-booking";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
@@ -248,5 +249,21 @@ d("客人端预约与查询", () => {
     await sql(`UPDATE shops SET genre_slug = 'delihel' WHERE slug = 'nagoya'`);
     expect((await getAreaPage("nagoya", "delihel"))?.shops).toHaveLength(1);
     await sql(`UPDATE shops SET genre_slug = NULL WHERE slug = 'nagoya'`);
+  });
+
+  it("駅着陆页：聚合关联的公开店铺（店舗型给徒歩分）；无公开店铺或業種组合不存在则不生成", async () => {
+    const p = await getStationPage("kasugai-test", null);
+    expect(p?.shops.map((x) => [x.slug, x.walkMinutes])).toEqual([
+      ["komaki", 15],
+      ["nagoya", 20],
+    ]);
+    expect(await getStationPage("kasugai-test", "delihel")).toBeNull();
+    await sql(`UPDATE shops SET business_type = 'dispatch' WHERE slug = 'nagoya'`);
+    expect((await getStationPage("kasugai-test", null))?.shops.find((x) => x.slug === "nagoya")?.walkMinutes).toBeNull();
+    await sql(`UPDATE shops SET business_type = 'store' WHERE slug = 'nagoya'`);
+    await sql(`UPDATE shops SET is_public = false WHERE slug = 'gifu'`);
+    expect(await getStationPage("gifu-test", null)).toBeNull();
+    expect((await listStationPaths()).map((x) => x.path)).not.toContain("/station/gifu-test");
+    await sql(`UPDATE shops SET is_public = true WHERE slug = 'gifu'`);
   });
 });

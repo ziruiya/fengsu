@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { shopBySlug } from "@/server/guest/pages";
+import { listShopStations } from "@/server/guest/station";
 import { publicMetadata } from "@/lib/site";
 import { formatBusinessHours } from "@/lib/time/tokyo";
 import { Breadcrumbs, ShopTabs } from "@/components/guest/ui";
@@ -31,6 +32,7 @@ async function Info({ params }: { params: PageProps<"/shop/[slug]/info">["params
   await connection();
   const shop = await shopBySlug(slug);
   if (!shop) notFound();
+  const stations = await listShopStations(shop.id);
   return (
     <article className="space-y-4">
       <Breadcrumbs
@@ -64,6 +66,23 @@ async function Info({ params }: { params: PageProps<"/shop/[slug]/info">["params
           <>
             <dt className="text-gray-500">派遣エリア</dt>
             <dd>{shop.location.areas.length ? shop.location.areas.join("・") : "準備中"}</dd>
+          </>
+        )}
+        {stations.length > 0 && (
+          <>
+            <dt className="text-gray-500">{shop.location.mode === "address" ? "最寄り駅" : "派遣可能駅"}</dt>
+            <dd>
+              <ul>
+                {stations.map((st) => (
+                  <li key={st.slug}>
+                    <Link href={`/station/${st.slug}`} className="text-accent underline">
+                      {st.name}
+                    </Link>
+                    {shop.location.mode === "address" && st.walkMinutes !== null && `（徒歩${st.walkMinutes}分）`}
+                  </li>
+                ))}
+              </ul>
+            </dd>
           </>
         )}
         <dt className="text-gray-500">エリア</dt>

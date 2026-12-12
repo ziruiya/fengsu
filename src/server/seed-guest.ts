@@ -30,6 +30,7 @@ export async function seedGuestSite(
   for (const [slug, areaSlug] of Object.entries(AREA_SLUGS)) {
     if (ids.shopIds[slug]) await client.query(`UPDATE shops SET area_slug = $2 WHERE id = $1`, [ids.shopIds[slug], areaSlug]);
   }
+  await seedStations(client, ids.shopIds);
   for (const [key, p] of Object.entries(PROFILES)) {
     if (!ids.castIds[key]) continue;
     await client.query(
@@ -37,5 +38,32 @@ export async function seedGuestSite(
         WHERE id = $1`,
       [ids.castIds[key], p.bust ?? null, p.cup ?? null, p.waist ?? null, p.hip ?? null, p.shopComment ?? null, p.appeal ?? null],
     );
+  }
+}
+
+/** 虚构车站（占位）：名称带「（仮）」，客户提供真实最寄り駅/派遣可能駅后替换 */
+const STATIONS: { slug: string; name: string; prefecture: string; city: string; shops: { shop: string; walk: number | null }[] }[] = [
+  { slug: "komaki-test", name: "小牧テスト駅（仮）", prefecture: "愛知県", city: "小牧市", shops: [{ shop: "komaki", walk: 5 }] },
+  { slug: "gifu-test", name: "岐阜テスト駅（仮）", prefecture: "岐阜県", city: "岐阜市", shops: [{ shop: "gifu", walk: 3 }] },
+  { slug: "nagoya-test", name: "名古屋テスト駅（仮）", prefecture: "愛知県", city: "名古屋市", shops: [{ shop: "nagoya", walk: 7 }] },
+  // 两店共用一站：验证一个车站页聚合多店
+  { slug: "kasugai-test", name: "春日井テスト駅（仮）", prefecture: "愛知県", city: "春日井市", shops: [{ shop: "komaki", walk: 15 }, { shop: "nagoya", walk: 20 }] },
+];
+
+export async function seedStations(client: PoolClient, shopIds: Record<string, string>): Promise<void> {
+  for (const [i, st] of STATIONS.entries()) {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO stations (slug, name, prefecture, city, sort) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [st.slug, st.name, st.prefecture, st.city, i],
+    );
+    for (const [j, x] of st.shops.entries()) {
+      if (!shopIds[x.shop]) continue;
+      await client.query(`INSERT INTO shop_stations (shop_id, station_id, walk_minutes, sort) VALUES ($1, $2, $3, $4)`, [
+        shopIds[x.shop],
+        rows[0].id,
+        x.walk,
+        j,
+      ]);
+    }
   }
 }
