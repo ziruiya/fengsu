@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDays, fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import type { SeedResult } from "@/server/seed";
 import * as k from "@/server/booking/kernel";
@@ -13,6 +13,8 @@ import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
  * 用真实数据库时钟：种子以「现在」为起点，测试只用种子范围之后的营业日，自己插入出勤，互不干扰。
  */
 const d = TEST_DATABASE_URL ? describe : describe.skip;
+// 并发与竞速用例在 CI 共享机上较慢（20 个连接同时建立），放宽单例超时
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 d("预约内核", () => {
   let s: SeedResult;

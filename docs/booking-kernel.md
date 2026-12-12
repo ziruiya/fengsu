@@ -1,6 +1,6 @@
 # 预约内核（一期）
 
-对应施工计划书 §0.2/0.4/0.5、§6、§7.1、§11 验收 ①②③④⑦。正本在 `db/migrations/0002_booking_kernel.sql` 与 `0004_booking_price_quote.sql`，TypeScript 入口在 `src/server/booking/kernel.ts`，验收测试在 `tests/db/booking-kernel.test.ts`。
+对应施工计划书 §0.2/0.4/0.5、§6、§7.1、§11 验收 ①②③④⑦。正本在 `db/migrations/0002_booking_kernel.sql`、`0004_booking_price_quote.sql`、`0005_booking_person_lock.sql`，TypeScript 入口在 `src/server/booking/kernel.ts`，验收测试在 `tests/db/booking-kernel.test.ts`。
 
 ## 不变量落在数据库
 
@@ -9,6 +9,7 @@
 | 唯一台账 | 网页、电话、现场单都写 `bookings` 一张表，共用同一排他约束 |
 | 防双约 | `bookings_no_overlap`：`EXCLUDE USING gist (cast_person_id WITH =, occupied WITH &&)`，只对占用状态生效。约束挂在「人」上，跨店同一女孩自动不重叠 |
 | 占用区间 | `occupied = [开始 − 准备缓冲, 结束 + 返程/整理缓冲)`。缓冲取店铺默认值与派遣エリア往返缓冲中较大者；完成时收缩为「实际结束 + 整理缓冲」 |
+| 同一人写入排队 | 建单/改期在重验时先取该人的事务级 advisory 锁（0005），同一人（含跨店）的占位写入串行执行，避免排他约束在并发冲突插入时互等死锁；后到者拿到干净的 `slot_taken` |
 | 有出勤 ≠ 可约 | 服务时段必须完整落在本店已确认（`confirmed`）的出勤内，女孩必须属于该店 |
 | 提交仮予約 | `booking_create_hold` 在一个事务里：重验 → 清该人该区间的过期占位 → 建单占枠 → 生成电话待办（`booking_call_tasks`） |
 | 到期 | 以数据库时间判定。`booking_expire_due` 与 `booking_confirm` 争同一行锁，后到者按新行版本重新求值而落空，只会产生一个结果。过期单不可复活，回电只能按最新空档建新单 |
