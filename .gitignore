@@ -1,0 +1,30 @@
+# secrets / env
+.env
+.env.*
+!.env.example
+
+# deps & builds
+node_modules/
+dist/
+build/
+.next/
+out/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# local data & media (never commit real customer/girl data or photos)
+data/
+uploads/
+media/
+*.db
+*.sqlite
+*.sqlite3
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/
+*.log
