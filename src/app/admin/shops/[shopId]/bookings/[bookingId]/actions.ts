@@ -39,7 +39,7 @@ async function run(
   const shopId = s(f, "shopId");
   const bookingId = s(f, "bookingId");
   const { user, shop } = await requireShopAccess(shopId, ["staff", "manager"]);
-  const path = `/admin/shops/${shop.id}/bookings/${bookingId}`;
+  const path = safeReturn(s(f, "returnTo"), shop.id) ?? `/admin/shops/${shop.id}/bookings/${bookingId}`;
   let target: string;
   try {
     await op(user, shopScope(shop), bookingId);
@@ -143,6 +143,12 @@ export async function revealPhoneAction(_prev: RevealState, f: FormData): Promis
   if (!canAccessShop(user, { id: shop.id, corporationId: shop.corporation_id })) return { error: "権限がありません。" };
   const phone = await revealPhone(user, shopScope(shop), bookingId);
   return phone ? { phone } : { error: "予約が見つかりません。" };
+}
+
+/** 一覧画面から操作したときの戻り先（同じ店の管理画面内だけ許可） */
+function safeReturn(v: string, shopId: string): string | null {
+  const prefix = `/admin/shops/${shopId}/`;
+  return v.startsWith(prefix) && !v.includes("//") && !v.includes("\\") ? v.split("?")[0] : null;
 }
 
 /** <input type="datetime-local"> の値を東京時間として解釈 */

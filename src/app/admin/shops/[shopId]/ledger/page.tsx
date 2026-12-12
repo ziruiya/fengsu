@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireShopAccess } from "@/lib/auth/session";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { yen } from "@/lib/format";
-import { AdminShell, Flash, Loading, StatusBadge, statusTone } from "@/components/admin/AdminShell";
+import { AdminShell, Flash, Loading, StatusBadge, TimeRange, statusTone } from "@/components/admin/AdminShell";
 import { LedgerAlarm } from "@/components/admin/LedgerAlarm";
 import {
   CHANNEL_LABELS,
@@ -122,7 +122,7 @@ function Column({
                     <StatusBadge label={CHANNEL_LABELS[r.channel]} tone="gray" />
                   </td>
                   <td className="border p-2 whitespace-nowrap">
-                    <RowTime row={r} today={today} cutoff={cutoff} />
+                    <TimeRange from={r.startsAt} to={r.endsAt} today={today} cutoff={cutoff} />
                   </td>
                   <td className="border p-2 whitespace-nowrap">
                     {r.castName}
@@ -151,16 +151,6 @@ function Column({
   );
 }
 
-
-function RowTime({ row, today, cutoff }: { row: LedgerRow; today: string; cutoff: number }) {
-  const d = businessDateOf(row.startsAt, cutoff);
-  return (
-    <>
-      {d !== today && <span className="mr-1">{formatBusinessDateShort(d)}</span>}
-      {displayHourLabel(row.startsAt, d)}〜{displayHourLabel(row.endsAt, d)}
-    </>
-  );
-}
 
 function Deadline({ row, now, today }: { row: LedgerRow; now: number; today: string }) {
   if (!row.callDeadlineAt) return <>-</>;

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SignedInBar } from "@/components/SignedInBar";
 import { hasRole, type SessionUser } from "@/server/authz";
 import type { BookingStatus } from "@/server/booking/kernel";
+import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 
 export type AdminTab = "home" | "ledger" | "new" | "dispatch" | "shifts" | "reports" | "review" | "prices";
 
@@ -107,4 +108,15 @@ export function statusTone(s: BookingStatus): "gray" | "amber" | "blue" | "green
     default:
       return "gray";
   }
+}
+
+/** 预约时段：本营业日内只显示 30 小时制时刻，其他营业日前面加日期 */
+export function TimeRange({ from, to, today, cutoff }: { from: Date; to: Date; today: string; cutoff: number }) {
+  const d = businessDateOf(from, cutoff);
+  return (
+    <>
+      {d !== today && <span className="mr-1">{formatBusinessDateShort(d)}</span>}
+      {displayHourLabel(from, d)}〜{displayHourLabel(to, d)}
+    </>
+  );
 }

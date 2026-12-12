@@ -32,6 +32,7 @@ import {
   terminateBooking,
   previewQuote,
 } from "@/server/admin/operations";
+import { getDailyReport, getDispatchBoard } from "@/server/admin/reports";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
@@ -399,6 +400,89 @@ d("管理端", () => {
     expect(feed.cursor).toBeGreaterThan(first.cursor);
     expect(JSON.stringify(feed)).not.toContain("7776666");
     expect(await getLedgerFeed(users["komaki.staff"], scopes.gifu, null)).toBeNull();
+  });
+
+
+  it("日报：営収记勤務店（含応援女孩），未收/返金/终止分支分开计数，所属店看不到受入店的金额", async () => {
+    const date = nextDate();
+    await scheduleShift("nagoya", "aoi", date, "14:00", "20:00"); // 応援
+    await scheduleShift("nagoya", "saki", date, "14:00", "26:00");
+    const u = users["nagoya.staff"];
+    const order = async (cast: string, from: string) => {
+      const dr = draft("nagoya", cast, date, from);
+      const q = await previewQuote(pool, s.shopIds.nagoya, dr);
+      const r = await createPhoneOrder(u, scopes.nagoya, {
+        ...dr,
+        channel: "phone",
+        phone: "07011110000",
+        customerName: null,
+        note: null,
+        readback: ALL_READBACK,
+        expectedTotalYen: q.totalYen,
+      });
+      return { ...r, startsAt: dr.startsAt };
+    };
+    const finish = async (r: { bookingId: string; startsAt: Date }) => {
+      await dispatchBooking(u, scopes.nagoya, r.bookingId);
+      await startBookingService(u, scopes.nagoya, r.bookingId);
+      await tx({ id: u.id, role: "staff", source: "phone" }, (c) => k.complete(c, r.bookingId, new Date(r.startsAt.getTime() + 60 * 60_000)));
+    };
+    const a = await order("aoi", "15:00");
+    const b = await order("saki", "15:00");
+    const c = await order("saki", "18:00");
+    const w = await webHold("nagoya", "saki", date, "22:00");
+    await finish(a);
+    await finish(b);
+    await recordPayment(u, scopes.nagoya, a.bookingId, { kind: "receive", method: "cash", amountYen: a.totalYen, note: null });
+    await terminateBooking(u, scopes.nagoya, c.bookingId, "cancelled_by_customer", null);
+    await terminateBooking(u, scopes.nagoya, w.bookingId, "invalid_number", null);
+
+    const r = (await getDailyReport(u, scopes.nagoya, date))!;
+    expect(r.completed).toBe(2);
+    expect(r.revenueYen).toBe(a.totalYen + b.totalYen);
+    expect(r.receivedYen).toBe(a.totalYen);
+    expect(r.unpaidYen).toBe(b.totalYen);
+    expect(r.unpaidBookings).toBe(1);
+    expect(r.ouenIn).toBe(1);
+    expect(r.byCast.find((x) => x.castId === s.castIds.aoi)?.isOuen).toBe(true);
+    expect(r.terminals).toEqual({ cancelled_by_customer: 1, invalid_number: 1 });
+    expect(r.channels).toEqual({ web: 1, phone: 3, walk_in: 0 });
+    expect(Object.values(r.byLineKind).reduce((x, y) => x + (y ?? 0), 0)).toBe(r.revenueYen);
+    expect(r.backYen).toBeNull(); // 店员看不到バック合计
+    const mr = (await getDailyReport(users["nagoya.manager"], scopes.nagoya, date))!;
+    expect(mr.backYen).not.toBeNull();
+    // 所属店（小牧）的日报里没有这笔营收
+    const komaki = (await getDailyReport(users["komaki.manager"], scopes.komaki, date))!;
+    expect(komaki.revenueYen).toBe(0);
+    expect(await getDailyReport(users["komaki.manager"], scopes.nagoya, date)).toBeNull();
+  });
+
+  it("派单看板：只列本店的確定/派遣中/対応中，并给出同一女孩在本店的下一单", async () => {
+    const date = nextDate();
+    await scheduleShift("gifu", "kaede", date, "14:00", "26:00");
+    const u = users["gifu.staff"];
+    const mk = async (from: string) => {
+      const dr = draft("gifu", "kaede", date, from);
+      const q = await previewQuote(pool, s.shopIds.gifu, dr);
+      return createPhoneOrder(u, scopes.gifu, {
+        ...dr,
+        channel: "phone",
+        phone: "07022223333",
+        customerName: null,
+        note: null,
+        readback: ALL_READBACK,
+        expectedTotalYen: q.totalYen,
+      });
+    };
+    const first = await mk("15:00");
+    const second = await mk("19:00");
+    await dispatchBooking(u, scopes.gifu, first.bookingId);
+    const board = (await getDispatchBoard(u, scopes.gifu, date))!;
+    const row = board.find((x) => x.id === first.bookingId)!;
+    expect(row.status).toBe("dispatched");
+    expect(row.nextBooking?.id).toBe(second.bookingId);
+    expect(board.some((x) => x.id === second.bookingId)).toBe(true);
+    expect(await getDispatchBoard(users["nagoya.staff"], scopes.gifu, date)).toBeNull();
   });
 
   it("错误文案：每种管理端错误都有日语提示", () => {

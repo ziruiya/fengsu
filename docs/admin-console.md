@@ -216,6 +216,7 @@ content_submissions
 | 批次 | 内容 | 代码 |
 |---|---|---|
 | 1 | 台账（§2）、单据详情与电话确认（§3）、号码遮盖/查看留痕/店铺隔离（§10）、新单提醒轮询、漏拨提醒、电话/现场入单与改期、精算流水（§6） | `db/migrations/0007_admin_console.sql`、`src/server/admin/{ledger,operations,catalog}.ts`、`src/app/admin/shops/[shopId]/{ledger,bookings}`；测试 `tests/db/admin-console.test.ts` |
+| 2 | 派单与在途看板（§5，超时 10 分钟标红并提示本店下一单）、基础日报（§7，含応援人次、所属店的派出応援、店长以上看バック合计） | `src/server/admin/reports.ts`、`src/app/admin/shops/[shopId]/{dispatch,reports/daily}` |
 
 ### 与设计稿的差异（实现时定的）
 - 精算状态 `booking_payment_summary` 视图推导：未収 / 一部入金 / 精算済 / 過入金 / 全額返金。收款只在対応中・対応完了时可记（一期无事前支付）；退款须写理由、不得超过已收；流水只追加（触发器，FS080–FS083）。
@@ -223,4 +224,5 @@ content_submissions
 - 放弃认领：只有认领人本人或店长。本部可看台账与详情，但不在台账上代操作〔推测〕。
 - 电话/现场入单采用「先算价预览 → 复述四项 → 登记为予約確定」两步；提交时服务端重算，若与店员看到的总额不同（价格表刚好换版）则不登记、要求重新确认。
 - 完整号码只经 Server Action 回给当次页面（不进 URL/cookie），每次写 `audit_logs(action='booking.phone_reveal')`，详情页可看查看记录。
+- 日报口径：营业日内「开始」的本店（勤務店）预约；売上＝对応完了单的报价快照总额，按明细种类、コース、オプション、指名分类、女孩拆分；入金/返金/未収分列；终止分支逐项计数。店员也能看本店日报〔推测〕，バック合计只给店长・本部・经理。
 - 到期清理：台账与看板加载、轮询接口每次顺带调用内核 `expireDue`（幂等）。多实例部署时另配外部定时任务。
