@@ -16,6 +16,7 @@ import {
   resumeAccepting,
   withdrawMyShift,
 } from "@/server/cast/portal";
+import { ContentError, submitPhoto, submitProfileChange, withdrawSubmission } from "@/server/content/submissions";
 import { fromBusinessMinutes, parseHourLabel, businessDateOf, addDays } from "@/lib/time/tokyo";
 
 /**
@@ -45,13 +46,14 @@ function withResult(path: string, key: "ok" | "err", code: string): string {
 }
 
 /** 执行写操作；已知业务错误转成结果码，其余照常抛出（交给错误页）。 */
-async function run(path: string, okCode: string, fn: () => Promise<unknown>): Promise<never> {
+async function run<T>(path: string, okCode: string | ((r: T) => string), fn: () => Promise<T>): Promise<never> {
   let target: string;
   try {
-    await fn();
-    target = withResult(path, "ok", okCode);
+    const r = await fn();
+    target = withResult(path, "ok", typeof okCode === "string" ? okCode : okCode(r));
   } catch (err) {
-    if (err instanceof CastPortalError || err instanceof DispatchError) target = withResult(path, "err", err.code);
+    if (err instanceof CastPortalError || err instanceof DispatchError || err instanceof ContentError)
+      target = withResult(path, "err", err.code);
     else if (err instanceof z.ZodError) target = withResult(path, "err", "bad_input");
     else throw err;
   }
@@ -151,4 +153,77 @@ export async function declineTaskAction(formData: FormData) {
     const text = note.parse(formData.get("note") ?? "");
     await withTransaction((c) => declineMyTask(c, user, bookingId, reasonKind, text));
   });
+}
+
+// ───────────── 资料・照片投稿（审核后才公开；docs/media.md） ─────────────
+
+const PROFILE_PATH = "/cast/profile";
+const optionalInt = z
+  .string()
+  .trim()
+  .max(4)
+  .transform((v, ctx) => {
+    if (v === "") return undefined;
+    const n = Number(v);
+    if (!Number.isInteger(n)) {
+      ctx.addIssue({ code: "custom" });
+      return z.NEVER;
+    }
+    return n;
+  });
+const ProfileSchema = z.object({
+  stage_name: z.string().trim().max(40),
+  age: optionalInt,
+  height_cm: optionalInt,
+  catch_copy: z.string().trim().max(200),
+});
+
+export async function submitProfileAction(formData: FormData) {
+  const user = await requireCast();
+  await run(PROFILE_PATH, "profile_submitted", async () => {
+    const f = ProfileSchema.parse({
+      stage_name: formData.get("stage_name") ?? "",
+      age: formData.get("age") ?? "",
+      height_cm: formData.get("height_cm") ?? "",
+      catch_copy: formData.get("catch_copy") ?? "",
+    });
+    // 艺名不能清空；ひとこと可以清空（空串＝删除），交给服务端比较是否有变化
+    return submitProfileChange(user, {
+      stage_name: f.stage_name === "" ? undefined : f.stage_name,
+      age: f.age,
+      height_cm: f.height_cm,
+      catch_copy: f.catch_copy,
+      consent: formData.get("consent") === "1",
+    });
+  });
+}
+
+export async function submitPhotoAction(formData: FormData) {
+  const user = await requireCast();
+  const file = formData.get("photo");
+  if (!(file instanceof File) || file.size === 0) redirect(withResult(PROFILE_PATH, "err", "no_file"));
+  // 大小在读入内存前先挡一次（服务端 makeMaster 还会再查）
+  if (file.size > 12 * 1024 * 1024) redirect(withResult(PROFILE_PATH, "err", "too_large"));
+  await run(
+    PROFILE_PATH,
+    (r: { hadExif: boolean; hadGps: boolean }) => (r.hadGps || r.hadExif ? "photo_submitted_gps" : "photo_submitted"),
+    async () =>
+      submitPhoto(user, {
+        bytes: Buffer.from(await file.arrayBuffer()),
+        caption: String(formData.get("caption") ?? "").slice(0, 200),
+        consent: formData.get("consent") === "1",
+      }),
+  );
+}
+
+export async function withdrawSubmissionAction(formData: FormData) {
+  const user = await requireCast();
+  await run(
+    PROFILE_PATH,
+    (r: { status: "withdrawn" | "taken_down" }) => (r.status === "taken_down" ? "consent_withdrawn" : "submission_withdrawn"),
+    async () => {
+      const id = uuid.parse(formData.get("submissionId"));
+      return withdrawSubmission(user, id);
+    },
+  );
 }

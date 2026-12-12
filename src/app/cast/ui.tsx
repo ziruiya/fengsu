@@ -5,7 +5,7 @@ import type { SessionUser } from "@/server/authz";
 import { HTML_LANG, type Locale } from "@/i18n/config";
 import { castMessages } from "@/i18n/messages/cast";
 
-/** 女孩端共通外框：登录条（含语言切换） + 页签（今日 / 出勤 / 報酬） + 操作结果提示 */
+/** 女孩端共通外框：登录条（含语言切换） + 页签（今日 / 出勤 / 報酬 / プロフ） + 操作结果提示 */
 export function CastFrame({
   user,
   locale,
@@ -15,7 +15,7 @@ export function CastFrame({
 }: {
   user: SessionUser;
   locale: Locale;
-  current: "today" | "schedule" | "earnings";
+  current: "today" | "schedule" | "earnings" | "profile";
   result?: { ok?: string; err?: string };
   children: ReactNode;
 }) {
@@ -24,6 +24,7 @@ export function CastFrame({
     { key: "today", href: "/cast" },
     { key: "schedule", href: "/cast/schedule" },
     { key: "earnings", href: "/cast/earnings" },
+    { key: "profile", href: "/cast/profile" },
   ] as const;
   return (
     <div lang={HTML_LANG[locale]} className="flex flex-1 flex-col">

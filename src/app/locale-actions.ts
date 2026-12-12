@@ -29,5 +29,13 @@ export async function setLocaleAction(formData: FormData): Promise<void> {
       // Referer 缺失或不合法：回首页
     }
   }
-  redirect(back ?? "/");
+  redirect(dropResultCodes(back ?? "/"));
+}
+
+/** 操作结果码（?ok= / ?err=）是一次性的提示，切换语言后不再重复显示 */
+function dropResultCodes(path: string): string {
+  const url = new URL(path, "http://x");
+  url.searchParams.delete("ok");
+  url.searchParams.delete("err");
+  return `${url.pathname}${url.search}${url.hash}`;
 }

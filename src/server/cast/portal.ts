@@ -406,3 +406,26 @@ export async function getMyContract(castId: string): Promise<MyContract> {
   return row ? { version: row.version, effectiveFrom: row.effective_from, rules: row.rules } : null;
 }
 
+
+// ───────────── 公开资料（修改走 content/submissions.ts 的审核流程） ─────────────
+
+export type MyProfile = {
+  stageName: string;
+  age: number | null;
+  heightCm: number | null;
+  catchCopy: string | null;
+  profilePublic: boolean;
+};
+
+/** 本人当前的公开资料（只读；修改申请见 submitProfileChange） */
+export async function getMyProfile(castId: string): Promise<MyProfile | null> {
+  const [r] = await query<{
+    stage_name: string;
+    age: number | null;
+    height_cm: number | null;
+    catch_copy: string | null;
+    profile_public: boolean;
+  }>(`SELECT stage_name, age, height_cm, catch_copy, profile_public FROM casts WHERE id = $1`, [castId]);
+  if (!r) return null;
+  return { stageName: r.stage_name, age: r.age, heightCm: r.height_cm, catchCopy: r.catch_copy, profilePublic: r.profile_public };
+}
