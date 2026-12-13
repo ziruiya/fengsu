@@ -52,6 +52,7 @@ async function DispatchContent({ params, searchParams }: PageProps<"/admin/shops
   const dispatched = rows.filter((r) => r.status === "dispatched");
   const inService = rows.filter((r) => r.status === "in_service");
   const overrun = inService.filter((r) => r.endsAt.getTime() + OVERRUN_MINUTES * 60_000 < now);
+  const linkedBookings = new Set(waiting.map((r) => r.id));
 
   const hidden = (r: DispatchBoardRow) => (
     <>
@@ -72,21 +73,30 @@ async function DispatchContent({ params, searchParams }: PageProps<"/admin/shops
         <section role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm">
           <b>{D.overrun(OVERRUN_MINUTES)}</b>
           <ul className="mt-1 list-disc pl-5">
-            {overrun.map((r) => (
-              <li key={r.id}>
-                No.{r.bookingNo} {r.castName}
-                {D.planned(displayHourLabel(r.endsAt, today))}
-                {r.nextBooking && (
-                  <>
-                    {D.next}{" "}
-                    <Link href={`${base}/bookings/${r.nextBooking.id}`} className="underline">
-                      No.{r.nextBooking.bookingNo}
-                    </Link>{" "}
-                    {D.nextImpact(displayHourLabel(r.nextBooking.startsAt, today))}
-                  </>
-                )}
-              </li>
-            ))}
+            {overrun.map((r) => {
+              const next = r.nextBooking;
+              const showLink = next && !linkedBookings.has(next.id);
+              if (next) linkedBookings.add(next.id);
+              return (
+                <li key={r.id}>
+                  No.{r.bookingNo} {r.castName}
+                  {D.planned(displayHourLabel(r.endsAt, today))}
+                  {next && (
+                    <>
+                      {D.next}{" "}
+                      {showLink ? (
+                        <Link href={`${base}/bookings/${next.id}`} className="underline">
+                          No.{next.bookingNo}
+                        </Link>
+                      ) : (
+                        <>No.{next.bookingNo}</>
+                      )}{" "}
+                      {D.nextImpact(displayHourLabel(next.startsAt, today))}
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
