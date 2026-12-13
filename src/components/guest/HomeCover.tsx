@@ -2,8 +2,8 @@ import type { Locale } from "@/i18n/config";
 import { guestMessages } from "@/i18n/messages/guest";
 
 /**
- * 首页首屏封面（「夜刊式」Lane A）：单帧全幅写真＋深墨标题带＋三店锚点导航，不轮播。
- * 写真は名古屋店 hero 固定（一店一站＝店が 1 つだけの時はその店の hero）。带内小字＝三店名を「・」で连接（shops 数据由来）。
+ * 首页首屏封面：主视觉＝当店のキャンペーン横幅（campaign-banner.jpg、方图を切らずに完整表示し両側は淡粉で補う）＋标题带＋店铺锚点导航，不轮播。
+ * 带内小字＝店名を「・」で连接（shops 数据由来）。
  * 标题が首页唯一の h1（旧「店舗一覧」見出しは封面に統合）。
  */
 export function HomeCover({
@@ -16,11 +16,13 @@ export function HomeCover({
   const t = guestMessages[locale].home;
   return (
     <div className="-mx-4 -mt-4">
-      <img
-        src={`/shops/${shops.length === 1 ? shops[0].slug : "nagoya"}/hero.jpg`}
-        alt=""
-        className="h-[clamp(224px,38svh,320px)] w-full object-cover"
-      />
+      <div className="bg-[#fff0f3]">
+        <img
+          src={`/shops/${shops.length === 1 ? shops[0].slug : "nagoya"}/campaign-banner.jpg`}
+          alt=""
+          className="mx-auto block aspect-square h-auto w-full max-w-[520px]"
+        />
+      </div>
       <div className="g-band-dark px-4 py-5">
         <p className="text-[13px] leading-[19px] tracking-[0.18em] opacity-80">
           {shops.map((s) => s.name).join("・")}
