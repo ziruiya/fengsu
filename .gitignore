@@ -34,3 +34,8 @@ next-env.d.ts
 *.tsbuildinfo
 coverage/
 .vercel
+
+# e2e
+e2e/.state.json
+playwright-report/
+test-results/

@@ -40,3 +40,48 @@ jobs:
       - name: Tests (unit + DB integration)
         run: npm test
       - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: check
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fengsu
+          POSTGRES_PASSWORD: fengsu
+          POSTGRES_DB: fengsu_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fengsu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://fengsu:fengsu@localhost:5432/fengsu_e2e
+      E2E_DATABASE_URL: postgres://fengsu:fengsu@localhost:5432/fengsu_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: E2E acceptance (§11 / §15.6 / three ends)
+        run: npm run e2e
+      - name: SEO spot check (report only)
+        if: always()
+        run: |
+          npx next start -p 3300 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3300/ && break; sleep 2; done
+          SEO_BASE_URL=http://localhost:3300 npm run seo:check || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

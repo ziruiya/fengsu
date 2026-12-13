@@ -19,7 +19,9 @@
     "ops:retention": "tsx --env-file-if-exists=.env scripts/ops/retention.ts",
     "ops:backup": "bash scripts/ops/backup.sh",
     "ops:restore-drill": "bash scripts/ops/restore-drill.sh",
-    "env:check": "tsx --env-file-if-exists=.env scripts/ops/env-check.ts"
+    "env:check": "tsx --env-file-if-exists=.env scripts/ops/env-check.ts",
+    "e2e": "playwright test",
+    "seo:check": "tsx scripts/seo-check.ts"
   },
   "dependencies": {
     "next": "16.5.1",
@@ -31,6 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
