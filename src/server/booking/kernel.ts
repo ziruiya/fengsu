@@ -98,6 +98,8 @@ export async function setActor(client: PoolClient, actor: Actor): Promise<void> 
   await call(client, "SELECT fs_set_actor($1, $2, $3)", [actor.id, actor.role, actor.source]);
 }
 
+export type BookingVenue = { kind: "hotel" | "home" | "other"; name?: string | null; address?: string | null };
+
 export type HoldInput = {
   /** 勤務店：价格、营收、待办都归这家店 */
   shopId: string;
@@ -112,6 +114,7 @@ export type HoldInput = {
   priceQuoteId: string;
   idempotencyKey?: string | null;
   dispatchAreaId?: string | null;
+  venue?: BookingVenue | null;
 };
 
 export type HoldResult = {
@@ -127,7 +130,7 @@ export async function createHold(client: PoolClient, input: HoldInput): Promise<
   const token = randomBytes(24).toString("base64url");
   const [row] = await call<{ booking_id: string; booking_no: string; hold_expires_at: Date; created: boolean }>(
     client,
-    `SELECT * FROM booking_create_hold($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    `SELECT * FROM booking_create_hold($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
     [
       input.shopId,
       input.castId,
@@ -141,6 +144,9 @@ export async function createHold(client: PoolClient, input: HoldInput): Promise<
       hashGuestToken(token),
       input.idempotencyKey ?? null,
       input.dispatchAreaId ?? null,
+      input.venue?.kind ?? null,
+      input.venue?.name?.trim() || null,
+      input.venue?.address?.trim() || null,
     ],
   );
   return {
@@ -160,7 +166,7 @@ export async function createConfirmed(
   const token = randomBytes(24).toString("base64url");
   const [row] = await call<{ booking_id: string; booking_no: string }>(
     client,
-    `SELECT * FROM booking_create_confirmed($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    `SELECT * FROM booking_create_confirmed($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
     [
       staffId,
       input.shopId,
@@ -174,6 +180,9 @@ export async function createConfirmed(
       input.priceQuoteId,
       hashGuestToken(token),
       input.dispatchAreaId ?? null,
+      input.venue?.kind ?? null,
+      input.venue?.name?.trim() || null,
+      input.venue?.address?.trim() || null,
     ],
   );
   return { bookingId: row.booking_id, bookingNo: Number(row.booking_no), guestToken: token };
