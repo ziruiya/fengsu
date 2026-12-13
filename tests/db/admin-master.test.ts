@@ -22,8 +22,10 @@ import {
   addContract,
   createCast,
   getCastMaster,
+  getCastPlayItemEditor,
   listShopCasts,
   saveCastPrices,
+  saveCastPlayItems,
   transferCast,
   updateCastProfile,
   type CastProfile,
@@ -40,6 +42,8 @@ import {
 import { masterFlashText, masterMessages } from "@/i18n/messages/master";
 import { previewQuote } from "@/server/admin/operations";
 import { createPriceQuote, loadEffectivePriceBook } from "@/server/pricing/repo";
+import { savePlayItem } from "@/server/admin/master-play-items";
+import { getPublicCastPlayItems } from "@/server/guest/play-items";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
@@ -121,6 +125,61 @@ d("管理端・主数据录入", () => {
     expect((await pool.query("SELECT 1 FROM cast_course_prices WHERE cast_id = $1", [castId])).rows).toEqual([]);
     expect((await pool.query("SELECT 1 FROM cast_nomination_fees WHERE cast_id = $1", [castId])).rows).toEqual([]);
     expect((await preview()).lines.find((line) => line.kind === "cast_fee")?.amountYen).toBe(4567);
+  });
+
+  it("HQ 新项目进入女孩矩阵，保存后的可否与价格反映到公开页和报价快照", async () => {
+    const shopId = s.shopIds.komaki;
+    const manager = u["komaki.manager"];
+    const [cast] = (await listShopCasts(manager, shopId))!;
+    const now = new Date();
+    const editor = () => getCastPlayItemEditor(manager, shopId, cast.id);
+    const publicItems = () => getPublicCastPlayItems(cast.id, shopId, now);
+    const name = "矩阵测试项目";
+    const master = new FormData();
+    master.set("name", name);
+    master.set("name_zh", "矩阵测试项目");
+    master.set("sort", "1");
+    master.set("active", "on");
+    expect(await code(savePlayItem(manager, master))).toBe("forbidden");
+    expect((await editor()).some((item) => item.name === name)).toBe(false);
+    await savePlayItem(u.hq, master);
+    const rows = await editor();
+    const item = rows.find((row) => row.name === name)!;
+    expect(item).toMatchObject({ available: false, price_yen: null });
+    expect(await publicItems()).toEqual([]);
+
+    const base = (await loadEffectivePriceBook(pool, shopId, now))!;
+    const option = base.options.find((o) => o.includedFromCourseMinutes === null)!;
+    await pool.query("UPDATE options SET play_item_id = $1 WHERE id = $2", [item.id, option.optionId]);
+    try {
+      expect((await loadEffectivePriceBook(pool, shopId, now, cast.id))!.options
+        .some((o) => o.optionId === option.optionId)).toBe(false);
+
+      const matrix = new FormData();
+      for (const row of rows) matrix.set(`price_${row.id}`, "");
+      matrix.set(`available_${item.id}`, "on");
+      expect(await code(saveCastPlayItems(u["nagoya.manager"], shopId, cast.id, matrix))).toBe("forbidden");
+      await saveCastPlayItems(manager, shopId, cast.id, matrix);
+      expect(await publicItems()).toMatchObject([{ id: item.id, price_yen: option.amountYen }]);
+
+      matrix.set(`price_${item.id}`, "0");
+      await saveCastPlayItems(manager, shopId, cast.id, matrix);
+      expect(await publicItems()).toMatchObject([{ id: item.id, price_yen: 0 }]);
+      expect((await lastAudit("cast.play_items.save")).detail.items).toContainEqual({
+        play_item_id: item.id, available: true, price_yen: 0,
+      });
+      const snapshot = await withTransaction((client) => createPriceQuote(client, shopId, {
+        castId: cast.id, startAt: now, courseId: base.courses[0].courseId,
+        nomination: "main", optionIds: [option.optionId],
+      }, { at: now }));
+      expect(snapshot.lines.find((line) => line.refId === option.optionId)?.amountYen).toBe(0);
+
+      matrix.delete(`available_${item.id}`);
+      await saveCastPlayItems(manager, shopId, cast.id, matrix);
+      expect(await publicItems()).toEqual([]);
+    } finally {
+      await pool.query("UPDATE options SET play_item_id = NULL WHERE id = $1", [option.optionId]);
+    }
   });
 
   it("店铺资料：本店店长可改，别店店长/店员/经理不可；改业态为無店舗型不要地址，店舗型必须有地址", async () => {

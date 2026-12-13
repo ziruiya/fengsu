@@ -55,7 +55,7 @@ export type PriceBook = {
    * 在同一时刻的生效值，由 repo 装入。同一女孩在哪家店出勤都是同一个价。
    */
   castFees: Record<string, number>;
-  options: { optionId: string; name: string; nameZh?: string | null; amountYen: number; includedFromCourseMinutes: number | null }[];
+  options: { optionId: string; playItemId?: string | null; name: string; nameZh?: string | null; amountYen: number; includedFromCourseMinutes: number | null }[];
   extensions: { minutes: number; amountYen: number }[];
   surcharges: { label: string; labelZh?: string | null; dayKind: DayKind; fromMinute: number; toMinute: number; amountYen: number }[];
   areaFees: { dispatchAreaId: string; name: string; nameZh?: string | null; amountYen: number }[];

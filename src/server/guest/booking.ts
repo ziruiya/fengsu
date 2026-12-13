@@ -5,6 +5,7 @@ import { getPool, query, withTransaction } from "../db";
 import { countOpenWebHolds, MAX_OPEN_WEB_HOLDS_PER_PHONE } from "../security/rate-limit";
 import { BookingError, createHold, hashGuestToken, setActor, terminate, type BookingErrorCode, type BookingStatus } from "../booking/kernel";
 import { quote, PricingError, NOMINATION_LABELS, NOMINATION_LABELS_ZH, type NominationCode, type PriceBook, type QuoteLine } from "../pricing/engine";
+import { applyCastPrices } from "../pricing/cast-prices";
 import { createPriceQuote, loadEffectivePriceBook } from "../pricing/repo";
 import { resolveCoupons, type CouponHolder } from "../pricing/coupons";
 import { toPriceListView } from "../pricing/display";
@@ -97,9 +98,10 @@ async function loadDraft(
     castIds = [c.id];
   }
 
-  const book = await loadEffectivePriceBook(getPool(), shop.id, now, cast?.id);
-  if (!book || book.courses.length === 0) return { ok: false, error: "no_price" };
+  const effectiveBook = await loadEffectivePriceBook(getPool(), shop.id, now, cast?.id);
+  if (!effectiveBook || effectiveBook.courses.length === 0) return { ok: false, error: "no_price" };
 
+  const book = cast ? effectiveBook : applyCastPrices(effectiveBook);
   const longest =
     Math.max(...book.courses.map((c) => c.minutes)) + Math.max(0, ...book.extensions.map((e) => e.minutes));
   const ranges = await loadCastRanges(shop.id, castIds, start, new Date(start.getTime() + longest * 60_000), settings.postBufferMinutes);

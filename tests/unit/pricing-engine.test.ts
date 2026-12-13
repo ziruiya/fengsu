@@ -61,6 +61,29 @@ describe("计价引擎 quote", () => {
     expect(quote(book, input).totalYen).toBe(15000 + 1000 + 3000);
   });
 
+  it("只保留可接的关联选项，并按个别价格、门店价格顺序报价", () => {
+    const linkedBook = {
+      ...book,
+      options: [
+        { ...book.options[0], playItemId: "costume" },
+        { ...book.options[1], playItemId: "aromatherapy" },
+        { ...book.options[0], optionId: "legacy" },
+      ],
+    };
+    const forCast = (playItems: Record<string, number | null>) =>
+      applyCastPrices(linkedBook, { courses: {}, nominations: {}, playItems });
+    const input = { startAt: MON_16, courseId: "c120", nomination: "free" as const, optionIds: ["aroma"] };
+    const optionAmount = (prices: PriceBook) => quote(prices, input).lines.find((line) => line.kind === "option")?.amountYen;
+
+    expect(forCast({}).options.map((option) => option.optionId)).toEqual(["legacy"]);
+    expect(applyCastPrices(linkedBook).options.map((option) => option.optionId)).toEqual(["legacy"]);
+    expect(() => quote(forCast({}), input)).toThrow(expect.objectContaining({ code: "OPTION_NOT_PRICED" }));
+    expect(forCast({ aromatherapy: null }).options[0].amountYen).toBe(2000);
+    expect(optionAmount(forCast({ aromatherapy: null }))).toBe(0);
+    expect(optionAmount(forCast({ aromatherapy: 800 }))).toBe(800);
+    expect(optionAmount(forCast({ aromatherapy: 0 }))).toBe(0);
+  });
+
   it("指名无女孩 → CAST_REQUIRED", () => {
     expect(() => quote(book, { startAt: MON_16, courseId: "c60", nomination: "net" })).toThrow(
       expect.objectContaining({ code: "CAST_REQUIRED" }),

@@ -7,8 +7,12 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import Link from "next/link";
 import { getPublicCastProfile, type PublicCastShift } from "@/server/shops";
-import { query } from "@/server/db";
-import { getCastPriceTable, getShopPriceList } from "@/server/pricing/display";
+import { getPool, query } from "@/server/db";
+import { toCastPriceTable } from "@/server/pricing/display";
+import { loadEffectivePriceBook } from "@/server/pricing/repo";
+import { getPublicCastPlayItems } from "@/server/guest/play-items";
+import { playItemMessages } from "@/i18n/messages/play-items";
+import { l10n } from "@/i18n/content";
 import { getCastExtras } from "@/server/guest/pages";
 import { getCastDaySegments, loadWorkingCastIds, weekDates } from "@/server/guest/timetable";
 import { localeOf } from "@/server/guest/locale";
@@ -91,20 +95,25 @@ async function GirlContent({ params, searchParams }: Props) {
 
   const shopIds = [...new Set([cast.homeShop.id, ...cast.shifts.map((s) => s.shopId)])];
   const shopNames = new Map([[cast.homeShop.id, cast.homeShop.name], ...cast.shifts.map((s) => [s.shopId, s.shopName] as const)]);
-  const [extras, segments, todaySegments, working, tables, phones, photos, videos] = await Promise.all([
+  const [extras, segments, todaySegments, working, tables, phones, photos, videos, playItems] = await Promise.all([
     getCastExtras([cast.castId], locale).then((x) => x.get(cast.castId)),
     getCastDaySegments(cast.castId, date, now, locale),
     date === days[0] ? null : getCastDaySegments(cast.castId, days[0], now, locale),
     loadWorkingCastIds([cast.castId]),
     Promise.all(
       shopIds.map(async (id) => {
-        const [table, list] = await Promise.all([getCastPriceTable(id, cast.castId, now, locale), getShopPriceList(id, now, locale)]);
-        return { id, table, options: list?.options ?? [] };
+        const book = await loadEffectivePriceBook(getPool(), id, now, cast.castId);
+        return {
+          id,
+          table: book && toCastPriceTable(book, cast.castId, locale),
+          options: book?.options.filter((o) => !o.playItemId) ?? [],
+        };
       }),
     ),
     query<{ id: string; phone: string }>(`SELECT id, phone FROM shops WHERE id = ANY($1::uuid[])`, [shopIds]),
     getPublicCastPhotos(cast.castId),
     getPublicCastVideos(cast.castId),
+    getPublicCastPlayItems(cast.castId, cast.homeShop.id, now),
   ]);
   const member = await getCurrentMember();
   const saved = member && (await query(
@@ -287,8 +296,8 @@ async function GirlContent({ params, searchParams }: Props) {
             {options.length > 0 && (
               <ul className="grid grid-cols-1 gap-x-6 text-xs sm:grid-cols-2">
                 {options.map((o) => (
-                  <li key={o.name} className="flex justify-between gap-2 border-b py-2 tabular-nums">
-                    <span>{o.name}</span>
+                  <li key={o.optionId} className="flex justify-between gap-2 border-b py-2 tabular-nums">
+                    <span>{l10n(o.name, o.nameZh, locale)}</span>
                     <span>{o.amountYen === 0 ? m.price.free : yen(o.amountYen)}</span>
                   </li>
                 ))}
@@ -297,6 +306,20 @@ async function GirlContent({ params, searchParams }: Props) {
           </div>
         ))}
       </section>
+
+      {playItems.length > 0 && (
+        <section aria-labelledby="cast-play-items">
+          <h2 id="cast-play-items" className="g-h2">{playItemMessages[locale].title}</h2>
+          <ul className="grid grid-cols-1 gap-x-6 text-xs sm:grid-cols-2">
+            {playItems.map((item) => (
+              <li key={item.id} className="flex justify-between gap-2 border-b py-2 tabular-nums">
+                <span>{l10n(item.name, item.name_zh, locale)}</span>
+                {item.price_yen !== null && <span>{item.price_yen === 0 ? m.price.free : yen(item.price_yen)}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {videos.length > 0 && (
         <section aria-labelledby="cast-videos">

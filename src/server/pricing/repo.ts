@@ -85,14 +85,16 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
   const castFees = await loadCastFees(db, head.shop_id, at);
   const options = await db.query<{
     option_id: string;
+    play_item_id: string | null;
     name: string;
     name_zh: string | null;
     amount_yen: number;
     included_from_course_minutes: number | null;
   }>(
-    `SELECT p.option_id, o.name, o.name_zh, p.amount_yen, p.included_from_course_minutes
+    `SELECT p.option_id, o.play_item_id, o.name, o.name_zh, p.amount_yen, p.included_from_course_minutes
        FROM price_book_options p JOIN options o ON o.id = p.option_id
-      WHERE p.price_book_id = $1 ORDER BY o.sort, o.name`,
+      WHERE p.price_book_id = $1 AND (o.play_item_id IS NULL OR o.active)
+      ORDER BY o.sort, o.name, o.id`,
     [priceBookId],
   );
   const extensions = await db.query<{ minutes: number; amount_yen: number }>(
@@ -143,6 +145,7 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
     castFees: Object.fromEntries([...castFees].map(([castId, f]) => [castId, f.amountYen])),
     options: options.rows.map((r) => ({
       optionId: r.option_id,
+      playItemId: r.play_item_id,
       name: r.name,
       nameZh: r.name_zh,
       amountYen: r.amount_yen,
@@ -190,7 +193,7 @@ export async function createPriceQuote(
   const at = opts.at ?? new Date();
   const book = await loadEffectivePriceBook(client, shopId, at, input.castId);
   if (!book) throw new PricingError("NO_PRICE_BOOK", `shop ${shopId} has no published price book`);
-  const q = quote(book, input, await resolveCoupons(client, shopId, input, at, opts.coupons));
+  const q = quote(input.castId ? book : applyCastPrices(book), input, await resolveCoupons(client, shopId, input, at, opts.coupons));
   const feeLine = q.lines.find((l) => l.kind === "cast_fee");
   const feeId = feeLine && input.castId ? (await loadCastFees(client, shopId, at)).get(input.castId)?.feeId : null;
   const { rows } = await client.query<{ id: string }>(

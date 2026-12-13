@@ -7,7 +7,7 @@ import { businessDateOf, formatTokyo } from "@/lib/time/tokyo";
 import { AdminShell, Flash, Loading, StatusBadge } from "@/components/admin/AdminShell";
 import { CastProfileFields } from "@/components/admin/CastProfileFields";
 import { Field, Hidden, Section, btnCls, inputCls, subBtnCls } from "@/components/admin/MasterForm";
-import { LINE_KINDS, MAX_CAST_PRICE_YEN, canTransferTo, getCastMaster, getCastPriceEditor } from "@/server/admin/master-casts";
+import { LINE_KINDS, MAX_CAST_PRICE_YEN, canTransferTo, getCastMaster, getCastPlayItemEditor, getCastPriceEditor } from "@/server/admin/master-casts";
 import { PASSWORD_MIN } from "@/server/admin/master-staff";
 import { listAccessibleShops } from "@/server/users";
 import {
@@ -16,6 +16,7 @@ import {
   resetPasswordAction,
   saveCastAction,
   saveCastPricesAction,
+  saveCastPlayItemsAction,
   setUserActiveAction,
   transferCastAction,
 } from "@/app/admin/master-actions";
@@ -23,6 +24,7 @@ import { l10n } from "@/i18n/content";
 import { getLocale } from "@/i18n/server";
 import { adminMessages } from "@/i18n/messages/admin";
 import { masterFlashText, masterMessages } from "@/i18n/messages/master";
+import { playItemMessages } from "@/i18n/messages/play-items";
 import { castPriceMessages } from "@/i18n/messages/cast-prices";
 import { commonMessages } from "@/i18n/messages/common";
 import { NOMINATION_LABELS, NOMINATION_LABELS_ZH } from "@/server/pricing/engine";
@@ -62,7 +64,11 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
   const transferTargets = shops.filter((s) => s.id !== m.homeShopId && canTransferTo(user, s.id));
   const now = new Date();
   const today = businessDateOf(now, 0);
-  const prices = await getCastPriceEditor(shop.id, m.id, now);
+  const [prices, playItems] = await Promise.all([
+    getCastPriceEditor(shop.id, m.id, now),
+    getCastPlayItemEditor(user, shop.id, m.id),
+  ]);
+  const playText = playItemMessages[locale];
   const priceText = castPriceMessages[locale];
   const nominations = locale === "zh" ? NOMINATION_LABELS_ZH : NOMINATION_LABELS;
   const money = (yen: number | undefined) => yen === undefined ? priceText.unpriced : commonMessages[locale].yen(yen);
@@ -135,6 +141,43 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
           <Field label={priceText.specialNew} help={priceText.specialHelp}>
             <input type="number" name="special_fee" min={0} max={MAX_CAST_PRICE_YEN} className={inputCls} />
           </Field>
+          <button className={btnCls}>{t.save}</button>
+        </form>
+      </Section>
+
+      <Section id="play-items" title={playText.title} help={playText.help}>
+        <form action={saveCastPlayItemsAction} className="space-y-3">
+          <Hidden values={{ ...base, anchor: "play-items" }} />
+          <table className="w-full max-w-xl text-sm">
+            <thead className="border-b text-left text-xs text-gray-600">
+              <tr>
+                <th scope="col" className="p-1">{playText.name}</th>
+                <th scope="col" className="p-1">{playText.available}</th>
+                <th scope="col" className="p-1">{playText.price}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {playItems.map((item) => {
+                const name = l10n(item.name, item.name_zh, locale);
+                return (
+                  <tr key={item.id}>
+                    <th scope="row" className="p-1 text-left font-normal">
+                      {name} {!item.active && <StatusBadge label={playText.inactive} tone="gray" />}
+                    </th>
+                    <td className="p-1">
+                      <input type="checkbox" name={`available_${item.id}`} defaultChecked={item.available}
+                        aria-label={`${name} ${playText.available}`} />
+                    </td>
+                    <td className="p-1">
+                      <input type="number" name={`price_${item.id}`} defaultValue={item.price_yen ?? ""}
+                        min={0} max={MAX_CAST_PRICE_YEN} aria-label={`${name} ${playText.price}`}
+                        className="w-28 rounded border p-1" />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
           <button className={btnCls}>{t.save}</button>
         </form>
       </Section>

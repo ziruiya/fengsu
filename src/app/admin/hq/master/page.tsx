@@ -25,9 +25,13 @@ import {
   createShopAction,
   createStationAction,
   saveCorporationAction,
+  savePlayItemAction,
   saveStationAction,
   saveTravelBufferAction,
 } from "@/app/admin/master-actions";
+import { listPlayItems, type PlayItem } from "@/server/admin/master-play-items";
+import { playItemMessages } from "@/i18n/messages/play-items";
+import type { Locale } from "@/i18n/config";
 import { HTML_LANG } from "@/i18n/config";
 import { l10n } from "@/i18n/content";
 import { getLocale } from "@/i18n/server";
@@ -58,7 +62,7 @@ async function Content({ searchParams }: PageProps<"/admin/hq/master">) {
   const h = t.hq;
   const m = await getCorporationMaster(user);
   if (!m) notFound();
-  const users = await listCorporateUsers(user);
+  const [users, playItems] = await Promise.all([listCorporateUsers(user), listPlayItems(user)]);
   const { ok, err } = await readFlash(searchParams);
   const flash = masterFlashText(t, ok, err);
   const shopLabel = (s: (typeof m.shops)[number]) => l10n(s.name, s.name_zh, locale);
@@ -161,6 +165,11 @@ async function Content({ searchParams }: PageProps<"/admin/hq/master">) {
           </form>
         </Section>
 
+        <Section id="play-items" title={playItemMessages[locale].title}>
+          {playItems.map((item) => <PlayItemForm key={item.id} item={item} locale={locale} t={t} />)}
+          <PlayItemForm locale={locale} t={t} />
+        </Section>
+
         <Section id="accounts" title={t.users.corpTitle}>
           <UserTable
             t={t}
@@ -190,5 +199,23 @@ function StationFields({ t, s }: { t: MasterMessages; s?: StationRow }) {
       <JaZh t={t} label={t.shop.prefecture} name="prefecture" ja={s?.prefecture} zh={s?.prefecture_zh} required max={60} />
       <JaZh t={t} label={t.shop.city} name="city" ja={s?.city} zh={s?.city_zh} required max={60} />
     </div>
+  );
+}
+
+function PlayItemForm({ item, locale, t }: { item?: PlayItem; locale: Locale; t: MasterMessages }) {
+  const labels = playItemMessages[locale];
+  return (
+    <form action={savePlayItemAction} className="flex flex-wrap items-end gap-2 border-b pb-2">
+      <Hidden values={{ back: BACK, anchor: "play-items", playItemId: item?.id ?? "" }} />
+      <JaZh t={t} label={labels.name} name="name" ja={item?.name} zh={item?.name_zh} required max={200} />
+      <div className="w-24">
+        <Num label={labels.sort} name="sort" value={item?.sort ?? 0} min={-9999} max={9999} required />
+      </div>
+      <label className="flex items-center gap-1 p-1 text-sm">
+        <input type="checkbox" name="active" defaultChecked={item?.active ?? true} />
+        {labels.active}
+      </label>
+      <button className={item ? subBtnCls : btnCls}>{item ? t.save : t.add}</button>
+    </form>
   );
 }

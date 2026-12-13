@@ -29,6 +29,7 @@ import {
   addContract,
   createCast,
   saveCastPrices,
+  saveCastPlayItems,
   transferCast,
   updateCastProfile,
   type CastProfile,
@@ -42,6 +43,7 @@ import {
   setUserActive,
   updateUserProfile,
 } from "@/server/admin/master-staff";
+import { savePlayItem } from "@/server/admin/master-play-items";
 import { withFlash } from "./shops/[shopId]/flash";
 
 /**
@@ -343,4 +345,12 @@ export async function grantRoleAction(f: FormData) {
 }
 export async function revokeRoleAction(f: FormData) {
   await run(f, "role_revoked", (u, r) => revokeRole(u, r.str("userId"), r.str("grantId")));
+}
+
+export async function savePlayItemAction(f: FormData) {
+  await run(f, "play_items_saved", (user) => savePlayItem(user, f));
+}
+
+export async function saveCastPlayItemsAction(f: FormData) {
+  await run(f, "play_items_saved", (user, r) => saveCastPlayItems(user, r.str("shopId"), r.str("castId"), f));
 }

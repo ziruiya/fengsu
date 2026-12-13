@@ -5,6 +5,7 @@ import { addCastContract } from "../dispatch/settlement";
 import { NOMINATION_CODES, type LineKind } from "../pricing/engine";
 import { loadCastPriceOverrides } from "../pricing/cast-prices";
 import { addCastSpecialFee, loadCastFees, loadEffectivePriceBook, type Queryable } from "../pricing/repo";
+import type { PlayItem } from "./master-play-items";
 import { isUuid } from "./ledger";
 import { MasterError, audit, diff, formReader, inRange, invalid, isHq } from "./master-common";
 
@@ -225,6 +226,62 @@ export async function getCastPriceEditor(shopId: string, castId: string, now: Da
 }
 
 export const MAX_CAST_PRICE_YEN = 10_000_000;
+
+async function readCastPlayItems(db: Queryable, corporationId: string, castId: string) {
+  const { rows } = await db.query<PlayItem & { available: boolean; price_yen: number | null }>(
+    `SELECT p.id, p.name, p.name_zh, p.sort, p.active,
+            COALESCE(cp.available, false) AS available, cp.price_yen
+       FROM play_items p
+       LEFT JOIN cast_play_items cp ON cp.play_item_id = p.id AND cp.cast_id = $2
+      WHERE p.corporation_id = $1 ORDER BY p.sort, p.name, p.id`,
+    [corporationId, castId],
+  );
+  return rows;
+}
+
+export async function getCastPlayItemEditor(user: SessionUser, shopId: string, castId: string) {
+  if (!canEditCast(user, { homeShopId: shopId, corporationId: user.corporationId })) {
+    throw new MasterError("forbidden");
+  }
+  const [cast] = await query(
+    "SELECT id FROM casts WHERE id = $1 AND home_shop_id = $2 AND corporation_id = $3",
+    [castId, shopId, user.corporationId],
+  );
+  if (!cast) throw new MasterError("not_found");
+  return readCastPlayItems(getPool(), user.corporationId, castId);
+}
+
+export async function saveCastPlayItems(user: SessionUser, shopId: string, castId: string, form: FormData) {
+  await withTransaction(async (c) => {
+    const cast = await lockCast(c, user, castId);
+    if (cast.home_shop_id !== shopId) throw new MasterError("forbidden");
+    const rows = await readCastPlayItems(c, user.corporationId, castId);
+    const reader = formReader(form);
+    const changes = rows.map(({ id }) => {
+      const key = `price_${id}`;
+      if (!form.has(key)) throw invalid("input");
+      const raw = reader.str(key);
+      if (raw !== "" && !/^\d{1,8}$/.test(raw)) throw invalid("cast_price");
+      const price_yen = raw === "" ? null : Number(raw);
+      inRange(price_yen, 0, MAX_CAST_PRICE_YEN, "cast_price");
+      return { play_item_id: id, available: reader.bool(`available_${id}`), price_yen };
+    });
+    await c.query("DELETE FROM cast_play_items WHERE cast_id = $1", [castId]);
+    await c.query(
+      `INSERT INTO cast_play_items (cast_id, play_item_id, available, price_yen)
+       SELECT $1, play_item_id, available, price_yen
+         FROM jsonb_to_recordset($2::jsonb) AS item(play_item_id uuid, available boolean, price_yen int)`,
+      [castId, JSON.stringify(changes)],
+    );
+    await audit(c, user, {
+      shopId,
+      action: "cast.play_items.save",
+      targetType: "cast",
+      targetId: castId,
+      detail: { items: changes },
+    });
+  });
+}
 
 export async function saveCastPrices(u: SessionUser, shopId: string, castId: string, form: FormData): Promise<void> {
   const reader = formReader(form);
