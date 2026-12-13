@@ -5,6 +5,7 @@ import { publicShops } from "./area";
 import { businessDateOf } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { guestMessages } from "@/i18n/messages/guest";
+import { publicShopSql } from "../site-shop";
 
 export type StationShop = PublicShopListItem & { walkMinutes: number | null };
 export type LandingLink = { path: string; label: string };
@@ -93,7 +94,7 @@ export async function listStationPaths(locale: Locale = "ja"): Promise<{ path: s
     `SELECT DISTINCT st.slug, fs_l10n(st.name, st.name_zh, $1) AS name, s.genre_slug,
             fs_l10n(s.genre, s.genre_zh, $1) AS genre, st.sort
        FROM stations st JOIN shop_stations ss ON ss.station_id = st.id JOIN shops s ON s.id = ss.shop_id
-      WHERE s.is_public ORDER BY st.sort, st.slug`,
+      WHERE ${publicShopSql("s")} ORDER BY st.sort, st.slug`,
     [locale],
   );
   const t = guestMessages[locale].station;

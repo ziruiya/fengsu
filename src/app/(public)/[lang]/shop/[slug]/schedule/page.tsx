@@ -13,6 +13,7 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, DateTabs, Loading, ShopTabs } from "@/components/guest/ui";
 import { ShopTimetable } from "@/components/guest/Timetable";
 import { WeekBoard } from "@/components/WeekBoard";
+import { homeNavLabel } from "@/server/site-shop";
 
 type Props = PageProps<"/[lang]/shop/[slug]/schedule">;
 
@@ -66,7 +67,7 @@ async function Schedule({ params, searchParams }: Pick<Props, "params" | "search
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: m.nav.shops, path: "/" },
+          { name: homeNavLabel(m.nav), path: "/" },
           { name: shop.name, path: `/shop/${shop.slug}` },
           { name: m.nav.schedule, path: `/shop/${shop.slug}/schedule` },
         ]}

@@ -1,0 +1,26 @@
+/*
+ * 客人端装修变量（一店一站，docs/shop-branches.md）。
+ * main：默认装修「夜刊式」——墨色页眉＋薄藤白底，臙脂为唯一行动色，金茶只做细线装饰
+ * （Dot 設計稿 2026-12-13 採用、docs/design-basis.md）。
+ * 店铺分支 shop/<slug> 改本文件与 theme.ts 换装修；选择器带主题 class，保证只命中当前主题。
+ */
+.guest.theme-yakan {
+  --background: #f7f2ea;
+  --foreground: #271e1a;
+  --accent: #a23227;
+  --accent-strong: #82261d;
+  --surface: #fffcf6;
+  --line: #dccfc1;
+  --muted: #685a51;
+  --ink: #181514;
+  --gold: #a97e46;
+  --fuji: #7a394c;
+  --display-xl-face: var(--font-zen), var(--font-mincho), "Hiragino Mincho ProN", serif;
+}
+.guest.theme-yakan:lang(zh-Hans) {
+  --display-face: var(--font-serif-sc), "Songti SC", "Noto Serif SC", serif;
+  --display-xl-face: var(--font-serif-sc), "Songti SC", serif;
+}
+.guest.theme-yakan:lang(ja) {
+  --display-face: var(--font-mincho), "Hiragino Mincho ProN", "Yu Mincho", serif;
+}

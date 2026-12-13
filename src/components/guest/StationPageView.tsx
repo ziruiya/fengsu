@@ -6,6 +6,7 @@ import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs } from "./ui";
 import { LandingLinks } from "./LandingLinks";
+import { homeNavLabel } from "@/server/site-shop";
 
 export function StationPageView({ page, locale }: { page: StationPage; locale: Locale }) {
   const m = guestMessages[locale];
@@ -19,7 +20,7 @@ export function StationPageView({ page, locale }: { page: StationPage; locale: L
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: m.nav.shops, path: "/" },
+          { name: homeNavLabel(m.nav), path: "/" },
           { name: t.around(page.name), path: base },
           ...(page.genreSlug ? [{ name: heading, path: `${base}/${page.genreSlug}` }] : []),
         ]}

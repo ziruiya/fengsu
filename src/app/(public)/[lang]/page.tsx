@@ -18,14 +18,19 @@ import { listLatestDiaries } from "@/server/content/diaries";
 import { getCastPrimaryPhotos } from "@/server/content/submissions";
 import { HomeShopSection } from "@/components/guest/HomeShopSection";
 import { HomeCover } from "@/components/guest/HomeCover";
+import { isSingleShopSite } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const locale = await localeOf(params);
   const t = guestMessages[locale].home;
+  // 一店一站：首页就是本店的门面，标题只用站名，不写「店舗一覧」
+  const single = isSingleShopSite();
+  const title = single ? SITE_NAME : t.title(SITE_NAME);
+  const description = single ? t.siteDescription(SITE_NAME) : t.description;
   return {
-    ...publicMetadata({ title: t.title(SITE_NAME), description: t.description, path: "/", locale }),
+    ...publicMetadata({ title, description, path: "/", locale }),
     // 首页标题不加模板后缀（已含站名）
-    title: { absolute: t.title(SITE_NAME) },
+    title: { absolute: title },
   };
 }
 

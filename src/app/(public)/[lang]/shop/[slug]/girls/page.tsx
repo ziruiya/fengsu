@@ -7,6 +7,7 @@ import { localeOf } from "@/server/guest/locale";
 import { publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, CastCard, CastGrid, Loading, ShopTabs } from "@/components/guest/ui";
+import { homeNavLabel, isSingleShopSite } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]/girls">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -43,7 +44,7 @@ async function Girls({ params }: { params: PageProps<"/[lang]/shop/[slug]/girls"
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: m.nav.shops, path: "/" },
+          { name: homeNavLabel(m.nav), path: "/" },
           { name: shop.name, path: `/shop/${shop.slug}` },
           { name: m.nav.girls, path: `/shop/${shop.slug}/girls` },
         ]}
@@ -66,7 +67,7 @@ async function Girls({ params }: { params: PageProps<"/[lang]/shop/[slug]/girls"
           ))}
         </CastGrid>
       )}
-      <p className="g-note">{m.shop.girlsNote}</p>
+      <p className="g-note">{isSingleShopSite() ? m.shop.girlsNoteSingle : m.shop.girlsNote}</p>
     </article>
   );
 }

@@ -3,6 +3,7 @@ import { getPool, query, withTransaction } from "./db";
 import { hashPassword, verifyPassword } from "./password";
 import { hashToken, SESSION_TTL_HOURS } from "./users";
 import type { PoolClient } from "pg";
+import { publicCastSql } from "./site-shop";
 
 export type Member = { id: string; corporation_id: string; phone: string; name: string };
 
@@ -110,7 +111,7 @@ export async function listFavorites(memberId: string) {
   return query<{ id: string; stage_name: string }>(
     `SELECT c.id, c.stage_name FROM member_favorites f
        JOIN casts c ON c.id = f.cast_id JOIN shops s ON s.id = c.home_shop_id
-      WHERE f.member_id = $1 AND c.status = 'active' AND c.profile_public AND s.is_public
+      WHERE f.member_id = $1 AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")}
       ORDER BY f.created_at DESC`,
     [memberId],
   );
@@ -121,7 +122,7 @@ export async function setFavorite(memberId: string, castId: string, saved: boole
     await query(
       `INSERT INTO member_favorites (member_id, cast_id)
        SELECT $1, c.id FROM casts c JOIN shops s ON s.id = c.home_shop_id
-        WHERE c.id = $2 AND c.status = 'active' AND c.profile_public AND s.is_public ON CONFLICT DO NOTHING`,
+        WHERE c.id = $2 AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")} ON CONFLICT DO NOTHING`,
       [memberId, castId],
     );
   } else {

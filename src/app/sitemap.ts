@@ -9,6 +9,7 @@ import { listStationPaths } from "@/server/guest/station";
 import { absoluteUrl } from "@/lib/site";
 import { LOCALES, type Locale } from "@/i18n/config";
 import { localizedPath, publicAlternates } from "@/i18n/routing";
+import { publicCastSql, publicShopSql } from "@/server/site-shop";
 
 /**
  * sitemap.xml（14.1.4）：每次请求按当前数据生成——新店、新女孩、新着陆页自动入图。
@@ -19,10 +20,10 @@ import { localizedPath, publicAlternates } from "@/i18n/routing";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
   const [shops, casts, areas, stations, diaries, sitemapVideos] = await Promise.all([
-    query<{ slug: string }>(`SELECT slug FROM shops WHERE is_public ORDER BY slug`),
+    query<{ slug: string }>(`SELECT s.slug FROM shops s WHERE ${publicShopSql("s")} ORDER BY s.slug`),
     query<{ id: string }>(
       `SELECT c.id FROM casts c JOIN shops s ON s.id = c.home_shop_id
-        WHERE c.status = 'active' AND c.profile_public AND s.is_public ORDER BY c.home_shop_id, c.sort, c.stage_name`,
+        WHERE c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")} ORDER BY c.home_shop_id, c.sort, c.stage_name`,
     ),
     listAreaPaths(),
     listStationPaths(),

@@ -7,6 +7,7 @@ import { diaryAudienceSql, diarySchema, type DiaryPayload } from "./diary-policy
 import { getMediaStorage } from "../media/storage";
 import { makeVideoMaster, VideoRejected, type VideoError } from "../media/video";
 import { ImageRejected, makeDerivatives, makeMaster, type DerivativeVariant, type ImageError } from "../media/image";
+import { publicCastSql } from "../site-shop";
 
 /**
  * 资料、照片、日记与视频的投稿与审核（计划书 §9；docs/media.md）。
@@ -598,7 +599,7 @@ export async function getPublicMedia(token: string, variant: string, memberId?: 
        JOIN shops sh ON sh.id = c.home_shop_id
       WHERE s.public_key = $1 AND s.status = 'approved'
         AND (s.kind = 'photo' OR (s.kind = 'diary' AND c.status = 'active' AND c.profile_public
-             AND sh.is_public AND ${diaryAudienceSql("$3")}))`,
+             AND ${publicCastSql("c", "sh")} AND ${diaryAudienceSql("$3")}))`,
     [token, variant, memberId ?? null],
   );
   if (!row) return null;
@@ -673,7 +674,7 @@ export async function listSitemapVideos(): Promise<SitemapVideo[]> {
             s.public_key AS "publicKey", m.duration_ms AS "durationMs", s.reviewed_at AS "reviewedAt"
        FROM content_submissions s
        JOIN casts c ON c.id = s.cast_id
-       JOIN shops sh ON sh.id = c.home_shop_id AND sh.is_public
+       JOIN shops sh ON sh.id = c.home_shop_id AND ${publicCastSql("c", "sh")}
        JOIN media_objects m ON m.submission_id = s.id AND m.role = 'original' AND m.deleted_at IS NULL
       WHERE s.kind = 'video' AND s.status = 'approved' AND s.public_key IS NOT NULL
         AND c.status = 'active' AND c.profile_public

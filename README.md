@@ -93,7 +93,7 @@ tests/db/             连 PostgreSQL 的集成测试
 
 ## 仓库规矩
 
-- 只留 `main` 一条长线分支；短命分支落 PR 后即删。
+- 长线分支只有 `main`，外加各店装修分支 `shop/<slug>`（一店一站，计划书 §0.2，主人 2026-12-13 定的唯一例外）。店铺分支只改装修文件，`main` 的修复用 `git merge main` 同步过去，不 rebase、不 force push，见 [docs/shop-branches.md](docs/shop-branches.md)。短命分支落 PR 后即删。
 - 每个可验收批次一个提交，不攒大坨。
 - 密钥、客户真实信息、真实照片**禁止入仓**；配置一律走环境变量（见 `.env.example`）。
 - 测试用虚构数据；生产数据不进本仓。

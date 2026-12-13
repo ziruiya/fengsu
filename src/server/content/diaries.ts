@@ -1,16 +1,18 @@
 import "server-only";
 import { query } from "../db";
+import { publicCastSql } from "../site-shop";
 import { diaryAudienceSql, type DiaryPayload } from "./diary-policy";
 import { publicMediaUrl } from "./submissions";
 
 export const DIARY_PAGE_SIZE = 10;
 
-const publishedDiaries = `
+// 函数而不是常量：一店一站的条件来自运行时环境变量（SITE_SHOP_SLUG）
+const publishedDiariesSql = () => `
   FROM content_submissions s
   JOIN casts c ON c.id = s.cast_id
   JOIN shops sh ON sh.id = c.home_shop_id
   WHERE s.kind = 'diary' AND s.status = 'approved'
-    AND c.status = 'active' AND c.profile_public AND sh.is_public
+    AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "sh")}
 `;
 
 type DiarySummary = {
@@ -32,7 +34,7 @@ export async function listDiaries(
 ): Promise<DiarySummary[]> {
   if (!castIds.length) return [];
   return query<DiarySummary>(
-    `SELECT ${summary} ${publishedDiaries}
+    `SELECT ${summary} ${publishedDiariesSql()}
        AND s.cast_id = ANY($2::uuid[]) AND ${diaryAudienceSql("$1")}
      ORDER BY s.reviewed_at DESC, s.id DESC LIMIT $3 OFFSET $4`,
     [memberId ?? null, castIds, limit, offset],
@@ -41,7 +43,7 @@ export async function listDiaries(
 
 export function listLatestDiaries(memberId: string | undefined, limit: number): Promise<DiarySummary[]> {
   return query<DiarySummary>(
-    `SELECT ${summary} ${publishedDiaries}
+    `SELECT ${summary} ${publishedDiariesSql()}
        AND ${diaryAudienceSql("$1")}
      ORDER BY s.reviewed_at DESC, s.id DESC LIMIT $2`,
     [memberId ?? null, limit],
@@ -54,7 +56,7 @@ export async function getDiary(castId: string, id: string, memberId?: string) {
   const [row] = await query<DiarySummary & Pick<DiaryPayload, "body" | "audience"> & { publicKey: string | null }>(
     `SELECT ${summary}, s.payload ->> 'body' AS body, s.payload ->> 'audience' AS audience,
             s.public_key AS "publicKey"
-       ${publishedDiaries}
+       ${publishedDiariesSql()}
        AND s.cast_id = $2 AND s.id = $3 AND ${diaryAudienceSql("$1")}`,
     [memberId ?? null, castId, id],
   );
@@ -64,7 +66,7 @@ export async function getDiary(castId: string, id: string, memberId?: string) {
 export function listSitemapDiaries() {
   return query<{ id: string; castId: string; publishedAt: Date }>(
     `SELECT s.id, s.cast_id AS "castId", s.reviewed_at AS "publishedAt"
-       ${publishedDiaries} AND s.payload ->> 'audience' = 'public'`,
+       ${publishedDiariesSql()} AND s.payload ->> 'audience' = 'public'`,
   );
 }
 

@@ -1,0 +1,62 @@
+# 一店一站与店铺分支
+
+计划书 §0.2（v1.3，2026-12-13）。客户要求客人看不到其他分店：**一个网站只展示一家店**，每家店的装修放在自己的分支上。
+
+## 1. 怎么锁定成一家店
+
+| 环境变量 | 说明 |
+|---|---|
+| `SITE_SHOP_SLUG` | 本站店铺的 slug（如 `komaki`）。只许小写英数字和连字符，写错直接报错。**构建和运行都要设**（页面壳在构建时预渲染）。不设＝多店站（开发、测试用）。 |
+| `SITE_NAME` | 站名，一店一站时就是店名（页眉、首页标题、title 后缀）。 |
+
+实现集中在 `src/server/site-shop.ts`：客人端所有「店铺公开」「女孩公开」的 SQL 判定都经过 `publicShopSql()` / `publicCastSql()`，锁店后只认本站店铺。管理端不受影响。
+
+锁店后客人端的表现：
+
+- 首页、店铺页、エリア/駅着陆页、sitemap 只有本店；其他店的店铺页、女孩页返回 404。
+- 女孩：所属本店的人，加上近 30 天内在本店有确认出勤的応援女孩。她的个人页、日记页只显示本店出勤，所属店写本店，不打「応援」标记。
+- 页脚、面包屑的「店舗一覧」改叫「トップ」；料金页不出「他店舗所属の女の子」说明。
+
+测试：`tests/unit/site-shop.test.ts`、`tests/db/single-shop-site.test.ts`。
+
+## 2. 分支规则
+
+```
+main            共用代码 + 默认装修（夜刊式）。所有功能、修复、迁移只在这里改。
+shop/komaki     小牧店装修（粉色柔和）
+shop/gifu       以后：岐阜店装修
+shop/nagoya     以后：名古屋店装修
+```
+
+店铺分支**只许改**这些文件：
+
+- `src/app/(public)/[lang]/theme.ts`：字体（next/font，构建时自托管）和主题名。
+- `src/app/(public)/[lang]/theme.css`：配色与字体变量、本店专用的外观覆盖（选择器带 `.theme-<名>`）。
+- `public/shops/<slug>/`：本店素材（虚构/已授权的图，不许放真实客人信息）。
+- `deploy/shops/<slug>.env.example`：本店部署用环境变量模板（不含密钥）。
+
+其他文件在店铺分支上一律不改。需要改业务代码时：回 `main` 改、测、推，再合并到各店铺分支。
+
+## 3. 把 main 的修复同步到店铺分支
+
+```bash
+git checkout shop/komaki
+git pull --ff-only origin shop/komaki
+git fetch origin main
+git merge --no-edit origin/main      # 不 rebase、不 force push
+npm run typecheck && npm test && npm run build
+git push origin shop/komaki
+```
+
+因为店铺分支只碰上面几个装修文件，合并基本不会冲突；真冲突了，冲突只会在装修文件里，保留店铺分支的装修、吸收 `main` 的结构改动。
+
+## 4. 新开一家店
+
+1. `git checkout -b shop/<slug> origin/main`
+2. 改 `theme.ts` / `theme.css`，放素材到 `public/shops/<slug>/`，写 `deploy/shops/<slug>.env.example`（`SITE_SHOP_SLUG=<slug>`、`SITE_NAME=<店名>`）。
+3. 跑测试和构建，推分支。
+4. 部署这家店的网站时从 `shop/<slug>` 构建。
+
+## 5. 版本号
+
+版本号以 `main` 的 `package.json` 为准；店铺分支合并 `main` 后版本随之更新，装修改动在店铺分支上记在提交说明里。

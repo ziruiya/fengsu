@@ -7,6 +7,7 @@ import { markFor, shopMark, type Range, type ShopMark, type SlotInput, type Slot
 import { addDays, businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/tokyo";
 import type { ShopRow } from "../shops";
 import type { Locale } from "@/i18n/config";
+import { isSingleShopSite, publicShopSql } from "../site-shop";
 
 /**
  * 客人端时间表的数据装配（计划书 §1.1 时间表网格、§6 空档、§15.3 跨店按店分段）。
@@ -198,7 +199,7 @@ export async function getCastDaySegments(castId: string, date: string, now: Date
     `SELECT s.id AS shop_id, s.slug, fs_l10n(s.name, s.name_zh, $3) AS name, sh.is_ouen, lower(sh.period) AS lo, upper(sh.period) AS hi,
             s.open_minute, s.close_minute, s.day_cutoff_hour, s.slot_minutes, s.accepting_reservations
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id
-      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND s.is_public
+      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND ${publicShopSql("s")}
         AND to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => s.day_cutoff_hour), 'YYYY-MM-DD') = $2
       ORDER BY lower(sh.period)`,
     [castId, date, locale],
@@ -234,7 +235,7 @@ export async function getCastDaySegments(castId: string, date: string, now: Date
         waitlist: waitlist.has(+start),
       }));
       return {
-        shop: { id: sh.shop_id, slug: sh.slug, name: sh.name, isOuen: sh.is_ouen },
+        shop: { id: sh.shop_id, slug: sh.slug, name: sh.name, isOuen: sh.is_ouen && !isSingleShopSite() },
         shiftFrom: sh.lo,
         shiftTo: sh.hi,
         cells,

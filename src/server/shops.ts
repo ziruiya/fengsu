@@ -2,6 +2,7 @@ import { query } from "./db";
 import { addDays, fromBusinessMinutes } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { l10n } from "@/i18n/content";
+import { isSingleShopSite, publicCastSql, publicShopSql, siteShopSlug } from "./site-shop";
 
 export type BusinessType = "store" | "dispatch";
 
@@ -101,7 +102,8 @@ export function toPublicShopView(shop: ShopRow, dispatchAreas: string[], locale:
     dayCutoffHour: shop.day_cutoff_hour,
     slotMinutes: shop.slot_minutes,
     acceptingReservations: shop.accepting_reservations,
-    showOuenBadge: shop.show_ouen_badge,
+    // 一店一站不打「応援」标记：标记本身就暗示还有其他分店
+    showOuenBadge: shop.show_ouen_badge && !isSingleShopSite(),
     areaSlug: shop.area_slug,
     genreSlug: shop.genre_slug,
     concept: l10n(shop.concept ?? null, shop.concept_zh, locale),
@@ -145,7 +147,7 @@ export async function listPublicShops(businessDate: string, locale: Locale = "ja
                  ($1::date + make_interval(mins => s.open_minute))::timestamp AT TIME ZONE 'Asia/Tokyo',
                  ($1::date + make_interval(mins => s.close_minute))::timestamp AT TIME ZONE 'Asia/Tokyo')
        ) AS today_cast_count
-     FROM shops s WHERE s.is_public ORDER BY s.slug`,
+     FROM shops s WHERE ${publicShopSql("s")} ORDER BY s.slug`,
     [businessDate],
   );
   const areas = await dispatchAreasByShop(shops.map((s) => s.id), locale);
@@ -156,7 +158,7 @@ export async function listPublicShops(businessDate: string, locale: Locale = "ja
 }
 
 export async function getPublicShopBySlug(slug: string, locale: Locale = "ja"): Promise<PublicShopView | null> {
-  const [shop] = await query<ShopRow>(`SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.slug = $1 AND s.is_public`, [
+  const [shop] = await query<ShopRow>(`SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.slug = $1 AND ${publicShopSql("s")}`, [
     slug,
   ]);
   if (!shop) return null;
@@ -309,7 +311,7 @@ export async function getPublicCastProfile(
     `SELECT c.id, c.stage_name, c.age, c.height_cm, fs_l10n(c.catch_copy, c.catch_copy_zh, $2) AS catch_copy,
             c.profile_public, c.home_shop_id, s.slug AS home_slug, fs_l10n(s.name, s.name_zh, $2) AS home_name
        FROM casts c JOIN shops s ON s.id = c.home_shop_id
-      WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND s.is_public`,
+      WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")}`,
     [castId, locale],
   );
   if (!c) return null;
@@ -328,17 +330,25 @@ export async function getPublicCastProfile(
             to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => s.day_cutoff_hour),
                     'YYYY-MM-DD') AS business_date
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id
-      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND s.is_public AND sh.period && tstzrange($2, $3)
+      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND ${publicShopSql("s")} AND sh.period && tstzrange($2, $3)
       ORDER BY lower(sh.period)`,
     [castId, from, to, locale],
   );
+  // 一店一站：応援来本店的女孩在本站也只以本店名义出现（不暴露她的所属分店）
+  const site = siteShopSlug();
+  let homeShop = { id: c.home_shop_id, slug: c.home_slug, name: c.home_name };
+  if (site && c.home_slug !== site) {
+    const siteShop = await getPublicShopBySlug(site, locale);
+    if (!siteShop) return null;
+    homeShop = { id: siteShop.id, slug: siteShop.slug, name: siteShop.name };
+  }
   return {
     castId: c.id,
     stageName: c.stage_name,
     age: c.age,
     heightCm: c.height_cm,
     catchCopy: c.catch_copy,
-    homeShop: { id: c.home_shop_id, slug: c.home_slug, name: c.home_name },
+    homeShop,
     shifts: shifts.map((x) => ({
       shopId: x.shop_id,
       shopSlug: x.slug,
@@ -347,7 +357,7 @@ export async function getPublicCastProfile(
       businessDate: x.business_date,
       from: x.starts_at,
       to: x.ends_at,
-      isOuen: x.is_ouen,
+      isOuen: x.is_ouen && !site,
     })),
   };
 }

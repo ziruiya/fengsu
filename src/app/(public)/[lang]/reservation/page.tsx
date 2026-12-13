@@ -11,6 +11,7 @@ import { privateRobots } from "@/lib/site";
 import type { Locale } from "@/i18n/config";
 import { guestMessages } from "@/i18n/messages/guest";
 import { LookupForm, OwnBooking } from "./LookupForms";
+import { publicShopSql } from "@/server/site-shop";
 
 type Props = PageProps<"/[lang]/reservation">;
 
@@ -63,7 +64,7 @@ async function RegisterWaitlist({ locale, searchParams }: { locale: Locale; sear
     `SELECT fs_l10n(s.name, s.name_zh, $4) || ' · ' || c.stage_name AS label
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id JOIN casts c ON c.id = sh.cast_id
       WHERE s.id = $1 AND c.id = $2 AND sh.period @> $3::timestamptz AND sh.status = 'confirmed'
-        AND s.is_public AND c.status = 'active' AND c.profile_public LIMIT 1`,
+        AND ${publicShopSql("s")} AND c.status = 'active' AND c.profile_public LIMIT 1`,
     [waitShop, waitCast, new Date(waitStart), locale],
   );
   if (!slot) return null;

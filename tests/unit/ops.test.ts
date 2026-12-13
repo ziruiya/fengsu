@@ -31,6 +31,7 @@ describe("环境变量校验", () => {
     DATABASE_URL: "postgres://app:s3cret@db.example.internal:5432/fengsu?sslmode=verify-full",
     APP_BASE_URL: "https://www.example.invalid",
     MEDIA_ROOT: "/var/lib/fengsu/media",
+    SITE_SHOP_SLUG: "komaki",
   };
   it("开发环境默认值即可", () => {
     expect(checkEnv({ DATABASE_URL: "postgres://fengsu:fengsu@localhost:5432/fengsu_dev" })).toEqual({ appEnv: "development", issues: [] });
@@ -53,6 +54,11 @@ describe("环境变量校验", () => {
     expect(
       checkEnv({ ...noVolume, STORAGE_BUCKET: "b", STORAGE_ACCESS_KEY: "AKIA..." }).issues.map((i) => i.key),
     ).toContain("STORAGE_ACCESS_KEY");
+  });
+  it("一店一站：部署环境必须设 SITE_SHOP_SLUG，值只许小写英数字和连字符", () => {
+    expect(checkEnv({ ...prod, SITE_SHOP_SLUG: undefined }).issues.map((i) => i.key)).toContain("SITE_SHOP_SLUG");
+    expect(checkEnv({ ...prod, SITE_SHOP_SLUG: "Komaki'" }).issues.map((i) => i.key)).toContain("SITE_SHOP_SLUG");
+    expect(checkEnv({ DATABASE_URL: "postgres://fengsu:fengsu@localhost:5432/fengsu_dev" }).issues).toEqual([]);
   });
   it("预发不许开放收录；测试环境库名必须含 test；错误 webhook 必须 https", () => {
     expect(checkEnv({ ...prod, APP_ENV: "staging", SITE_INDEXABLE: "true" }).issues.map((i) => i.key)).toContain("SITE_INDEXABLE");

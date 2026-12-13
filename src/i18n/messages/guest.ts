@@ -40,6 +40,7 @@ export const guestMessages = defineMessages({
     home: {
       title: (site: string) => `${site}｜店舗一覧`,
       description: "グループ各店舗の公式サイト。本日の出勤・料金・会員登録不要のネット予約。",
+      siteDescription: (shop: string) => `${shop}の公式サイト。本日の出勤・料金・会員登録不要のネット予約。`,
       heading: "店舗一覧",
       coverTitle: "今日の出勤を、エリアから。",
       shopNavAria: "店舗へのリンク",
@@ -151,6 +152,7 @@ export const guestMessages = defineMessages({
       girlsHeading: (n: number) => `女の子一覧（${n}名）`,
       girlsEmpty: "在籍情報は準備中です。",
       girlsNote: "基本料金＝最安コース＋指名料（特別指名料を含む）。応援＝他店舗所属の女の子の当店出勤。",
+      girlsNoteSingle: "基本料金＝最安コース＋指名料（特別指名料を含む）。",
       scheduleHeading: "出勤情報・空き状況",
       dayAvailability: (date: string) => `${date}の空き状況`,
       webClosedNow: "ただいまネット予約の受付時間外です（お店から確認のお電話ができる時間のみ受付）。空き時間は TEL 表示になります。",
@@ -400,6 +402,7 @@ export const guestMessages = defineMessages({
     home: {
       title: (site: string) => `${site}｜店铺列表`,
       description: "集团各店官方网站。今日出勤、价格、免注册网上预约。",
+      siteDescription: (shop: string) => `${shop}官方网站。今日出勤、价格、免注册网上预约。`,
       heading: "店铺列表",
       coverTitle: "从区域，查看今日出勤。",
       shopNavAria: "店铺导航",
@@ -508,6 +511,7 @@ export const guestMessages = defineMessages({
       girlsHeading: (n: number) => `女孩列表（${n} 人）`,
       girlsEmpty: "在籍信息准备中。",
       girlsNote: "基本价格＝最低课程＋指名费（含特别指名费）。应援＝其他店所属女孩在本店出勤。",
+      girlsNoteSingle: "基本价格＝最低课程＋指名费（含特别指名费）。",
       scheduleHeading: "出勤信息·空位情况",
       dayAvailability: (date: string) => `${date}的空位情况`,
       webClosedNow: "当前不在网上预约受理时间内（仅在店方能回电确认的时间受理），空位显示为 TEL。",

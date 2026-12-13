@@ -25,6 +25,7 @@ import { ShopHero } from "@/components/guest/shop/ShopHero";
 import { ConceptSection } from "@/components/guest/shop/ConceptSection";
 import { PickupSection } from "@/components/guest/shop/PickupSection";
 import { PriceBill } from "@/components/guest/shop/PriceBill";
+import { homeNavLabel } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -76,7 +77,7 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: m.nav.shops, path: "/" },
+          { name: homeNavLabel(m.nav), path: "/" },
           { name: shop.name, path: `/shop/${shop.slug}` },
         ]}
       />

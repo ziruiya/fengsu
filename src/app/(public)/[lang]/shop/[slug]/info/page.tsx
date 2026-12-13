@@ -12,6 +12,7 @@ import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, Loading, ShopTabs } from "@/components/guest/ui";
+import { homeNavLabel } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]/info">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -50,7 +51,7 @@ async function Info({ params }: { params: PageProps<"/[lang]/shop/[slug]/info">[
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: m.nav.shops, path: "/" },
+          { name: homeNavLabel(m.nav), path: "/" },
           { name: shop.name, path: `/shop/${shop.slug}` },
           { name: m.nav.info, path: `/shop/${shop.slug}/info` },
         ]}

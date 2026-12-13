@@ -9,6 +9,7 @@ import { publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, Loading, ShopTabs } from "@/components/guest/ui";
 import { PriceTable } from "@/components/PriceTable";
+import { homeNavLabel, isSingleShopSite } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]/price">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -45,7 +46,7 @@ async function Price({ params }: { params: PageProps<"/[lang]/shop/[slug]/price"
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: m.nav.shops, path: "/" },
+          { name: homeNavLabel(m.nav), path: "/" },
           { name: shop.name, path: `/shop/${shop.slug}` },
           { name: m.nav.price, path: `/shop/${shop.slug}/price` },
         ]}
@@ -53,7 +54,7 @@ async function Price({ params }: { params: PageProps<"/[lang]/shop/[slug]/price"
       <ShopTabs slug={shop.slug} current="price" locale={locale} />
       <h1 className="text-xl font-bold">{m.nav.price}</h1>
       {prices ? <PriceTable prices={prices} locale={locale} /> : <p className="g-info">{m.shop.pricePreparing}</p>}
-      <p className="g-note">{m.shop.priceOuenNote}</p>
+      {!isSingleShopSite() && <p className="g-note">{m.shop.priceOuenNote}</p>}
     </article>
   );
 }

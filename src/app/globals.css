@@ -15,29 +15,12 @@
 }
 
 /*
- * 客人端主题「夜の和」：墨色页眉＋薄藤白底，臙脂为唯一行动色，金茶只做细线装饰。
- * 只作用于公开页（.guest 包裹），管理端/女孩端仍用上面的默认值。
+ * 客人端的配色与字体变量在 src/app/(public)/[lang]/theme.css（一店一站：各店分支只改那里）。
+ * .guest 只设背景/文字色引用，管理端/女孩端仍用上面的默认值。
  */
 .guest {
-  /* 設計システム「夜刊式」（Dot 設計稿 2026-12-13 採用、docs/design-basis.md） */
-  --background: #f7f2ea;
-  --foreground: #271e1a;
-  --accent: #a23227;
-  --accent-strong: #82261d;
-  --surface: #fffcf6;
-  --line: #dccfc1;
-  --muted: #685a51;
-  --ink: #181514;
-  --gold: #a97e46;
-  --fuji: #7a394c;
   background: var(--background);
   color: var(--foreground);
-}
-.guest:lang(zh-Hans) {
-  --display-face: var(--font-serif-sc), "Songti SC", "Noto Serif SC", serif;
-}
-.guest:lang(ja) {
-  --display-face: var(--font-mincho), "Hiragino Mincho ProN", "Yu Mincho", serif;
 }
 
 @theme inline {
@@ -281,13 +264,7 @@ body {
   }
 }
 
-/* ===== 装修基盤（2026-12-13、設計基準 docs/design-basis.md） ===== */
-.guest {
-  --display-xl-face: var(--font-zen), var(--font-mincho), "Hiragino Mincho ProN", serif;
-}
-.guest:lang(zh-Hans) {
-  --display-xl-face: var(--font-serif-sc), "Songti SC", serif;
-}
+/* ===== 装修基盤（2026-12-13、設計基準 docs/design-basis.md）。--display-xl-face 定义在 theme.css ===== */
 @theme inline {
   --font-display-xl: var(--display-xl-face);
 }

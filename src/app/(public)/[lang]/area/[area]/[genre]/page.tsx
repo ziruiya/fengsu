@@ -14,6 +14,7 @@ import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, CastCard, CastGrid, Loading } from "@/components/guest/ui";
 import { LandingLinks } from "@/components/guest/LandingLinks";
+import { homeNavLabel } from "@/server/site-shop";
 
 /**
  * 地区关键词落地页（「＜地域＞ 風俗」「＜地域＞ デリヘル」）。
@@ -64,7 +65,7 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: m.nav.shops, path: "/" },
+          { name: homeNavLabel(m.nav), path: "/" },
           { name: m.area.crumb(page.city), path: `/area/${page.areaSlug}` },
           { name: heading, path: `/area/${page.areaSlug}/${genre}` },
         ]}

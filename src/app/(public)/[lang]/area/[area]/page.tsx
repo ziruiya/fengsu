@@ -11,6 +11,7 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, Loading } from "@/components/guest/ui";
 import { LandingLinks } from "@/components/guest/LandingLinks";
 import { AreaShopList } from "@/components/guest/AreaShopList";
+import { homeNavLabel } from "@/server/site-shop";
 
 const areaOf = cache((area: string, locale: Locale) => getAreaPage(area, null, new Date(), locale));
 
@@ -49,7 +50,7 @@ async function Area({ params }: PageProps<"/[lang]/area/[area]">) {
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: m.nav.shops, path: "/" },
+          { name: homeNavLabel(m.nav), path: "/" },
           { name: m.area.crumb(page.city), path: `/area/${page.areaSlug}` },
         ]}
       />

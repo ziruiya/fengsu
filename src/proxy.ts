@@ -3,6 +3,7 @@ import { query } from "@/server/db";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { splitLocalePath } from "@/i18n/routing";
 import { PUBLIC_PATH_HEADER } from "@/lib/site";
+import { publicCastSql, publicShopSql } from "@/server/site-shop";
 
 /**
  * 客人端（公开页）的入口，两件事：
@@ -32,27 +33,27 @@ async function exists(kind: string, a: string, b?: string): Promise<boolean> {
   switch (kind) {
     case "shop":
       if (!SLUG_RE.test(a) || (b !== undefined && !SHOP_TABS.has(b))) return false;
-      return (await query(`SELECT 1 FROM shops WHERE slug = $1 AND is_public`, [a])).length > 0;
+      return (await query(`SELECT 1 FROM shops s WHERE s.slug = $1 AND ${publicShopSql("s")}`, [a])).length > 0;
     case "girl":
       if (!UUID_RE.test(a)) return false;
       return (
         await query(
           `SELECT 1 FROM casts c JOIN shops s ON s.id = c.home_shop_id
-            WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND s.is_public`,
+            WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")}`,
           [a],
         )
       ).length > 0;
     case "area":
       if (!SLUG_RE.test(a) || (b !== undefined && !SLUG_RE.test(b))) return false;
       return (
-        await query(`SELECT 1 FROM shops WHERE is_public AND area_slug = $1 AND ($2::text IS NULL OR genre_slug = $2)`, [a, b ?? null])
+        await query(`SELECT 1 FROM shops s WHERE ${publicShopSql("s")} AND s.area_slug = $1 AND ($2::text IS NULL OR s.genre_slug = $2)`, [a, b ?? null])
       ).length > 0;
     case "station":
       if (!SLUG_RE.test(a) || (b !== undefined && !SLUG_RE.test(b))) return false;
       return (
         await query(
           `SELECT 1 FROM stations st JOIN shop_stations ss ON ss.station_id = st.id JOIN shops s ON s.id = ss.shop_id
-            WHERE st.slug = $1 AND s.is_public AND ($2::text IS NULL OR s.genre_slug = $2)`,
+            WHERE st.slug = $1 AND ${publicShopSql("s")} AND ($2::text IS NULL OR s.genre_slug = $2)`,
           [a, b ?? null],
         )
       ).length > 0;

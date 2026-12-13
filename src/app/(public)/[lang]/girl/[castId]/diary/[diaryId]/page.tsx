@@ -12,6 +12,7 @@ import { diaryPath, getDiary } from "@/server/content/diaries";
 import { query } from "@/server/db";
 import { guestMessages } from "@/i18n/messages/guest";
 import { localeOf } from "@/server/guest/locale";
+import { siteShopSlug } from "@/server/site-shop";
 
 type Props = PageProps<"/[lang]/girl/[castId]/diary/[diaryId]">;
 
@@ -41,10 +42,17 @@ async function DiaryContent({ params }: Pick<Props, "params">) {
   if (!diary) notFound();
   const locale = await localeOf(params);
   const t = diaryMessages[locale];
-  const [homeShop] = await query<{ slug: string; name: string }>(
-    'SELECT s.slug, fs_l10n(s.name, s.name_zh, $2) AS name FROM casts c JOIN shops s ON s.id = c.home_shop_id WHERE c.id = $1',
-    [castId, locale],
-  );
+  // 一店一站：所属店不是本站店铺（応援来的女孩）时显示本站店铺，不暴露其他分店
+  const site = siteShopSlug();
+  const [homeShop] = site
+    ? await query<{ slug: string; name: string }>(
+        'SELECT s.slug, fs_l10n(s.name, s.name_zh, $2) AS name FROM shops s WHERE s.slug = $1 AND s.is_public',
+        [site, locale],
+      )
+    : await query<{ slug: string; name: string }>(
+        'SELECT s.slug, fs_l10n(s.name, s.name_zh, $2) AS name FROM casts c JOIN shops s ON s.id = c.home_shop_id WHERE c.id = $1',
+        [castId, locale],
+      );
   return (
     <article className="space-y-4">
       <Link className="underline" href={`${localizedPath(`/girl/${castId}`, locale)}#diaries`}>{diary.stageName}</Link>

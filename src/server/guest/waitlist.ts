@@ -5,6 +5,7 @@ import { businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/t
 import { canAccessShop, type SessionUser } from "../authz";
 import { query, withTransaction } from "../db";
 import { getShopById } from "../shops";
+import { siteShopSlug } from "../site-shop";
 import { displayPriceBook, shortestCourseMinutes } from "./timetable";
 
 type ShopScope = { id: string; corporationId: string };
@@ -14,7 +15,8 @@ export async function registerWaitlist(shopId: string, castId: string, start: Da
   const phone = normalizePhone(rawPhone);
   if (!phone || !Number.isFinite(start.getTime())) return null;
   const shop = await getShopById(shopId);
-  if (!shop?.is_public || !shop.accepting_reservations) return null;
+  const site = siteShopSlug();
+  if (!shop?.is_public || !shop.accepting_reservations || (site && shop.slug !== site)) return null;
   const date = businessDateOf(start, shop.day_cutoff_hour);
   if (!businessSlots(shop.open_minute, shop.close_minute, shop.slot_minutes)
     .some((m) => +fromBusinessMinutes(date, m) === +start)) return null;

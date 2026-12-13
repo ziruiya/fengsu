@@ -14,12 +14,12 @@ export const guestUiMessages = defineMessages({
       title: "ページを表示できませんでした",
       body: "通信状況をご確認のうえ、もう一度お試しください。繰り返し表示される場合はお電話でお問い合わせください。",
       retry: "もう一度読み込む",
-      home: "店舗一覧へ戻る",
+      home: "トップへ戻る",
     },
     notFound: {
       title: "ページが見つかりません",
       body: "掲載が終了したか、URLが変更された可能性があります。",
-      home: "店舗一覧へ戻る",
+      home: "トップへ戻る",
     },
   },
   zh: {
@@ -31,12 +31,12 @@ export const guestUiMessages = defineMessages({
       title: "页面无法显示",
       body: "请检查网络后重试。如反复出现，请致电店铺咨询。",
       retry: "重新加载",
-      home: "返回店铺列表",
+      home: "返回首页",
     },
     notFound: {
       title: "找不到该页面",
       body: "该内容可能已下架，或网址已变更。",
-      home: "返回店铺列表",
+      home: "返回首页",
     },
   },
 });
