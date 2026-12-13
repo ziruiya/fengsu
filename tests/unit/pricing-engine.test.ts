@@ -116,6 +116,21 @@ describe("计价引擎 quote", () => {
     );
   });
 
+  it("可并用券先抵扣，积分行排在券后，合计包含两项抵扣", () => {
+    const q = quote(book, { startAt: MON_16, courseId: "c60", nomination: "free", pointsDiscountYen: 300 },
+      [{ id: "coupon-1", title: "割引券", discountYen: 1000, stackable: true }]);
+    expect(q.lines.map(({ kind, amountYen }) => [kind, amountYen])).toEqual([
+      ["course", 15000], ["nomination", -1000], ["coupon_discount", -1000], ["points_discount", -300],
+    ]);
+    expect(q.totalYen).toBe(12700);
+  });
+
+  it("积分抵扣额为 0 円时不生成抵扣行", () => {
+    const q = quote(book, { startAt: MON_16, courseId: "c60", nomination: "free", pointsDiscountYen: 0 });
+    expect(q.lines.map((line) => line.kind)).toEqual(["course", "nomination"]);
+    expect(q.totalYen).toBe(14000);
+  });
+
   it("展示用 basePrice 与 quote 的基本部分一致（同一组行构造）", () => {
     for (const c of book.courses) {
       for (const nomination of ["free", "photo", "net", "main"] as const) {

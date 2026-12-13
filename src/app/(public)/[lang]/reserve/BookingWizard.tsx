@@ -396,15 +396,30 @@ export function BookingWizard({
               {locale === "ja" ? "申告制クーポンの利用を申告する" : "申报使用所选的申告制优惠券"}
             </label>
           </fieldset>
-          {redemption && redemption.balance > 0 && (
-            <label className="block text-sm font-bold">
-              {pointsText.usePoints}
-              <input className="g-field font-normal tabular-nums" type="number" min={0} step={redemption.unit}
-                max={subtotal === null ? redemption.balance : Math.max(optionCount ? minPoints + (optionCount - 1) * redemption.unit : 0, sel.points ?? 0)}
-                value={sel.points ?? 0} onChange={(e) => setSel((s) => ({ ...s, points: Number(e.target.value) }))} />
-              <span className="g-note">{pointsText.balance} {redemption.balance} pt · {pointsText.pointUnit} {redemption.unit} pt · {minPoints} pt〜</span>
-            </label>
-          )}
+          <fieldset className="space-y-2">
+            <legend className="font-bold">{pointsText.points}</legend>
+            {redemption ? (
+              <>
+                <p className="text-sm tabular-nums">{pointsText.heldPoints} {redemption.balance} pt</p>
+                <label className="block text-sm font-bold">
+                  {pointsText.usePoints}
+                  <input className="g-field font-normal tabular-nums disabled:opacity-50" type="number" min={0} step={redemption.unit}
+                    max={subtotal === null ? redemption.balance : Math.max(optionCount ? minPoints + (optionCount - 1) * redemption.unit : 0, sel.points ?? 0)}
+                    disabled={redemption.balance < minPoints}
+                    value={sel.points ?? 0} onChange={(e) => setSel((s) => ({ ...s, points: Number(e.target.value) }))} />
+                  <span className="g-note">
+                    {redemption.balance >= minPoints && <>{pointsText.pointUnit} {redemption.unit} pt · </>}
+                    {pointsText.pointMinimum.replace("{points}", String(minPoints))}
+                  </span>
+                </label>
+              </>
+            ) : (
+              <p className="text-sm">
+                {pointsText.pointsLoginHint}{" "}
+                <Link className="underline" href={localizedPath("/member/login", locale)}>{pointsText.pointsLoginAction}</Link>
+              </p>
+            )}
+          </fieldset>
           {preview && !preview.ok && <p className="g-alert" role="alert">{preview.message}</p>}
           <div className="text-sm">
             <label htmlFor="guest-phone" className="block font-bold">

@@ -59,6 +59,9 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
           <Link href={localizedPath("/member", locale)} className="py-1 text-white/90 underline">
             {memberMessages[locale].title}
           </Link>
+          <Link href="/login" className="py-1 text-white/90 underline">
+            {locale === "ja" ? "店舗スタッフログイン" : "店铺员工登录"}
+          </Link>
         </nav>
         <p className="mx-auto max-w-md border-t border-white/15 pt-4">{t.ageNotice}</p>
       </footer>
