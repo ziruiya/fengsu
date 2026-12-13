@@ -226,9 +226,9 @@ export const guestMessages = defineMessages({
       free: "無料",
       areaCaption: "交通費",
       admission: (yen: string) => `入会金（初回のみ）：${yen}`,
-      version: (v: number) => `料金版 v${v}（税込・テスト価格）`,
+      version: (v: number) => `料金版 v${v}（税込）`,
       course: "コース",
-      castNote: (v: number) => `指名料・特別指名料込みの合計（時間帯料金・オプション・交通費は別途）。料金版 v${v}（税込・テスト価格）`,
+      castNote: (v: number) => `指名料・特別指名料込みの合計（時間帯料金・オプション・交通費は別途）。料金版 v${v}（税込）`,
       dayKind: { all: "毎日", weekday: "平日", weekend_holiday: "土日祝" },
     },
     reserve: {
