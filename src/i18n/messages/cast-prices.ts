@@ -11,16 +11,4 @@ export const castPriceMessages = {
     specialNew: "新しい特別指名料（円）",
     specialHelp: "入力した金額は保存時から適用されます。空欄なら変更しません。",
   },
-  zh: {
-    title: "个别价格",
-    help: "清空套餐或指名费的输入框并保存，即可恢复店铺价。",
-    course: "套餐",
-    nomination: "指名费",
-    shopPrice: "店铺价",
-    castPrice: "个别价格（日元）",
-    unpriced: "未设置",
-    specialCurrent: "当前特别指名费",
-    specialNew: "新特别指名费（日元）",
-    specialHelp: "新金额保存后立即生效。留空则维持现价。",
-  },
 };

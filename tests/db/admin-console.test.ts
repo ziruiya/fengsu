@@ -166,11 +166,6 @@ d("管理端", () => {
     expect(row.phoneMasked).toBe("090-****-2222");
     expect(JSON.stringify(cols)).not.toContain("09011112222");
     expect(row.callDeadlineAt).toBeInstanceOf(Date);
-    // 中文画面：摘要用快照行的中文名，分隔符用「、」
-    const zh = (await getLedger(users["komaki.staff"], scopes.komaki, date, "zh"))!;
-    const zhRow = zh.awaiting.find((r) => r.id === h.bookingId)!;
-    expect(zhRow.summary).toContain("套餐");
-    expect(zhRow.summary).not.toMatch(/[ぁ-んァ-ヶ・]/);
     expect(row.summary).toContain("コース");
   });
 
@@ -506,7 +501,7 @@ d("管理端", () => {
     expect(adminErrorCode(new AdminError({ code: "booking", error: "slot_taken" }))).toBe("booking.slot_taken");
     expect(adminErrorCode(new AdminError({ code: "payment", error: "refund_exceeds" }))).toBe("payment.refund_exceeds");
     expect(adminErrorCode(new AdminError({ code: "invalid", reason: "readback" }))).toBe("invalid.readback");
-    for (const locale of ["ja", "zh"] as const) {
+    for (const locale of ["ja"] as const) {
       const t = adminMessages[locale];
       expect(adminErrorText(t, "booking.slot_taken")).toBe(t.err.booking.slot_taken);
       expect(adminErrorText(t, "payment.refund_exceeds")).toBe(t.err.payment.refund_exceeds);

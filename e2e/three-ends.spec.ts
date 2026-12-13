@@ -157,14 +157,11 @@ test.describe("客人端", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("ご予約可能な女の子");
   });
 
-  test("中文切换：/zh 下界面为简体中文，hreflang 双向", async ({ page, request }) => {
-    await page.goto("/zh");
-    const gate = page.getByRole("dialog");
-    await gate.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
-    if (await gate.isVisible()) await gate.getByRole("button").first().click();
-    await expect(page.getByRole("heading", { name: "店铺列表" })).toBeVisible();
+  test("旧中文路径 /zh 已删除（404），首页 hreflang 只剩日语", async ({ request }) => {
+    const res = await request.get("/zh");
+    expect(res.status()).toBe(404);
     const html = await (await request.get("/")).text();
-    expect(html).toMatch(/hreflang="zh-Hans"/i);
+    expect(html).not.toMatch(/hreflang="zh-Hans"/i);
   });
 });
 

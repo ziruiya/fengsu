@@ -121,10 +121,6 @@ describe("校验与完整性", () => {
     expect(p).toEqual(["incomplete.course:b", "incomplete.free_nomination"]);
     const names = new Map([["b", "90分"]]);
     expect(problemText("ja", p[0], names)).toContain("90分");
-    expect(problemText("zh", p[0], names)).toContain("未定价");
-    expect(flashText("zh", "err", "INCOMPLETE|incomplete.course:b,incomplete.free_nomination", names)).toBe(
-      "无法发布：套餐「90分」未定价、不指名未定价",
-    );
     expect(flashText("ja", "ok", "published|3|2026-12-13 10:00")).toBe("v3 を発行しました（適用開始 2026-12-13 10:00）。");
   });
 });

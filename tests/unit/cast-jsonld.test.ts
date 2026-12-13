@@ -51,7 +51,7 @@ describe("castJsonLd（女孩页 ProfilePage + Person + 出勤 Event）", () => 
   });
 
   it("Event 的时间是 ISO、地点只有店名与店铺页 URL，全文不含地址字段（派遣口径）", () => {
-    const ld = castJsonLd(profile, "https://example.com/p.webp", "zh");
+    const ld = castJsonLd(profile, "https://example.com/p.webp", "ja");
     const raw = JSON.stringify(ld);
     expect(raw).not.toContain("streetAddress");
     expect(raw).not.toContain("PostalAddress");

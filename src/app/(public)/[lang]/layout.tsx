@@ -1,23 +1,21 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { headers } from "next/headers";
 import { SmoothScroll } from "@/components/guest/SmoothScroll";
 import { AgeGate } from "@/components/AgeGate";
-import { PublicLanguageLinks } from "@/components/LanguageSwitcher";
-import { HTML_LANG, LOCALES, type Locale } from "@/i18n/config";
+import { HTML_LANG, LOCALES } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { memberMessages } from "@/i18n/messages/member";
 import { guestMessages } from "@/i18n/messages/guest";
 import { guestUiMessages } from "@/i18n/messages/guest-ui";
 import { SITE_NAME } from "@/lib/site";
-import { localeOf, PUBLIC_PATH_HEADER } from "@/server/guest/locale";
+import { localeOf } from "@/server/guest/locale";
 // 店铺装修（一店一站：各店分支只改这两个文件，见 docs/shop-branches.md）
 import { GUEST_THEME, guestFontVariables } from "./theme";
 import "./theme.css";
 import { homeNavLabel, isSingleShopSite } from "@/server/site-shop";
 
 
-/** 两种语言的页面壳都在构建时预渲染（/ 与 /zh 各一套 URL，见 docs/i18n.md §4） */
+/** 页面壳在构建时预渲染（日语单语言，URL 无前缀，见 docs/i18n.md） */
 export function generateStaticParams() {
   return LOCALES.map((lang) => ({ lang }));
 }
@@ -40,9 +38,6 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
             <Link href={localizedPath("/member/register", locale)} className="whitespace-nowrap text-xs text-white underline">
               {memberMessages[locale].register}
             </Link>
-            <Suspense fallback={null}>
-              <LanguageLinks locale={locale} />
-            </Suspense>
           </div>
         </div>
         <div className="h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent" aria-hidden="true" />
@@ -64,7 +59,7 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
             {memberMessages[locale].register}
           </Link>
           <Link href="/login" className="py-1 text-white/90 underline">
-            {locale === "ja" ? "店舗スタッフログイン" : "店铺员工登录"}
+            店舗スタッフログイン
           </Link>
         </nav>
         <p className="mx-auto max-w-md border-t border-white/15 pt-4">{t.ageNotice}</p>
@@ -75,10 +70,4 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
       <SmoothScroll />
     </div>
   );
-}
-
-/** 指向同一页另一种语言的普通链接（保留 query）；路径由 proxy 写入请求头 */
-async function LanguageLinks({ locale }: { locale: Locale }) {
-  const path = (await headers()).get(PUBLIC_PATH_HEADER) ?? "/";
-  return <PublicLanguageLinks locale={locale} path={path} />;
 }

@@ -79,7 +79,7 @@ async function ShopList({ locale }: { locale: Locale }) {
           "@type": "WebSite",
           name: SITE_NAME,
           url: absoluteUrl(localizedPath("/", locale)),
-          inLanguage: locale === "zh" ? "zh-Hans" : "ja",
+          inLanguage: "ja",
         }}
       />
       <HomeCover shops={shops.map((s) => ({ slug: s.slug, name: s.name }))} locale={locale} />

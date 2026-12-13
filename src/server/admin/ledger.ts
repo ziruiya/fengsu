@@ -113,7 +113,7 @@ export function summarize(lines: readonly QuoteLine[], locale: Locale, kinds: Re
   return lines
     .filter((l) => kinds.has(l.kind))
     .map((l) => lineLabel(l, locale))
-    .join(locale === "zh" ? "、" : "・");
+    .join("・");
 }
 
 function toRow(r: RawLedgerRow, locale: Locale): LedgerRow {

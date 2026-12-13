@@ -19,13 +19,10 @@ d("店舗コンセプト＋ピックアップ枠（0025）", () => {
     await closePool();
   });
 
-  it("コンセプトは種データから前台ビューに載る（日中）", async () => {
+  it("コンセプトは種データから前台ビューに載る", async () => {
     const ja = await shopBySlug("komaki", "ja");
-    const zh = await shopBySlug("komaki", "zh");
     expect(ja?.concept).toBeTruthy();
     expect(ja?.concept).toContain("出張専門店");
-    expect(zh?.concept).toBeTruthy();
-    expect(zh?.concept).not.toBe(ja?.concept);
   });
 
   it("ピックアップ未設定時は先頭カードで代替し空にならない", async () => {

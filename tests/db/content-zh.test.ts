@@ -9,7 +9,8 @@ import { closePool } from "@/server/db";
 import { lineLabel } from "@/i18n/content";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
-/** 业务数据中文版（0010）：中文为空回退日文、空白中文被拒、报价快照带 labelZh、女孩端按语言取店名。 */
+/** 业务数据中文列（0010）的数据层行为：_zh 列约束、报价快照 labelZh、fs_l10n 函数。
+ * 2026-12-13 单语言定版后页面不再按中文渲染；本文件只保留数据层既有行为的验证。 */
 const d = TEST_DATABASE_URL ? describe : describe.skip;
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
@@ -65,21 +66,19 @@ d("业务数据中文版", () => {
       expect(byKind.nomination.labelZh).toBe("正式指名");
       expect(byKind.cast_fee.labelZh).toBe("特别指名费");
       expect(q.lines.every((l) => l.labelZh)).toBe(true);
-      expect(lineLabel({ label: "60分コース" }, "zh")).toBe("60分コース");
+      expect(lineLabel({ label: "60分コース" }, "ja")).toBe("60分コース");
     } finally {
       c.release();
     }
   });
 
-  it("女孩端：班表与可申请店铺按语言显示店名", async () => {
+  it("女孩端：班表与可申请店铺显示店名（日语）", async () => {
     const aoi = (await loadUserById(s.userIds["cast.aoi"])) as CastViewer;
     const range = [fromBusinessMinutes(s.startDate, 0), fromBusinessMinutes(addDays(s.startDate, 7), MAX_BUSINESS_MINUTES)] as const;
-    const zh = await listMySchedule(aoi.castId, ...range, "zh");
     const ja = await listMySchedule(aoi.castId, ...range);
-    expect(zh.length).toBeGreaterThan(0);
-    expect(new Set(zh.map((x) => x.shopName))).toEqual(new Set(["小牧店", "名古屋店"]));
+    expect(ja.length).toBeGreaterThan(0);
     expect(new Set(ja.map((x) => x.shopName))).toEqual(new Set(["小牧店", "名古屋店"]));
-    const choices = await listShopChoices(aoi, "zh");
-    expect(choices.map((x) => x.name).sort()).toEqual(["名古屋店", "小牧店", "测试岐阜店"].sort());
+    const choices = await listShopChoices(aoi);
+    expect(choices.map((x) => x.name).sort()).toEqual(["名古屋店", "小牧店", "岐阜店"].sort());
   });
 });

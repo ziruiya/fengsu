@@ -2,21 +2,19 @@ import { NextResponse, type NextRequest } from "next/server";
 import { query } from "@/server/db";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { splitLocalePath } from "@/i18n/routing";
-import { PUBLIC_PATH_HEADER } from "@/lib/site";
 import { publicCastSql, publicShopSql } from "@/server/site-shop";
 
 /**
  * 客人端（公开页）的入口，两件事：
  *
- * 1. 语言 URL（docs/i18n.md §4）：日文无前缀为正本，内部 rewrite 到 /ja/...（地址栏不变）；
- *    /zh/... 原样进 [lang]=zh；外部访问 /ja/... 一律 301 到无前缀（同一内容只留一个 URL）。
- *    同时把「去掉语言前缀的路径＋query」写进请求头，给页眉的语言切换链接用。
+ * 1. 语言 URL：全站日语单语言（2026-12-13 定版）。日文无前缀为正本，内部 rewrite 到 /ja/...（地址栏不变）；
+ *    外部访问 /ja/... 一律 301 到无前缀（同一内容只留一个 URL）；旧 /zh/... 无对应路由，自然 404。
  *
  * 2. 公开实体页的真 404（计划书 §14.1.8）：Cache Components 下页面壳先以 200 流出，页面内的 notFound()
  *    只能给 soft 404。这里在流式开始前查一次「这个店/女孩/エリア/駅是否公开存在」，不存在就改写到不存在的路由，
  *    由 Next 渲染 not-found 并返回 404。只做存在性检查（带 60 秒内存缓存），页面内仍各自 notFound() 兜底。
  *
- * 管理端・女孩端・登录页、API、媒体路由（/media）、静态文件不经过这里（它们用 Cookie 记语言，不走 URL）。
+ * 管理端・女孩端・登录页、API、媒体路由（/media）、静态文件不经过这里（不走 URL 语言段）。
  */
 export const config = {
   matcher: ["/((?!admin|cast|login|api|media|_next|_not-found-entity|robots\\.txt|sitemap\\.xml|favicon\\.ico|.*\\.[a-z0-9]+$).*)"],
@@ -88,7 +86,7 @@ async function entityExists(kind: string, a: string, b: string | undefined): Pro
 }
 
 export async function proxy(request: NextRequest) {
-  const { pathname, search } = request.nextUrl;
+  const { pathname } = request.nextUrl;
 
   // /ja、/ja/... → 301 到无前缀
   if (pathname === `/${DEFAULT_LOCALE}` || pathname.startsWith(`/${DEFAULT_LOCALE}/`)) {
@@ -104,7 +102,6 @@ export async function proxy(request: NextRequest) {
   }
 
   const headers = new Headers(request.headers);
-  headers.set(PUBLIC_PATH_HEADER, path + search);
   if (locale !== DEFAULT_LOCALE) return NextResponse.next({ request: { headers } });
   const url = request.nextUrl.clone();
   url.pathname = path === "/" ? `/${DEFAULT_LOCALE}` : `/${DEFAULT_LOCALE}${path}`;

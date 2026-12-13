@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { HTML_LANG } from "@/i18n/config";
 import { getLocale } from "@/i18n/server";
 import { authMessages } from "@/i18n/messages/auth";
@@ -27,9 +26,6 @@ async function LoginContent({ searchParams }: { searchParams: PageProps<"/login"
   return (
     <div lang={HTML_LANG[locale]}>
       <ClearCastData />
-      <div className="mb-4 flex justify-end">
-        <LanguageSwitcher locale={locale} />
-      </div>
       <h1 className="mb-1 text-xl font-bold">{t.heading}</h1>
       <p className="mb-6 text-xs text-gray-500">{t.lead}</p>
       <LoginForm next={typeof next === "string" ? next : undefined} t={t} />

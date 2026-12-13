@@ -27,7 +27,7 @@ import { masterFlashText, masterMessages } from "@/i18n/messages/master";
 import { playItemMessages } from "@/i18n/messages/play-items";
 import { castPriceMessages } from "@/i18n/messages/cast-prices";
 import { commonMessages } from "@/i18n/messages/common";
-import { NOMINATION_LABELS, NOMINATION_LABELS_ZH } from "@/server/pricing/engine";
+import { NOMINATION_LABELS } from "@/server/pricing/engine";
 import { readFlash } from "../../flash";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -70,7 +70,7 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
   ]);
   const playText = playItemMessages[locale];
   const priceText = castPriceMessages[locale];
-  const nominations = locale === "zh" ? NOMINATION_LABELS_ZH : NOMINATION_LABELS;
+  const nominations = NOMINATION_LABELS;
   const money = (yen: number | undefined) => yen === undefined ? priceText.unpriced : commonMessages[locale].yen(yen);
   const priceRows = [
     { title: priceText.course, rows: prices.courses.map((course) => ({
@@ -220,7 +220,7 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
                   <li key={r.line_kind}>
                     {kindLabel[r.line_kind]}：{r.rate_bp > 0 && `${r.rate_bp / 100}%`}
                     {r.rate_bp > 0 && r.fixed_yen > 0 && " ＋ "}
-                    {r.fixed_yen > 0 && `${r.fixed_yen.toLocaleString("ja-JP")}${locale === "zh" ? "日元" : "円"}`}
+                    {r.fixed_yen > 0 && `${r.fixed_yen.toLocaleString("ja-JP")}円`}
                   </li>
                 ))}
             </ul>

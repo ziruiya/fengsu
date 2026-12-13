@@ -349,9 +349,9 @@ d("管理端・出勤管理", () => {
     expect(shiftErrorCode(e)).toBe("dispatch.travel_buffer_violated");
   });
 
-  it("错误码：每个出勤错误码在中日两种语言都有文案", () => {
+  it("错误码：每个出勤错误码都有日语文案", () => {
     for (const code of Object.values(DISPATCH_ERRORS)) {
-      for (const locale of ["ja", "zh"] as const) {
+      for (const locale of ["ja"] as const) {
         const t = adminMessages[locale];
         expect(adminErrorText(t, shiftErrorCode(new DispatchError(code, "X", "")))).not.toBe(t.err.unknown);
       }

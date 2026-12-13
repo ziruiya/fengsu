@@ -24,7 +24,7 @@ export function shopJsonLd(shop: PublicShopView, prices: PriceListView | null, l
     "@id": absoluteUrl(`/shop/${shop.slug}#shop`),
     name: shop.name,
     url: absoluteUrl(localizedPath(`/shop/${shop.slug}`, locale)),
-    inLanguage: locale === "zh" ? "zh-Hans" : "ja",
+    inLanguage: "ja",
     telephone: shop.phone,
     openingHours: `Mo-Su ${clock(shop.openMinute)}-${clock(shop.closeMinute)}`,
     ...(amounts.length
@@ -59,7 +59,7 @@ export function castJsonLd(cast: PublicCastProfile, imageUrl: string | null, loc
         '@type': 'ProfilePage',
         '@id': castUrl + '#profile',
         url: castUrl,
-        inLanguage: locale === 'zh' ? 'zh-Hans' : 'ja',
+        inLanguage: 'ja',
         mainEntity: {
           '@type': 'Person',
           '@id': castUrl + '#cast',
