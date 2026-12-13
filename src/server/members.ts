@@ -13,6 +13,15 @@ export async function memberCorporations() {
   );
 }
 
+export async function memberRegistrationCorporations() {
+  return query<{ id: string; name: string; smsRequired: boolean }>(
+    `SELECT c.id, c.name, e.sms_verification_required AS "smsRequired"
+       FROM corporations c JOIN effective_member_settings e ON e.corporation_id = c.id
+      WHERE EXISTS (SELECT 1 FROM shops s WHERE s.corporation_id = c.id AND s.is_public)
+      ORDER BY c.name, c.id`,
+  );
+}
+
 type SmsVerifier = (phone: string, code: string) => Promise<boolean>;
 
 export async function registerMember(

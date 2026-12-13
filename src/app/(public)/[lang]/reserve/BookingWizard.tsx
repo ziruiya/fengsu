@@ -416,7 +416,8 @@ export function BookingWizard({
             ) : (
               <p className="text-sm">
                 {pointsText.pointsLoginHint}{" "}
-                <Link className="underline" href={localizedPath("/member/login", locale)}>{pointsText.pointsLoginAction}</Link>
+                <Link className="underline" href={localizedPath("/member/login", locale)}>{pointsText.pointsLoginAction}</Link>{" · "}
+                <Link className="underline" href={localizedPath("/member/register", locale)}>{pointsText.register}</Link>
               </p>
             )}
           </fieldset>

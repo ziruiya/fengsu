@@ -10,7 +10,7 @@ import {
 } from "@/server/guest/booking";
 import {
   authenticateMember, createMemberSession, deleteMemberSession, listFavorites, loadMemberByToken,
-  memberPoints, registerMember, setFavorite, type Member,
+  memberPoints, memberRegistrationCorporations, registerMember, setFavorite, type Member,
 } from "@/server/members";
 import type { SeedResult } from "@/server/seed";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
@@ -211,8 +211,14 @@ d("会员与积分", () => {
   });
 
   it("打开 SMS 配置且未接验证服务时拒绝注册", async () => {
+    expect(await memberRegistrationCorporations()).toContainEqual(expect.objectContaining({
+      id: seed.corporationId, smsRequired: false,
+    }));
     await query("INSERT INTO corporation_member_settings (corporation_id, sms_verification_required) VALUES ($1, true)", [seed.corporationId]);
     try {
+      expect(await memberRegistrationCorporations()).toContainEqual(expect.objectContaining({
+        id: seed.corporationId, smsRequired: true,
+      }));
       const result = await registerMember({
         phone: "09099995678", name: "テスト会員", password: "test-password", corporationId: seed.corporationId, smsCode: "123456",
       });

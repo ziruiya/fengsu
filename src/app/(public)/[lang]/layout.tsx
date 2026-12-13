@@ -39,6 +39,9 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
           </Link>
           <div className="flex shrink-0 items-center gap-2">
             <span className="hidden rounded-full border border-gold/60 px-2 py-0.5 text-[10px] text-gold sm:inline">{t.devBadge}</span>
+            <Link href={localizedPath("/member/register", locale)} className="whitespace-nowrap text-xs text-white underline">
+              {memberMessages[locale].register}
+            </Link>
             <Suspense fallback={null}>
               <LanguageLinks locale={locale} />
             </Suspense>
@@ -58,6 +61,9 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
           </Link>
           <Link href={localizedPath("/member", locale)} className="py-1 text-white/90 underline">
             {memberMessages[locale].title}
+          </Link>
+          <Link href={localizedPath("/member/register", locale)} className="py-1 text-white/90 underline">
+            {memberMessages[locale].register}
           </Link>
           <Link href="/login" className="py-1 text-white/90 underline">
             {locale === "ja" ? "店舗スタッフログイン" : "店铺员工登录"}
