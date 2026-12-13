@@ -83,6 +83,19 @@ async function ShopList({ locale }: { locale: Locale }) {
         }}
       />
       <HomeCover shops={shops.map((s) => ({ slug: s.slug, name: s.name }))} locale={locale} />
+      {shops.length === 1 && (
+        <Link
+          href={localizedPath(`/shop/${shops[0].slug}`, locale)}
+          className="block"
+          aria-label="期間限定キャンペーン実施中 70分 10,000円"
+        >
+          <img
+            src={`/shops/${shops[0].slug}/campaign-banner.jpg`}
+            alt="期間限定キャンペーン実施中 70分 10,000円"
+            className="mx-auto h-auto w-full max-w-[560px] rounded-[2px]"
+          />
+        </Link>
+      )}
       <div className="space-y-11">
         {sections.map(({ shop, data }, i) => (
           <HomeShopSection key={shop.id} shop={shop} data={data} locale={locale} index={i} />
