@@ -94,6 +94,11 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
           </span>
         </h1>
       </div>
+      <div>
+        <Link href="#pricing-options" className={subBtnCls}>
+          {c.pricingOptions}
+        </Link>
+      </div>
       <Flash ok={flash.ok} err={flash.err} />
 
       <Section id="profile" title={c.profile} help={c.profileHelp}>
@@ -104,82 +109,88 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
         </form>
       </Section>
 
-      <Section id="individual-prices" title={priceText.title} help={priceText.help}>
-        <form action={saveCastPricesAction} className="space-y-3">
-          <Hidden values={{ ...base, anchor: "individual-prices" }} />
-          {priceRows.map(({ title, rows }) => (
-            <table key={title} className="w-full max-w-xl text-sm">
+      <Section id="pricing-options" title={c.pricingOptions}>
+        <div id="individual-prices" className="space-y-3">
+          <h3 className="text-sm font-bold">{priceText.title}</h3>
+          <p className="text-xs text-gray-600">{priceText.help}</p>
+          <form action={saveCastPricesAction} className="space-y-3">
+            <Hidden values={{ ...base, anchor: "individual-prices" }} />
+            {priceRows.map(({ title, rows }) => (
+              <table key={title} className="w-full max-w-xl text-sm">
+                <thead className="border-b text-left text-xs text-gray-600">
+                  <tr>
+                    <th scope="col" className="p-1">{title}</th>
+                    <th scope="col" className="p-1">{priceText.shopPrice}</th>
+                    <th scope="col" className="p-1">{priceText.castPrice}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.key}>
+                      <th scope="row" className="p-1 text-left font-normal">{row.label}</th>
+                      <td className="p-1">{money(row.shopYen)}</td>
+                      <td className="p-1">
+                        <input
+                          type="number"
+                          name={row.key}
+                          defaultValue={row.castYen}
+                          min={row.min}
+                          max={MAX_CAST_PRICE_YEN}
+                          aria-label={`${row.label} ${priceText.castPrice}`}
+                          className="w-28 rounded border p-1"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ))}
+            <p className="text-sm">{priceText.specialCurrent}：{money(prices.specialYen)}</p>
+            <Field label={priceText.specialNew} help={priceText.specialHelp}>
+              <input type="number" name="special_fee" min={0} max={MAX_CAST_PRICE_YEN} className={inputCls} />
+            </Field>
+            <button className={btnCls}>{t.save}</button>
+          </form>
+        </div>
+
+        <div id="play-items" className="space-y-3 border-t pt-3">
+          <h3 className="text-sm font-bold">{playText.editorTitle}</h3>
+          <p className="text-xs text-gray-600">{playText.help}</p>
+          <form action={saveCastPlayItemsAction} className="space-y-3">
+            <Hidden values={{ ...base, anchor: "play-items" }} />
+            <table className="w-full max-w-xl text-sm">
               <thead className="border-b text-left text-xs text-gray-600">
                 <tr>
-                  <th scope="col" className="p-1">{title}</th>
-                  <th scope="col" className="p-1">{priceText.shopPrice}</th>
-                  <th scope="col" className="p-1">{priceText.castPrice}</th>
+                  <th scope="col" className="p-1">{playText.name}</th>
+                  <th scope="col" className="p-1">{playText.available}</th>
+                  <th scope="col" className="p-1">{playText.price}</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
-                  <tr key={row.key}>
-                    <th scope="row" className="p-1 text-left font-normal">{row.label}</th>
-                    <td className="p-1">{money(row.shopYen)}</td>
-                    <td className="p-1">
-                      <input
-                        type="number"
-                        name={row.key}
-                        defaultValue={row.castYen}
-                        min={row.min}
-                        max={MAX_CAST_PRICE_YEN}
-                        aria-label={`${row.label} ${priceText.castPrice}`}
-                        className="w-28 rounded border p-1"
-                      />
-                    </td>
-                  </tr>
-                ))}
+                {playItems.map((item) => {
+                  const name = l10n(item.name, item.name_zh, locale);
+                  return (
+                    <tr key={item.id}>
+                      <th scope="row" className="p-1 text-left font-normal">
+                        {name} {!item.active && <StatusBadge label={playText.inactive} tone="gray" />}
+                      </th>
+                      <td className="p-1">
+                        <input type="checkbox" name={`available_${item.id}`} defaultChecked={item.available}
+                          aria-label={`${name} ${playText.available}`} />
+                      </td>
+                      <td className="p-1">
+                        <input type="number" name={`price_${item.id}`} defaultValue={item.price_yen ?? ""}
+                          min={0} max={MAX_CAST_PRICE_YEN} aria-label={`${name} ${playText.price}`}
+                          className="w-28 rounded border p-1" />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-          ))}
-          <p className="text-sm">{priceText.specialCurrent}：{money(prices.specialYen)}</p>
-          <Field label={priceText.specialNew} help={priceText.specialHelp}>
-            <input type="number" name="special_fee" min={0} max={MAX_CAST_PRICE_YEN} className={inputCls} />
-          </Field>
-          <button className={btnCls}>{t.save}</button>
-        </form>
-      </Section>
-
-      <Section id="play-items" title={playText.title} help={playText.help}>
-        <form action={saveCastPlayItemsAction} className="space-y-3">
-          <Hidden values={{ ...base, anchor: "play-items" }} />
-          <table className="w-full max-w-xl text-sm">
-            <thead className="border-b text-left text-xs text-gray-600">
-              <tr>
-                <th scope="col" className="p-1">{playText.name}</th>
-                <th scope="col" className="p-1">{playText.available}</th>
-                <th scope="col" className="p-1">{playText.price}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {playItems.map((item) => {
-                const name = l10n(item.name, item.name_zh, locale);
-                return (
-                  <tr key={item.id}>
-                    <th scope="row" className="p-1 text-left font-normal">
-                      {name} {!item.active && <StatusBadge label={playText.inactive} tone="gray" />}
-                    </th>
-                    <td className="p-1">
-                      <input type="checkbox" name={`available_${item.id}`} defaultChecked={item.available}
-                        aria-label={`${name} ${playText.available}`} />
-                    </td>
-                    <td className="p-1">
-                      <input type="number" name={`price_${item.id}`} defaultValue={item.price_yen ?? ""}
-                        min={0} max={MAX_CAST_PRICE_YEN} aria-label={`${name} ${playText.price}`}
-                        className="w-28 rounded border p-1" />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <button className={btnCls}>{t.save}</button>
-        </form>
+            <button className={btnCls}>{t.save}</button>
+          </form>
+        </div>
       </Section>
 
       <Section id="contracts" title={c.contracts} help={c.contractsHelp}>

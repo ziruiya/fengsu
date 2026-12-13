@@ -1,6 +1,7 @@
 export const playItemMessages = {
   ja: {
     title: "プレイ項目",
+    editorTitle: "プレイ項目の対応可否・個別価格",
     name: "項目名",
     sort: "表示順",
     active: "有効",
@@ -11,6 +12,7 @@ export const playItemMessages = {
   },
   zh: {
     title: "服务项目",
+    editorTitle: "服务项目可接状态与个别价格",
     name: "项目名",
     sort: "排序",
     active: "启用",

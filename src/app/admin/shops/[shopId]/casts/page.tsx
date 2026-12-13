@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { requireShopAccess } from "@/lib/auth/session";
 import { AdminShell, Flash, Loading, StatusBadge } from "@/components/admin/AdminShell";
 import { CastProfileFields } from "@/components/admin/CastProfileFields";
-import { Hidden, Section, btnCls } from "@/components/admin/MasterForm";
+import { Hidden, Section, btnCls, subBtnCls } from "@/components/admin/MasterForm";
 import { listShopCasts } from "@/server/admin/master-casts";
 import { createCastAction } from "@/app/admin/master-actions";
 import { getLocale } from "@/i18n/server";
@@ -72,9 +72,14 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
                     {r.login_id ? (r.login_active ? r.login_id : `${r.login_id}（${t.users.inactive}）`) : c.noLogin}
                   </td>
                   <td className="p-1">
-                    <Link href={`/admin/shops/${shop.id}/casts/${r.id}`} className="text-accent underline">
-                      {c.edit}
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/admin/shops/${shop.id}/casts/${r.id}`} className="text-accent underline">
+                        {c.edit}
+                      </Link>
+                      <Link href={`/admin/shops/${shop.id}/casts/${r.id}#pricing-options`} className={subBtnCls}>
+                        {c.pricingOptions}
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))}
