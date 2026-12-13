@@ -9,6 +9,8 @@ import { getCurrentMember } from "@/lib/auth/member-session";
 import { publicMetadata } from "@/lib/site";
 import { formatTokyo } from "@/lib/time/tokyo";
 import { diaryPath, getDiary } from "@/server/content/diaries";
+import { query } from "@/server/db";
+import { guestMessages } from "@/i18n/messages/guest";
 import { localeOf } from "@/server/guest/locale";
 
 type Props = PageProps<"/[lang]/girl/[castId]/diary/[diaryId]">;
@@ -39,9 +41,21 @@ async function DiaryContent({ params }: Pick<Props, "params">) {
   if (!diary) notFound();
   const locale = await localeOf(params);
   const t = diaryMessages[locale];
+  const [homeShop] = await query<{ slug: string; name: string }>(
+    'SELECT s.slug, fs_l10n(s.name, s.name_zh, ) AS name FROM casts c JOIN shops s ON s.id = c.home_shop_id WHERE c.id = ',
+    [castId, locale],
+  );
   return (
     <article className="space-y-4">
       <Link className="underline" href={`${localizedPath(`/girl/${castId}`, locale)}#diaries`}>{diary.stageName}</Link>
+      {homeShop && (
+        <p className="text-sm text-muted">
+          {guestMessages[locale].cast.home}
+          <Link className="g-link" href={localizedPath('/shop/' + homeShop.slug, locale)}>
+            {homeShop.name}
+          </Link>
+        </p>
+      )}
       <h1 className="g-h1 break-words">{diary.title}</h1>
       <p className="g-note">
         <time dateTime={diary.publishedAt.toISOString()}>{formatTokyo(diary.publishedAt)}</time>

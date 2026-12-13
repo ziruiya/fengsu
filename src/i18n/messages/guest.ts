@@ -53,6 +53,8 @@ export const guestMessages = defineMessages({
       persons: personsJa,
       standby: (n: number) => `${standbyLabels.ja} ${personsJa(n)}`,
       phone: "電話",
+      priceFrom: "最安コース",
+      areaFee: (city: string) => '交通費（' + city + '）',
       links: { girls: "女の子一覧", schedule: "出勤情報", price: "料金" },
     },
     area: {
@@ -64,6 +66,7 @@ export const guestMessages = defineMessages({
       genreDescription: (pref: string, city: string, genre: string, shops: string) =>
         `${pref}${city}の${genre}（${shops}）。本日の出勤・料金・ネット予約。`,
       label: (pref: string, city: string) => `${pref}${city}`,
+      resultCount: (n: number) => '全' + n + '件',
       byGenre: "業種で探す",
       stations: "駅から探す",
     },
@@ -382,6 +385,8 @@ export const guestMessages = defineMessages({
       persons: personsZh,
       standby: (n: number) => `${standbyLabels.zh} ${personsZh(n)}`,
       phone: "电话",
+      priceFrom: "最低价格",
+      areaFee: (city: string) => '交通费（' + city + '）',
       links: { girls: "女孩列表", schedule: "出勤信息", price: "价格" },
     },
     area: {
@@ -393,6 +398,7 @@ export const guestMessages = defineMessages({
       genreDescription: (pref: string, city: string, genre: string, shops: string) =>
         `${pref}${city}的${genre}（${shops}）。今日出勤、价格、网上预约。`,
       label: (pref: string, city: string) => `${pref}${city}`,
+      resultCount: (n: number) => '共 ' + n + ' 家',
       byGenre: "按业种查找",
       stations: "按车站查找",
     },

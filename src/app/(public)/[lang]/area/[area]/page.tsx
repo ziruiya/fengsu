@@ -54,6 +54,7 @@ async function Area({ params }: PageProps<"/[lang]/area/[area]">) {
         ]}
       />
       <h1 className="pt-1 text-2xl font-bold">{m.area.title(page.prefecture, page.city)}</h1>
+      <p className="g-note">{m.area.resultCount(page.shops.length)}</p>
       <AreaShopList shops={page.shops} locale={locale} />
       <LandingLinks title={m.area.byGenre} links={page.genreLinks} locale={locale} />
       <LandingLinks title={m.area.stations} links={page.stations} locale={locale} />

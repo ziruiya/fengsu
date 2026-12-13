@@ -1,5 +1,5 @@
 import "server-only";
-import type { PublicShopView } from "../shops";
+import type { PublicCastProfile, PublicShopView } from "../shops";
 import type { PriceListView } from "../pricing/display";
 import { absoluteUrl } from "@/lib/site";
 import type { Locale } from "@/i18n/config";
@@ -41,5 +41,52 @@ export function shopJsonLd(shop: PublicShopView, prices: PriceListView | null, l
           },
         }
       : { areaServed: shop.location.areas.map((name) => ({ "@type": "Place", name })) }),
+  };
+}
+
+/**
+ * Girl page JSON-LD (Gemini SEO reconciliation 2026-12-13): ProfilePage + Person + shift Events.
+ * Only page-visible facts: shift Events mirror the 7-day schedule table on the page;
+ * dispatch shops have no address, so Event location carries only the shop name and shop URL.
+ */
+export function castJsonLd(cast: PublicCastProfile, imageUrl: string | null, locale: Locale = 'ja') {
+  const castUrl = absoluteUrl(localizedPath('/girl/' + cast.castId, locale));
+  const shopUrl = absoluteUrl(localizedPath('/shop/' + cast.homeShop.slug, locale));
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'ProfilePage',
+        '@id': castUrl + '#profile',
+        url: castUrl,
+        inLanguage: locale === 'zh' ? 'zh-Hans' : 'ja',
+        mainEntity: {
+          '@type': 'Person',
+          '@id': castUrl + '#cast',
+          name: cast.stageName,
+          url: castUrl,
+          ...(imageUrl ? { image: imageUrl } : {}),
+          worksFor: {
+            '@type': 'LocalBusiness',
+            '@id': absoluteUrl('/shop/' + cast.homeShop.slug + '#shop'),
+            name: cast.homeShop.name,
+            url: shopUrl,
+          },
+        },
+      },
+      ...cast.shifts.map((s) => ({
+        '@type': 'Event',
+        name: cast.stageName + ' (' + s.shopName + ')',
+        startDate: s.from.toISOString(),
+        endDate: s.to.toISOString(),
+        eventStatus: 'https://schema.org/EventScheduled',
+        location: {
+          '@type': 'Place',
+          name: s.shopName,
+          url: absoluteUrl(localizedPath('/shop/' + s.shopSlug, locale)),
+        },
+        performer: { '@id': castUrl + '#cast' },
+      })),
+    ],
   };
 }

@@ -12,14 +12,15 @@ import { getCastPriceTable, getShopPriceList } from "@/server/pricing/display";
 import { getCastExtras } from "@/server/guest/pages";
 import { getCastDaySegments, loadWorkingCastIds, weekDates } from "@/server/guest/timetable";
 import { localeOf } from "@/server/guest/locale";
-import { publicMetadata } from "@/lib/site";
+import { absoluteUrl, publicMetadata } from "@/lib/site";
+import { castJsonLd } from "@/server/guest/seo";
 import { addDays, displayHourLabel, formatBusinessDateShort, fromBusinessMinutes } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { CastPriceTable } from "@/components/PriceTable";
-import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, Loading, OuenBadge } from "@/components/guest/ui";
+import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, JsonLd, Loading, OuenBadge } from "@/components/guest/ui";
 import { CastTimetable } from "@/components/guest/Timetable";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { memberMessages } from "@/i18n/messages/member";
@@ -141,6 +142,7 @@ async function GirlContent({ params, searchParams }: Props) {
           { name: cast.stageName, path: `/girl/${cast.castId}` },
         ]}
       />
+      <JsonLd data={castJsonLd(cast, photos[0] ? absoluteUrl(photos[0].src) : null, locale)} />
       <header className="flex gap-4 pt-1">
         {photos[0] ? (
           // 派生图已是多尺寸 webp，直接用 srcSet；不经 next/image，免得再生成一份下架时清不掉的缓存

@@ -10,7 +10,7 @@ export function AreaShopList({
   locale,
   standbyCounts,
 }: {
-  shops: PublicShopListItem[];
+  shops: (PublicShopListItem & { minCourseYen?: number | null; areaFeeYen?: number | null })[];
   locale: Locale;
   standbyCounts?: Map<string, number>;
 }) {
@@ -46,6 +46,18 @@ export function AreaShopList({
                 <span className="text-base font-bold text-accent">{t.persons(s.todayCastCount)}</span>
                 {standby > 0 && <span className="block text-sm font-bold text-accent">{t.standby(standby)}</span>}
               </dd>
+              {s.minCourseYen != null && (
+                <>
+                  <dt>{t.priceFrom}</dt>
+                  <dd>{'¥' + s.minCourseYen.toLocaleString('ja-JP') + '〜'}</dd>
+                </>
+              )}
+              {s.areaFeeYen != null && (
+                <>
+                  <dt>{t.areaFee(s.city)}</dt>
+                  <dd>{s.areaFeeYen === 0 ? guestMessages[locale].price.free : '¥' + s.areaFeeYen.toLocaleString('ja-JP')}</dd>
+                </>
+              )}
               <dt>{t.phone}</dt>
               <dd>{s.phone}</dd>
             </dl>
