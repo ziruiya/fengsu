@@ -98,7 +98,8 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
         dispatchAreaId: v.area || null,
         firstVisit: v.first,
       };
-      q = await previewQuote(getPool(), shop.id, draft);
+      const pointsDiscountYen = -(original?.quote.lines.find((l) => l.kind === "points_discount")?.amountYen ?? 0);
+      q = await previewQuote(getPool(), shop.id, draft, pointsDiscountYen);
     } catch (e) {
       draft = null;
       previewError = e instanceof PricingError ? `pricing.${e.code}` : "invalid.time_format";

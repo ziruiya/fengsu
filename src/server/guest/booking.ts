@@ -13,6 +13,8 @@ import { markFor, type SlotInput } from "@/lib/availability";
 import { formatBookingRef, guestCancelDecision, maskPhone, type CancelDecision } from "@/lib/guest-booking";
 import type { Locale } from "@/i18n/config";
 import { l10n, lineLabel } from "@/i18n/content";
+import { memberRedemption, type Member, type Redemption } from "../members";
+import { memberMessages } from "@/i18n/messages/member";
 import { guestMessages } from "@/i18n/messages/guest";
 
 /**
@@ -172,6 +174,7 @@ export type Selection = {
   optionIds: string[];
   dispatchAreaId: string | null;
   firstVisit: boolean;
+  points?: number;
 };
 
 export type PreviewResult =
@@ -207,18 +210,33 @@ function toQuoteInput(l: Loaded, s: Selection) {
   };
 }
 
+class PointsUnavailable extends Error {}
+
+function pointsDiscount(points: number, rules: Redemption | null): number {
+  if (points === 0) return 0;
+  if (!rules || !Number.isSafeInteger(points) || points < rules.minimum || points > rules.balance || points % rules.unit !== 0) {
+    throw new PointsUnavailable();
+  }
+  return points * rules.yenPerPoint;
+}
+
 /** 顶部合计：与下单同一个引擎、同一版本价格簿（不写快照） */
-export async function previewBooking(ref: DraftRef, s: Selection, now = new Date(), locale: Locale = "ja"): Promise<PreviewResult> {
+export async function previewBooking(ref: DraftRef, s: Selection, now = new Date(), locale: Locale = "ja", member: Member | null = null): Promise<PreviewResult> {
   const m = guestMessages[locale].errors;
   const r = await loadDraft(ref, now, locale);
   if (!r.ok) return { ok: false, message: m.draft[r.error] };
   const invalid = validateSelection(r.loaded, s, locale, false);
   if (invalid) return { ok: false, message: invalid };
   try {
-    const q = quote(r.loaded.book, toQuoteInput(r.loaded, s));
+    const points = s.points ?? 0;
+    const discount = pointsDiscount(points, points ? await memberRedemption(member, r.loaded.ctx.shop.id) : null);
+    const q = quote(r.loaded.book, { ...toQuoteInput(r.loaded, s), pointsDiscountYen: discount });
     const lines = q.lines.map((l) => ({ ...l, label: lineLabel(l, locale) }));
     return { ok: true, lines, totalYen: q.totalYen, priceBookVersion: q.priceBookVersion };
   } catch (e) {
+    if (e instanceof PointsUnavailable || ((s.points ?? 0) > 0 && e instanceof PricingError && e.code === "NEGATIVE_TOTAL")) {
+      return { ok: false, message: memberMessages[locale].pointsUnavailable };
+    }
     if (e instanceof PricingError) return { ok: false, message: m.pricing };
     throw e;
   }
@@ -276,8 +294,10 @@ export async function submitBooking(
   idempotencyKey: string,
   now = new Date(),
   locale: Locale = "ja",
+  member: Member | null = null,
 ): Promise<SubmitResult> {
   const m = guestMessages[locale].errors;
+  const scopedKey = member ? `member:${member.id}:${idempotencyKey}` : idempotencyKey;
   // 连点/重发：同一幂等键已建过单 → 原样返回（此时这一格已被自己占用，不能再走空档判定）
   const [dup] = await query<{
     booking_no: string;
@@ -295,7 +315,7 @@ export async function submitBooking(
        FROM bookings b JOIN shops s ON s.id = b.shop_id JOIN casts c ON c.id = b.cast_id
        JOIN price_quotes q ON q.id = b.price_quote_id
       WHERE s.slug = $1 AND b.idempotency_key = $2`,
-    [ref.shopSlug, idempotencyKey, locale],
+    [ref.shopSlug, scopedKey, locale],
   );
   if (dup) {
     return {
@@ -327,7 +347,10 @@ export async function submitBooking(
   try {
     return await withTransaction(async (c) => {
       await setActor(c, { id: null, role: "guest", source: "web" });
-      const q = await createPriceQuote(c, l.ctx.shop.id, toQuoteInput(l, s), { at: now });
+      const points = s.points ?? 0;
+      const rules = await memberRedemption(member, l.ctx.shop.id, c);
+      const discount = pointsDiscount(points, rules);
+      const q = await createPriceQuote(c, l.ctx.shop.id, { ...toQuoteInput(l, s), pointsDiscountYen: discount }, { at: now });
       let lastError: BookingError | null = null;
       for (const castId of candidates) {
         await c.query("SAVEPOINT try_cast");
@@ -342,9 +365,19 @@ export async function submitBooking(
             customerName: contact.name,
             note: contact.note,
             priceQuoteId: q.id,
-            idempotencyKey,
+            idempotencyKey: scopedKey,
             dispatchAreaId: s.dispatchAreaId,
           });
+          if (hold.guestToken && member && rules) {
+            await c.query("UPDATE bookings SET member_id = $2, member_corporation_id = $3 WHERE id = $1",
+              [hold.bookingId, member.id, member.corporation_id]);
+            if (points > 0) {
+              const { rows: [{ applied }] } = await c.query<{ applied: boolean }>(
+                "SELECT member_points_redeem($1, $2, $3) AS applied", [member.id, hold.bookingId, points],
+              );
+              if (!applied) throw new PointsUnavailable();
+            }
+          }
           await c.query("RELEASE SAVEPOINT try_cast");
           const [b] = (
             await c.query<{ guest_pin: string; total_yen: number }>(
@@ -377,6 +410,9 @@ export async function submitBooking(
   } catch (e) {
     if (e instanceof BookingError) {
       return { ok: false, message: bookingErrorMessage(e.code, locale) };
+    }
+    if (e instanceof PointsUnavailable || ((s.points ?? 0) > 0 && e instanceof PricingError && e.code === "NEGATIVE_TOTAL")) {
+      return { ok: false, message: memberMessages[locale].pointsUnavailable };
     }
     if (e instanceof PricingError) return { ok: false, message: m.pricing };
     throw e;
@@ -552,3 +588,37 @@ export async function cancelBooking(cred: Credential, locale: Locale = "ja"): Pr
   });
 }
 
+
+
+/** §10：只按本会员的显式归属读取订单。 */
+export async function listMemberBookings(memberId: string, locale: Locale = "ja"): Promise<GuestBookingView[]> {
+  const rows = await query<BookingRow>(`${VIEW_SQL} WHERE b.member_id = $1 ORDER BY b.created_at DESC`, [memberId]);
+  return rows.map((row) => toView(row, locale));
+}
+
+/** 查询与认领共用预约凭证和失败限流，所有失败返回同一个结果。 */
+export async function claimMemberBooking(member: Member, cred: Extract<Credential, { kind: "ref" }>): Promise<boolean> {
+  return withTransaction(async (c) => {
+    // 串行化对同一预约号的认领尝试，避免并发请求绕过失败计数。
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended('fengsu.member_claim:' || $1::text, 0))", [cred.bookingNo]);
+    if (await isLocked(c, cred.bookingNo, cred.clientKey)) return false;
+    await setActor(c, { id: null, role: "guest", source: "web" });
+    const { rows: [claimed] } = await c.query<{ id: string; shop_id: string }>(
+      `UPDATE bookings b SET member_id = $4, member_corporation_id = $5
+        FROM shops s WHERE s.id = b.shop_id AND s.corporation_id = $5
+         AND b.booking_no = $1 AND b.guest_pin = $2 AND b.customer_phone_last4 = $3
+         AND b.member_id IS NULL AND b.pii_anonymized_at IS NULL RETURNING b.id, b.shop_id`,
+      [cred.bookingNo, cred.pin, cred.last4, member.id, member.corporation_id],
+    );
+    if (!claimed) {
+      await c.query("INSERT INTO guest_lookup_failures (booking_no, client_key) VALUES ($1, $2)", [cred.bookingNo, cred.clientKey]);
+      return false;
+    }
+    await c.query(
+      `INSERT INTO audit_logs (shop_id, action, target_type, target_id, detail)
+       VALUES ($1, 'booking.member_claim', 'booking', $2, jsonb_build_object('member_id', $3::uuid))`,
+      [claimed.shop_id, claimed.id, member.id],
+    );
+    return true;
+  });
+}

@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
+import { getCurrentMember } from "@/lib/auth/member-session";
+import { memberRedemption } from "@/server/members";
 import { getDraftContext } from "@/server/guest/booking";
 import { localeOf } from "@/server/guest/locale";
 import { privateRobots } from "@/lib/site";
@@ -40,7 +42,7 @@ async function Reserve({ searchParams, locale }: { searchParams: Props["searchPa
     cast: typeof sp.cast === "string" ? sp.cast : "",
     start: typeof sp.start === "string" ? sp.start : "",
   };
-  const r = await getDraftContext(ref, new Date(), locale);
+  const [r, member] = await Promise.all([getDraftContext(ref, new Date(), locale), getCurrentMember()]);
   const m = guestMessages[locale];
   if (!r.ok) {
     return (
@@ -58,5 +60,7 @@ async function Reserve({ searchParams, locale }: { searchParams: Props["searchPa
       </div>
     );
   }
-  return <BookingWizard draftRef={ref} ctx={r.ctx} idempotencyKey={randomUUID()} locale={locale} />;
+  const redemption = await memberRedemption(member, r.ctx.shop.id);
+  return <BookingWizard draftRef={ref} ctx={r.ctx} idempotencyKey={randomUUID()} locale={locale}
+    initialContact={member ? { phone: member.phone, name: member.name } : undefined} redemption={redemption} />;
 }

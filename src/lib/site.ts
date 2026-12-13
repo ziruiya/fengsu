@@ -29,7 +29,7 @@ export const publicRobots = (): Metadata["robots"] =>
 export const privateRobots: Metadata["robots"] = { index: false, follow: false };
 
 /** 不对外收录的路径（robots.txt 与 sitemap 共用） */
-export const PRIVATE_PATHS = ["/admin", "/cast", "/login", "/reserve", "/reservation", "/zh/reserve", "/zh/reservation"];
+export const PRIVATE_PATHS = ["/admin", "/cast", "/login", "/reserve", "/reservation", "/zh/reserve", "/zh/reservation", "/member", "/zh/member"];
 
 /**
  * 公开页的 metadata：唯一 title、description、canonical（筛选参数页 canonical 到正本页，14.1.8），

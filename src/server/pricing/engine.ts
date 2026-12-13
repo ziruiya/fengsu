@@ -73,6 +73,7 @@ export type QuoteInput = {
   /** 無店舗型派遣时的エリア；店舗型到店为空 */
   dispatchAreaId?: string | null;
   firstVisit?: boolean;
+  pointsDiscountYen?: number;
 };
 
 export type LineKind =
@@ -83,7 +84,8 @@ export type LineKind =
   | "option"
   | "extension"
   | "area_fee"
-  | "admission_fee";
+  | "admission_fee"
+  | "points_discount";
 
 /** labelZh：中文名（引擎总会填；本字段加入前的旧快照没有，显示时回退 label） */
 export type QuoteLine = { kind: LineKind; label: string; labelZh?: string; refId: string | null; amountYen: number };
@@ -229,6 +231,11 @@ export function quote(book: PriceBook, input: QuoteInput): Quote {
 
   if (input.firstVisit && book.admissionFeeYen > 0) {
     lines.push({ kind: "admission_fee", label: "入会金", labelZh: "入会费", refId: null, amountYen: book.admissionFeeYen });
+  }
+
+  const discount = input.pointsDiscountYen ?? 0;
+  if (discount > 0) {
+    lines.push({ kind: "points_discount", label: "ポイント利用", labelZh: "积分抵扣", refId: null, amountYen: -discount });
   }
 
   const totalYen = sum(lines);

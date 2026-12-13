@@ -235,10 +235,10 @@ export type QuoteDraft = {
 };
 
 /** 不写库的报价（与客人端、下单同一个计价引擎、同一版本价格簿）。 */
-export async function previewQuote(c: Pick<PoolClient, "query">, shopId: string, d: QuoteDraft): Promise<Quote> {
+export async function previewQuote(c: Pick<PoolClient, "query">, shopId: string, d: QuoteDraft, pointsDiscountYen = 0): Promise<Quote> {
   const book = await loadEffectivePriceBook(c, shopId, new Date());
   if (!book) throw new PricingError("NO_PRICE_BOOK", "no published price book");
-  return quote(book, toQuoteInput(d));
+  return quote(book, { ...toQuoteInput(d), pointsDiscountYen });
 }
 
 const toQuoteInput = (d: QuoteDraft) => ({
@@ -317,7 +317,12 @@ export type RescheduleInput = QuoteDraft & { expectedTotalYen: number; customerC
 export const rescheduleBooking = (v: SessionUser, s: ShopScope, id: string, input: RescheduleInput) =>
   withBooking(v, s, id, async (c) => {
     if (!input.customerConsented) throw new AdminError({ code: "booking", error: "consent_required" });
-    const q = await createPriceQuote(c, s.id, toQuoteInput(input), { createdBy: v.id });
+    const { rows: [original] } = await c.query<{ lines: Quote["lines"] }>(
+      "SELECT q.lines FROM bookings b JOIN price_quotes q ON q.id = b.price_quote_id WHERE b.id = $1",
+      [id],
+    );
+    const pointsDiscountYen = -(original.lines.find((l) => l.kind === "points_discount")?.amountYen ?? 0);
+    const q = await createPriceQuote(c, s.id, { ...toQuoteInput(input), pointsDiscountYen }, { createdBy: v.id });
     if (q.totalYen !== input.expectedTotalYen) {
       throw new AdminError({ code: "invalid", reason: "price_changed" });
     }

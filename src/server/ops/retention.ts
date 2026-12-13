@@ -24,6 +24,7 @@ export async function runRetention(now?: Date): Promise<RetentionResult> {
       now ? `SELECT retention_run($1) AS r` : `SELECT retention_run() AS r`,
       now ? [now] : [],
     );
+    await c.query("DELETE FROM member_sessions WHERE expires_at < $1::timestamptz - interval '1 day'", [rows[0].r.as_of]);
     return rows[0].r;
   });
 }

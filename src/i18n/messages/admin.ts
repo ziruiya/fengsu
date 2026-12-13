@@ -82,6 +82,7 @@ export const adminMessages = defineMessages({
       extension: "延長",
       area_fee: "交通費",
       admission_fee: "入会金",
+      points_discount: "ポイント利用",
     } as Record<LineKind, string>,
     businessType: { store: "店舗型", dispatch: "無店舗型（派遣）" } as Record<string, string>,
 
@@ -586,6 +587,7 @@ export const adminMessages = defineMessages({
       extension: "延长",
       area_fee: "交通费",
       admission_fee: "入会费",
+      points_discount: "积分抵扣",
     },
     businessType: { store: "店铺型", dispatch: "无店铺型（派遣）" },
 

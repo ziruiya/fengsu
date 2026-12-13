@@ -9,7 +9,7 @@ import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { cancelOwnAction, lookupAction, type LookupState } from "./actions";
 
-function BookingDetail({ v, locale }: { v: GuestBookingView; locale: Locale }) {
+export function BookingDetail({ v, locale }: { v: GuestBookingView; locale: Locale }) {
   const m = guestMessages[locale];
   const t = m.lookup;
   const yen = commonMessages[locale].yen;

@@ -1,5 +1,6 @@
 "use server";
 
+import { getCurrentMember } from "@/lib/auth/member-session";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
@@ -25,6 +26,7 @@ const SelectionSchema = z.object({
   optionIds: z.array(z.uuid()).max(50),
   dispatchAreaId: z.uuid().nullable(),
   firstVisit: z.boolean(),
+  points: z.number().int().min(0).max(2_147_483_647).optional(),
 });
 const ContactSchema = z.object({
   phone: z.string().max(40),
@@ -40,7 +42,7 @@ export async function previewAction(ref: unknown, selection: unknown, lang: unkn
   const r = RefSchema.safeParse(ref);
   const s = SelectionSchema.safeParse(selection);
   if (!r.success || !s.success) return invalid(locale);
-  return previewBooking(r.data, s.data, new Date(), locale);
+  return previewBooking(r.data, s.data, new Date(), locale, await getCurrentMember());
 }
 
 export async function submitAction(
@@ -61,7 +63,7 @@ export async function submitAction(
   const ip = await clientIp();
   if (await isLimited(RATE_LIMITS.bookingPerClient, ip)) return { ok: false, message: guestMessages[locale].errors.tooManySubmits };
   const contactData = { phone, name: c.data.name || null, note: c.data.note || null };
-  const result = await submitBooking(r.data, s.data, contactData, key.data, new Date(), locale);
+  const result = await submitBooking(r.data, s.data, contactData, key.data, new Date(), locale, await getCurrentMember());
   if (!result.ok) return result;
   await recordHit(RATE_LIMITS.bookingPerClient, ip);
   // 令牌只进 httpOnly cookie，不回传给浏览器脚本；完成页凭它显示（URL 里不带任何预约信息）

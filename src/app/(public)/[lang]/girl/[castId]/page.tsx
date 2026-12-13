@@ -18,6 +18,9 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { CastPriceTable } from "@/components/PriceTable";
 import { Avatar, Breadcrumbs, DateTabs, formatSizes, Loading, OuenBadge } from "@/components/guest/ui";
 import { CastTimetable } from "@/components/guest/Timetable";
+import { getCurrentMember } from "@/lib/auth/member-session";
+import { memberMessages } from "@/i18n/messages/member";
+import { favoriteAction } from "../../member/actions";
 import { getPublicCastPhotos } from "@/server/content/submissions";
 
 type Props = PageProps<"/[lang]/girl/[castId]">;
@@ -96,6 +99,11 @@ async function GirlContent({ params, searchParams }: Props) {
     query<{ id: string; phone: string }>(`SELECT id, phone FROM shops WHERE id = ANY($1::uuid[])`, [shopIds]),
     getPublicCastPhotos(cast.castId),
   ]);
+  const member = await getCurrentMember();
+  const saved = member && (await query(
+    "SELECT 1 FROM member_favorites WHERE member_id = $1 AND cast_id = $2", [member.id, cast.castId],
+  )).length > 0;
+  const favorites = memberMessages[locale];
   const phoneMap = Object.fromEntries(phones.map((p) => [p.id, p.phone]));
 
   // 今日的徽章（全连锁）：工作中 > 次回 HH:MM～（店名）> 受付終了
@@ -148,6 +156,15 @@ async function GirlContent({ params, searchParams }: Props) {
             <span className="ml-2 font-sans text-base font-normal text-muted">({cast.age})</span>
           </h1>
           <p className="text-sm text-muted tabular-nums">{formatSizes(cast.heightCm, extras)}</p>
+          {member ? (
+            <form action={favoriteAction.bind(null, locale, cast.castId, !saved, false)}>
+              <button className="g-btn g-btn-ghost text-xs">{saved ? favorites.unsave : favorites.save}</button>
+            </form>
+          ) : (
+            <Link className="g-btn g-btn-ghost text-xs" href={`${href("/member/login")}?girl=${cast.castId}`}>
+              {favorites.loginToSave}
+            </Link>
+          )}
           {cast.catchCopy && <p className="font-display text-sm leading-relaxed">{cast.catchCopy}</p>}
           <p className="text-xs text-muted">
             {t.home}

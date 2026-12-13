@@ -6,6 +6,7 @@ import { AgeGate } from "@/components/AgeGate";
 import { PublicLanguageLinks } from "@/components/LanguageSwitcher";
 import { HTML_LANG, LOCALES, type Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
+import { memberMessages } from "@/i18n/messages/member";
 import { guestMessages } from "@/i18n/messages/guest";
 import { guestUiMessages } from "@/i18n/messages/guest-ui";
 import { localeOf, PUBLIC_PATH_HEADER } from "@/server/guest/locale";
@@ -51,6 +52,9 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
           </Link>
           <Link href={localizedPath("/reservation", locale)} className="py-1 text-white/90 underline">
             {m.nav.lookup}
+          </Link>
+          <Link href={localizedPath("/member", locale)} className="py-1 text-white/90 underline">
+            {memberMessages[locale].title}
           </Link>
         </nav>
         <p className="mx-auto max-w-md border-t border-white/15 pt-4">{t.ageNotice}</p>

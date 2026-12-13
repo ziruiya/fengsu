@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import type { DraftContext, DraftRef, PreviewResult, Selection, SubmitResult } from "@/server/guest/booking";
+import { memberMessages } from "@/i18n/messages/member";
+import type { Redemption } from "@/server/members";
 import { normalizePhone } from "@/lib/guest-booking";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
@@ -20,14 +22,19 @@ export function BookingWizard({
   ctx,
   idempotencyKey,
   locale,
+  initialContact,
+  redemption,
 }: {
   draftRef: DraftRef;
   ctx: DraftContext;
   idempotencyKey: string;
   locale: Locale;
+  initialContact?: { phone: string; name: string };
+  redemption: Redemption | null;
 }) {
   const m = guestMessages[locale];
   const t = m.reserve;
+  const pointsText = memberMessages[locale];
   const yen = commonMessages[locale].yen;
   const firstCourse = ctx.courses.find((c) => c.available)!;
   const [step, setStep] = useState(2);
@@ -39,7 +46,7 @@ export function BookingWizard({
     dispatchAreaId: null,
     firstVisit: false,
   });
-  const [contact, setContact] = useState({ phone: "", name: "", note: "" });
+  const [contact, setContact] = useState({ phone: initialContact?.phone ?? "", name: initialContact?.name ?? "", note: "" });
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [result, setResult] = useState<Extract<SubmitResult, { ok: false }> | null>(null);
   const [pending, startTransition] = useTransition();
@@ -76,6 +83,7 @@ export function BookingWizard({
   const goTo = (next: number) => {
     movedRef.current = true;
     setShowErrors(false);
+    if (next <= 3 && sel.points) setSel((s) => ({ ...s, points: 0 }));
     setStep(next);
   };
   // 「次へ」不置灰：点击时校验，不通过就显示错误并聚焦第一个有问题的输入
@@ -92,6 +100,11 @@ export function BookingWizard({
     }
     goTo(step + 1);
   };
+  const subtotal = preview?.ok ? preview.lines.reduce((total, line) =>
+    line.kind === "points_discount" ? total : total + line.amountYen, 0) : null;
+  const minPoints = redemption ? Math.ceil(redemption.minimum / redemption.unit) * redemption.unit : 0;
+  const eligible = redemption && subtotal !== null ? Math.min(redemption.balance, Math.floor(subtotal / redemption.yenPerPoint)) : 0;
+  const optionCount = redemption && eligible >= minPoints ? Math.floor((eligible - minPoints) / redemption.unit) + 1 : 0;
   const phoneError = (showErrors || contact.phone !== "") && !phoneOk;
 
   const toggleOption = (id: string) =>
@@ -276,6 +289,16 @@ export function BookingWizard({
       {step === 4 && (
         <section className="space-y-3">
           <h2 ref={headingRef} tabIndex={-1} className="g-h2 mb-0 outline-none">{t.step4}</h2>
+          {redemption && redemption.balance > 0 && (
+            <label className="block text-sm font-bold">
+              {pointsText.usePoints}
+              <input className="g-field font-normal tabular-nums" type="number" min={0} step={redemption.unit}
+                max={subtotal === null ? redemption.balance : Math.max(optionCount ? minPoints + (optionCount - 1) * redemption.unit : 0, sel.points ?? 0)}
+                value={sel.points ?? 0} onChange={(e) => setSel((s) => ({ ...s, points: Number(e.target.value) }))} />
+              <span className="g-note">{pointsText.balance} {redemption.balance} pt · {pointsText.pointUnit} {redemption.unit} pt · {minPoints} pt〜</span>
+            </label>
+          )}
+          {preview && !preview.ok && <p className="g-alert" role="alert">{preview.message}</p>}
           <div className="text-sm">
             <label htmlFor="guest-phone" className="block font-bold">
               {t.phone}
@@ -384,7 +407,7 @@ export function BookingWizard({
           <button
             type="button"
             onClick={submit}
-            disabled={submitting || !preview?.ok}
+            disabled={submitting || pending || !preview?.ok}
             className="g-btn g-btn-primary w-full text-base"
           >
             {submitting ? t.submitting : t.submit}
@@ -410,7 +433,7 @@ export function BookingWizard({
             </button>
           )}
           {step < 5 && (
-            <button type="button" onClick={next} disabled={!preview?.ok} className="g-btn g-btn-primary flex-[2]">
+            <button type="button" onClick={next} disabled={pending || !preview?.ok} className="g-btn g-btn-primary flex-[2]">
               {t.next}
             </button>
           )}
