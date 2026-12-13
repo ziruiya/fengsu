@@ -1,0 +1,54 @@
+/* Direction 4 — やさしい単店. Light warm-pink ground, white rounded cards, one rose action colour,
+   rounded gothic headings. Contrast (WCAG): white on --act 4.87, --ink on --bg 9.96, --sub on --bg 6.01. */
+:root {
+  --bg: #fff7f8;          /* page ground */
+  --bg-2: #fff0f3;        /* footer, soft panels */
+  --card: #ffffff;        /* cards, tables */
+  --ink: #4d3a42;         /* body text */
+  --sub: #6f5a62;         /* secondary text */
+  --faint: #826b73;       /* small notes on white / --bg only (4.6+) */
+  --line: #f6dde3;
+  --line-strong: #eec5cf;
+  --act: #c93a6e;         /* rose: the only action colour (white text 4.87:1) */
+  --act-strong: #a62a58;  /* hover, rose text on light grounds (6.4:1 on --bg) */
+  --act-soft: #ffe4ec;
+  --peach: #fff1e8;       /* 次回 */
+  --peach-2: #ffe8d9;
+  --peach-ink: #93501f;
+  --lav: #f1eafb;         /* 接客中, dev band, invite */
+  --lav-strong: #7c5cb0;  /* white text 5.23:1 */
+  --lav-ink: #5b4a86;
+  --grey-soft: #eee8ea;   /* 本日受付終了 */
+  --grey-ink: #6a5f63;
+  --ok: #2e7d5b;          /* timeline done */
+  --ok-soft: #e3f3ea;
+  --shadow: 0 6px 22px rgba(201, 58, 110, .08);
+  --shadow-s: 0 2px 10px rgba(201, 58, 110, .07);
+  --f-ja: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --f-round: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Noto Sans JP", sans-serif;
+  --r-s: 10px;
+  --r-m: 14px;
+  --r-l: 20px;
+  --r-pill: 999px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--f-ja); font-size: 15px; line-height: 1.7; color: var(--ink); background: var(--bg); font-feature-settings: "palt" 1; }
+img { max-width: 100%; display: block; }
+a { color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--lav-strong); outline-offset: 2px; border-radius: 6px; }
+.round { font-family: var(--f-round); }
+.tnum { font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+.ix { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+.ix h1 { font-family: var(--f-round); font-size: 26px; margin: 0 0 6px; color: var(--act-strong); }
+.ix p { color: var(--sub); margin: 0 0 20px; }
+.ix ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: var(--shadow-s); overflow: hidden; }
+.ix li a { display: flex; justify-content: space-between; gap: 12px; padding: 11px 18px; border-top: 1px solid var(--line); text-decoration: none; }
+.ix li a:hover { background: var(--bg-2); }
+.ix li:first-child a { border-top: 0; }
+.ix code { color: var(--faint); font-size: 12px; }
