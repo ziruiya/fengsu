@@ -4,6 +4,7 @@ import { canAccessShop, type SessionUser } from "../authz";
 import { setActor } from "../booking/kernel";
 import * as d from "../dispatch/shifts";
 import { DispatchError } from "../dispatch/shifts";
+import { audit } from "./master-common";
 import { AdminError, adminErrorCode } from "./operations";
 import { isUuid, type ShopScope } from "./ledger";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
@@ -38,6 +39,7 @@ export type AdminShiftRow = {
   castResponseNote: string | null;
   enteredByName: string | null;
   enteredByCast: boolean;
+  directEntry: boolean;
   proxyReason: string | null;
   rejectedNote: string | null;
   pendingCancel: {
@@ -74,6 +76,7 @@ export async function listShopShifts(
     cast_response_note: string | null;
     entered_by_name: string | null;
     entered_by_cast: boolean;
+    direct_entry: boolean;
     proxy_reason: string | null;
     rejected_note: string | null;
     cr_id: string | null;
@@ -85,7 +88,7 @@ export async function listShopShifts(
             fs_l10n(hs.name, hs.name_zh, $4) AS home_shop_name,
             sh.is_ouen, lower(sh.period) AS lo, upper(sh.period) AS hi, sh.status, sh.host_approved_at, sh.home_approved_at,
             sh.cast_response, sh.cast_response_note, u.display_name AS entered_by_name,
-            (u.cast_id IS NOT NULL AND u.cast_id = sh.cast_id) AS entered_by_cast, sh.proxy_reason, sh.rejected_note,
+            (u.cast_id IS NOT NULL AND u.cast_id = sh.cast_id) AS entered_by_cast, sh.proxy_reason, sh.rejected_note, sh.direct_entry,
             cr.id AS cr_id, cr.reason AS cr_reason, cr.host_approved_at AS cr_host, cr.home_approved_at AS cr_home
        FROM shifts sh
        JOIN casts c ON c.id = sh.cast_id
@@ -117,6 +120,7 @@ export async function listShopShifts(
     castResponseNote: r.cast_response_note,
     enteredByName: r.entered_by_name,
     enteredByCast: r.entered_by_cast,
+    directEntry: r.direct_entry,
     proxyReason: r.proxy_reason,
     rejectedNote: r.rejected_note,
     pendingCancel: r.cr_id
@@ -239,6 +243,82 @@ async function op<T>(
   return withTransaction(async (c) => {
     await setActor(c, { id: viewer.id, role: "staff", source: "phone" });
     return fn(c);
+  });
+}
+
+type ShiftPeriod = { from: Date; to: Date };
+type ShiftEdit =
+  | ({ kind: "create"; castId: string } & ShiftPeriod)
+  | ({ kind: "update"; shiftId: string } & ShiftPeriod)
+  | { kind: "delete"; shiftId: string };
+
+export function editConfirmedShiftAt(viewer: SessionUser, shop: ShopScope, edit: ShiftEdit) {
+  return op(viewer, shop, ["staff", "manager"], async (c) => {
+    const id = edit.kind === "create" ? edit.castId : edit.shiftId;
+    if (!isUuid(id)) throw new AdminError({ code: "not_found" });
+    if (edit.kind !== "delete" && !(edit.to.getTime() > edit.from.getTime())) {
+      throw new AdminError({ code: "invalid", reason: "end_before_start" });
+    }
+
+    await c.query("SELECT set_config('fengsu.direct_shift_edit', 'on', true)");
+    let shiftId = id;
+    let before: string | null = null;
+    let after: string | null = null;
+    if (edit.kind === "create") {
+      const [row] = await d.call<{ id: string; period: string }>(
+        c,
+        `INSERT INTO shifts (shop_id, cast_id, period, status, entered_by, proxy_reason, direct_entry)
+         SELECT $1, id, tstzrange($4, $5, '[)'), 'confirmed', $6, '店舗による調整', true
+           FROM casts WHERE id = $2 AND corporation_id = $3 AND status = 'active'
+         RETURNING id, period::text`,
+        [shop.id, id, shop.corporationId, edit.from, edit.to, viewer.id],
+      );
+      if (!row) throw new AdminError({ code: "not_found" });
+      shiftId = row.id;
+      after = row.period;
+    } else {
+      if (edit.kind === "delete") {
+        // 与既有取消审批一致，先锁申请再锁班次。
+        await c.query(
+          `SELECT r.id FROM shift_cancel_requests r JOIN shifts sh ON sh.id = r.shift_id
+            WHERE sh.id = $1 AND sh.shop_id = $2 AND r.status = 'pending' FOR UPDATE OF r`,
+          [id, shop.id],
+        );
+      }
+      const { rows: [current] } = await c.query<{ period: string; cast_id: string }>(
+        `SELECT period::text, cast_id FROM shifts
+          WHERE id = $1 AND shop_id = $2 AND status = 'confirmed' FOR UPDATE`,
+        [id, shop.id],
+      );
+      if (!current) throw new AdminError({ code: "not_found" });
+      before = current.period;
+      if (edit.kind === "update") {
+        const [row] = await d.call<{ period: string }>(
+          c,
+          "UPDATE shifts SET period = tstzrange($2, $3, '[)') WHERE id = $1 RETURNING period::text",
+          [id, edit.from, edit.to],
+        );
+        after = row.period;
+      } else {
+        await c.query("SELECT fs_lock_cast($1)", [current.cast_id]);
+        await d.call(c, "UPDATE shifts SET status = 'cancelled' WHERE id = $1", [id]);
+        await c.query(
+          `UPDATE shift_cancel_requests
+              SET status = 'rejected', rejected_by = $2, rejected_at = clock_timestamp(),
+                  rejected_note = '店舗による直接取消済み'
+            WHERE shift_id = $1 AND status = 'pending'`,
+          [id, viewer.id],
+        );
+      }
+    }
+    await audit(c, viewer, {
+      shopId: shop.id,
+      action: `shift.${edit.kind}`,
+      targetType: "shift",
+      targetId: shiftId,
+      detail: { period: [before, after] },
+    });
+    return shiftId;
   });
 }
 

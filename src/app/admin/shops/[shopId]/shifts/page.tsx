@@ -28,6 +28,8 @@ import { readFlash } from "../flash";
 import {
   approveShiftAction,
   closeFollowupAction,
+  createShiftAction,
+  deleteShiftAction,
   decideCancelAction,
   liftAbsenceAction,
   proxyShiftAction,
@@ -36,6 +38,7 @@ import {
   requestCancelAction,
   resubmitFrozenAction,
   withdrawShiftAction,
+  updateShiftAction,
 } from "./actions";
 import type { Locale } from "@/i18n/config";
 import { getLocale } from "@/i18n/server";
@@ -80,18 +83,25 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
   const today = businessDateOf(new Date(), cutoff);
   const week = validDate(sp.week) ?? today;
   const weekEnd = addDays(week, 7);
+  let editDate = validDate(sp.editDate) ?? week;
+  try {
+    addDays(editDate, 1);
+  } catch {
+    editDate = week;
+  }
   const dayStart = (d: string) => fromBusinessMinutes(d, cutoff * 60);
   const canOperate = canAccessShop(user, scope, ["staff", "manager"]);
   const isManager = canAccessShop(user, scope, ["manager"]);
   const base = `/admin/shops/${shop.id}`;
 
-  const [shifts, approvals, followups, absences, casts, shops] = await Promise.all([
+  const [shifts, approvals, followups, absences, casts, shops, editShifts] = await Promise.all([
     listShopShifts(user, scope, dayStart(week), dayStart(weekEnd), locale),
     listPendingApprovals(getPool(), shop.id),
     listFollowups(user, scope),
     listAbsences(user, scope, dayStart(week), dayStart(weekEnd)),
     canOperate ? listCastsForShiftEntry(user, scope, locale) : Promise.resolve(null),
     isManager ? listCorporationShops(user, locale) : Promise.resolve([]),
+    canOperate ? listShopShifts(user, scope, dayStart(editDate), dayStart(addDays(editDate, 1)), locale) : null,
   ]);
   const rows = shifts ?? [];
   const objections = rows.filter((r) => r.castResponse === "objected" && (r.status === "confirmed" || r.status === "requested"));
@@ -103,6 +113,10 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
       <input type="hidden" name="week" value={week} />
       {extra && Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
     </>
+  );
+  const editHidden = (extra?: Record<string, string>) => hidden({ editDate, anchor: "shift-edit", ...extra });
+  const editRows = (editShifts ?? []).filter(
+    (r) => r.direction === "here" && r.status !== "cancelled",
   );
   const range = (from: Date, to: Date) => {
     const d = businessDateOf(from, cutoff);
@@ -133,6 +147,106 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
           {formatBusinessDateShort(week, locale)}〜{formatBusinessDateShort(addDays(week, 6), locale)}
         </span>
       </div>
+
+      {canOperate && casts && (
+        <section id="shift-edit" className="space-y-2">
+          <h2 className="font-bold">{T.edit.title}</h2>
+          <form action={`${base}/shifts#shift-edit`} className="flex flex-wrap items-end gap-2 text-sm">
+            <input type="hidden" name="week" value={week} />
+            <Field label={T.fDate}>
+              <input type="date" name="editDate" key={editDate} defaultValue={editDate} required className="rounded border px-2 py-1" />
+            </Field>
+            <button className="rounded border px-2 py-1">{T.edit.show}</button>
+          </form>
+          <p className="text-xs text-gray-600">{T.edit.help}</p>
+          {editRows.length === 0 ? (
+            <p className="text-sm text-gray-600">{T.edit.empty}</p>
+          ) : (
+            <div className="overflow-x-auto rounded border bg-white">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-left text-xs text-gray-600">
+                  <tr>
+                    <th scope="col" className="p-2">{T.fCast}</th>
+                    <th scope="col" className="p-2">{T.col.status}</th>
+                    <th scope="col" className="p-2">{T.fFrom}</th>
+                    <th scope="col" className="p-2">{T.fTo}</th>
+                    <th scope="col" className="p-2">{T.col.ops}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {editRows.map((r) => {
+                    const formId = `edit-shift-${r.id}`;
+                    const editable = r.status === "confirmed";
+                    const [startDate, startTime] = formatTokyo(r.from).split(" ");
+                    const [endDate, endTime] = formatTokyo(r.to).split(" ");
+                    return (
+                      <tr key={`${r.id}-${r.from.toISOString()}-${r.to.toISOString()}`} className="border-t">
+                        <th scope="row" className="p-2 text-left font-medium">
+                          {r.stageName} {r.isOuen && <StatusBadge label={T.incoming} tone="purple" />}
+                        </th>
+                        <td className="p-2">{T.status[r.status]}</td>
+                        <td className="p-2">
+                          {editable ? (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {businessDateOf(r.from, cutoff) !== editDate && <span>{startDate}</span>}
+                              <input type="time" form={formId} name="from" aria-label={`${r.stageName} ${T.fFrom}`}
+                                defaultValue={startTime} required className="rounded border px-2 py-1" />
+                            </div>
+                          ) : displayHourLabel(r.from, businessDateOf(r.from, cutoff))}
+                        </td>
+                        <td className="p-2">
+                          {editable ? (
+                            <div className="flex flex-wrap gap-1">
+                              <input type="date" form={formId} name="endDate" aria-label={`${r.stageName} ${T.fToDate}`}
+                                defaultValue={endDate} required className="rounded border px-2 py-1" />
+                              <input type="time" form={formId} name="to" aria-label={`${r.stageName} ${T.fTo}`}
+                                defaultValue={endTime} required className="rounded border px-2 py-1" />
+                            </div>
+                          ) : displayHourLabel(r.to, businessDateOf(r.from, cutoff))}
+                        </td>
+                        <td className="p-2">
+                          {editable && (
+                            <div className="flex gap-1">
+                              <form id={formId} action={updateShiftAction}>
+                                {editHidden({ shiftId: r.id, startBusinessDate: businessDateOf(r.from, cutoff) })}
+                                <button className="rounded border px-2 py-1">{T.edit.save}</button>
+                              </form>
+                              <form action={deleteShiftAction}>
+                                {editHidden({ shiftId: r.id })}
+                                <button className="rounded border px-2 py-1 text-red-700">{T.edit.delete}</button>
+                              </form>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <form action={createShiftAction} className="flex flex-wrap items-end gap-2 rounded border bg-white p-2 text-sm">
+            {editHidden()}
+            <Field label={T.fCast}>
+              <select name="castId" required defaultValue="" className="rounded border px-2 py-1">
+                <option value="" disabled>{t.dash}</option>
+                {casts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.stage_name}{c.home_shop_id !== shop.id ? `（${c.home_shop_name}）` : ""}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={T.fFrom}>
+              <input type="time" name="from" required className="rounded border px-2 py-1" />
+            </Field>
+            <Field label={T.fTo}>
+              <input type="time" name="to" required className="rounded border px-2 py-1" />
+            </Field>
+            <button className="rounded bg-accent px-3 py-1 text-white">{T.edit.add}</button>
+          </form>
+        </section>
+      )}
 
       <Section title={T.approvals(approvals.length)}>
         {approvals.length === 0 ? (
@@ -477,7 +591,7 @@ function ShiftRow({
         )}
       </td>
       <td className="p-2 text-xs whitespace-nowrap">
-        {r.status === "requested" || r.status === "confirmed" ? approval : t.dash}
+        {r.directEntry ? T.edit.directEntry : r.status === "requested" || r.status === "confirmed" ? approval : t.dash}
       </td>
       <td className="p-2 text-xs">
         {r.enteredByCast ? T.selfEntry : T.proxyBy(r.enteredByName ?? "")}

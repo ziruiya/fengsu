@@ -5,6 +5,7 @@ import type { SeedResult } from "@/server/seed";
 import * as k from "@/server/booking/kernel";
 import { createPriceQuote } from "@/server/pricing/repo";
 import { approveShift, DISPATCH_ERRORS, DispatchError, listPendingApprovals, requestShift } from "@/server/dispatch/shifts";
+import { getCastFreeRanges } from "@/server/dispatch/availability";
 import { loadUserById } from "@/server/users";
 import { closePool } from "@/server/db";
 import type { SessionUser } from "@/server/authz";
@@ -14,6 +15,7 @@ import {
   approveShiftAt,
   closeFollowupAt,
   decideCancelAt,
+  editConfirmedShiftAt,
   shiftErrorCode,
   enterProxyShift,
   liftAbsenceAt,
@@ -111,6 +113,67 @@ d("管理端・出勤管理", () => {
   afterAll(async () => {
     await pool?.end();
     await closePool();
+  });
+
+  it("勤務店直接编辑応援班次：即时更新可用性、逐次审计、禁止所属店越权", async () => {
+    const date = nextDate();
+    const host = scopes.nagoya;
+    const staff = users["nagoya.staff"];
+    const castId = s.castIds.aoi;
+    const initial = { from: at(date, "18:00"), to: at(date, "23:00") };
+    const updated = { from: at(date, "19:00"), to: at(date, "24:00") };
+    const availability = () => getCastFreeRanges(castId, host.id, ...window(date));
+    expect(await availability()).toEqual([]);
+
+    const shiftId = await editConfirmedShiftAt(staff, host, { kind: "create", castId, ...initial });
+    const readShift = async () =>
+      (await pool.query(
+        `SELECT status, period::text, home_shop_id, is_ouen, entered_by, proxy_reason,
+                host_approved_at, home_approved_at
+           FROM shifts WHERE id = $1`,
+        [shiftId],
+      )).rows[0];
+    const logs = async () =>
+      (await pool.query(
+        `SELECT action, detail, actor_user_id, shop_id
+           FROM audit_logs WHERE target_type = 'shift' AND target_id = $1 ORDER BY id`,
+        [shiftId],
+      )).rows;
+    const auditEntry = (action: string, before: string | null, after: string | null) => ({
+      action: `shift.${action}`, detail: { period: [before, after] }, actor_user_id: staff.id, shop_id: host.id,
+    });
+
+    const created = await readShift();
+    expect(created).toMatchObject({
+      status: "confirmed", home_shop_id: scopes.komaki.id, is_ouen: true,
+      entered_by: staff.id, proxy_reason: "店舗による調整", host_approved_at: null, home_approved_at: null,
+    });
+    expect(await availability()).toEqual([initial]);
+    const createLog = auditEntry("create", null, created.period);
+    expect(await logs()).toEqual([createLog]);
+
+    await expectCode(editConfirmedShiftAt(users["komaki.staff"], host, { kind: "update", shiftId, ...updated }), "forbidden");
+    await expectCode(
+      editConfirmedShiftAt(users["komaki.staff"], scopes.komaki, { kind: "update", shiftId, ...updated }),
+      "not_found",
+    );
+    await expectCode(editConfirmedShiftAt(users["komaki.staff"], scopes.komaki, { kind: "delete", shiftId }), "not_found");
+    await expectCode(editConfirmedShiftAt(staff, host, { kind: "create", castId, ...updated }), "shift_overlap");
+    expect(await logs()).toEqual([createLog]);
+
+    await editConfirmedShiftAt(staff, host, { kind: "update", shiftId, ...updated });
+    const changed = await readShift();
+    expect(changed).toEqual({ ...created, period: changed.period });
+    expect(await availability()).toEqual([updated]);
+    const updateLog = auditEntry("update", created.period, changed.period);
+    expect(await logs()).toEqual([createLog, updateLog]);
+
+    const cancel = await requestCancelAt(staff, host, shiftId, "時間変更のため");
+    await editConfirmedShiftAt(staff, host, { kind: "delete", shiftId });
+    expect(await readShift()).toEqual({ ...changed, status: "cancelled" });
+    expect(await availability()).toEqual([]);
+    expect(await logs()).toEqual([createLog, updateLog, auditEntry("delete", changed.period, null)]);
+    expect((await listPendingApprovals(pool, host.id)).some((a) => a.cancelRequestId === cancel.requestId)).toBe(false);
   });
 
   it("代理登録：理由必須；店员登记后申請中，店员不能确认，店长确认后生效；一览显示代理人与理由", async () => {

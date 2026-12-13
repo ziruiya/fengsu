@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireShopAccess } from "@/lib/auth/session";
-import { fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
+import { addDays, fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import type { SessionUser } from "@/server/authz";
 import { shopScope, type ShopScope } from "@/server/admin/ledger";
 import { AdminError } from "@/server/admin/operations";
@@ -10,6 +10,7 @@ import {
   approveShiftAt,
   closeFollowupAt,
   decideCancelAt,
+  editConfirmedShiftAt,
   shiftErrorCode,
   enterProxyShift,
   liftAbsenceAt,
@@ -36,9 +37,13 @@ async function run(
   op: (u: SessionUser, sc: ShopScope) => Promise<unknown>,
 ) {
   const { user, shop } = await requireShopAccess(s(f, "shopId"), ["staff", "manager"]);
-  const week = /^\d{4}-\d{2}-\d{2}$/.test(s(f, "week")) ? `?week=${s(f, "week")}` : "";
-  const path = `/admin/shops/${shop.id}/shifts${week}`;
-  const anchor = s(f, "anchor") === "followups" ? "#followups" : "";
+  const params = new URLSearchParams();
+  for (const key of ["week", "editDate"]) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s(f, key))) params.set(key, s(f, key));
+  }
+  const path = `/admin/shops/${shop.id}/shifts${params.size ? `?${params}` : ""}`;
+  const section = s(f, "anchor");
+  const anchor = section === "followups" || section === "shift-edit" ? `#${section}` : "";
   let target: string;
   try {
     const r = await op(user, shopScope(shop));
@@ -146,4 +151,37 @@ export async function closeFollowupAction(f: FormData) {
     if (!Number.isSafeInteger(id) || id <= 0) throw new AdminError({ code: "not_found" });
     return closeFollowupAt(u, sc, id, s(f, "note"));
   });
+}
+
+/** time 输入使用东京 24 小时制，开始时间按店铺营业日换算。 */
+function editPeriod(f: FormData, cutoff: number, date: string) {
+  const start = s(f, "from");
+  const end = s(f, "to");
+  if (![start, end].every((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
+    throw new AdminError({ code: "invalid", reason: "time_format" });
+  }
+  const from = businessInstant(date, start);
+  const startDate = parseHourLabel(start) < cutoff * 60 ? addDays(date, 1) : date;
+  const endDate = s(f, "endDate") || (end < start ? addDays(startDate, 1) : startDate);
+  return { from: startDate === date ? from : businessInstant(startDate, start), to: businessInstant(endDate, end) };
+}
+
+export async function createShiftAction(f: FormData) {
+  await run(f, "shift_entered_confirmed", (u, sc) =>
+    editConfirmedShiftAt(u, sc, { kind: "create", castId: s(f, "castId"), ...editPeriod(f, sc.dayCutoffHour, s(f, "editDate")) }),
+  );
+}
+
+export async function updateShiftAction(f: FormData) {
+  await run(f, "shift_updated", (u, sc) =>
+    editConfirmedShiftAt(u, sc, {
+      kind: "update",
+      shiftId: s(f, "shiftId"),
+      ...editPeriod(f, sc.dayCutoffHour, s(f, "startBusinessDate")),
+    }),
+  );
+}
+
+export async function deleteShiftAction(f: FormData) {
+  await run(f, "shift_cancelled", (u, sc) => editConfirmedShiftAt(u, sc, { kind: "delete", shiftId: s(f, "shiftId") }));
 }
