@@ -14,6 +14,8 @@
 
 设计文档：[客人端](docs/guest-site.md)・[预约内核](docs/booking-kernel.md)・[计价引擎](docs/pricing.md)・[跨店派遣（応援）数据模型](docs/cross-shop-dispatch.md)・[管理端设计稿](docs/admin-console.md)・[女孩端](docs/cast-portal.md)・[中日双语](docs/i18n.md)・[安全与隐私](docs/security.md)。
 
+操作手册（中日双语，店员／店长／总部与财务／女孩）：[docs/manual/](docs/manual/README.md)。
+
 要点（与计划书冲突时以计划书为准）：
 1. 网站/电话/现场接单共用同一本预约台账，禁止第二套账。
 2. 客人提交＝仮予約；管理方电话确认后才确定；未确定不许派遣。
