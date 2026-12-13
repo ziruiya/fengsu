@@ -17,6 +17,7 @@ import { getCurrentMember } from "@/lib/auth/member-session";
 import { listLatestDiaries } from "@/server/content/diaries";
 import { getCastPrimaryPhotos } from "@/server/content/submissions";
 import { HomeShopSection } from "@/components/guest/HomeShopSection";
+import { HomeCover } from "@/components/guest/HomeCover";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -32,8 +33,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const locale = await localeOf(params);
   const m = guestMessages[locale];
   return (
-    <div className="space-y-8">
-      <h1 className="pt-2 text-2xl font-bold">{m.home.heading}</h1>
+    <div className="space-y-11">
       <Suspense fallback={<Loading />}>
         <ShopList locale={locale} />
       </Suspense>
@@ -77,9 +77,10 @@ async function ShopList({ locale }: { locale: Locale }) {
           inLanguage: locale === "zh" ? "zh-Hans" : "ja",
         }}
       />
-      <div className="space-y-10">
-        {sections.map(({ shop, data }) => (
-          <HomeShopSection key={shop.id} shop={shop} data={data} locale={locale} />
+      <HomeCover shops={shops.map((s) => ({ slug: s.slug, name: s.name }))} locale={locale} />
+      <div className="space-y-11">
+        {sections.map(({ shop, data }, i) => (
+          <HomeShopSection key={shop.id} shop={shop} data={data} locale={locale} index={i} />
         ))}
       </div>
       <DiaryList entries={diaries} locale={locale} photos={photos} />
@@ -93,11 +94,12 @@ function PathLinks({ heading, items, locale }: { heading: string; items: { path:
   return (
     <section>
       <h2 className="g-h2">{heading}</h2>
-      <ul className="flex flex-wrap gap-2 text-sm">
+      <ul className="border-t border-line text-[15px]">
         {items.map((a) => (
-          <li key={a.path}>
-            <Link href={localizedPath(a.path, locale)} className="flex min-h-11 items-center rounded-full border bg-surface px-4 py-2 hover:border-accent/50 hover:text-accent">
+          <li key={a.path} className="border-b border-line">
+            <Link href={localizedPath(a.path, locale)} className="flex min-h-11 items-center justify-between py-2 hover:text-accent">
               {a.label}
+              <span aria-hidden="true" className="text-muted">›</span>
             </Link>
           </li>
         ))}

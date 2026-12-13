@@ -5,36 +5,56 @@ import { formatBusinessHours } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
+import { shopAccent } from "@/lib/shop-accent";
 import { CastCard, CastGrid } from "./ui";
 
 /**
  * 首页店铺区块（2026-12-13 照片化）：照片墙为主体，店铺基本信息降为次级一行。
  * 卡片选择与兜底口径见 server/guest/pages.getHomeShopCasts / lib/home-cards：
  * 本日出勤 0 名时展示在籍女孩（徽章＝次回出勤日），区块不许空场。
+ * 「夜刊式」改版（Lane A）：头部＝编号（店铺识别色）＋店名＋店舗ページへ文字链；
+ * 底部三链接改细线行式。照片墙本体与人数口径不动。
  */
 export function HomeShopSection({
   shop,
   data,
   locale,
+  index,
 }: {
   shop: PublicShopListItem;
   data: HomeShopCasts;
   locale: Locale;
+  index: number;
 }) {
   const m = guestMessages[locale];
   const t = m.shopList;
   const href = (p: string) => localizedPath(p, locale);
   return (
-    <section aria-label={shop.name} className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <Link href={href(`/shop/${shop.slug}`)} className="font-display text-xl font-bold tracking-wide hover:text-accent">
-          {shop.name}
-          <span aria-hidden="true" className="ml-1 text-gold">›</span>
+    <section id={`shop-${shop.slug}`} aria-label={shop.name} className="scroll-mt-4 space-y-3.5">
+      <div className="flex items-baseline justify-between gap-x-3">
+        <h2 className="flex items-baseline gap-2.5">
+          <span
+            aria-hidden="true"
+            className="font-display-xl text-2xl"
+            style={{ color: shopAccent(shop.slug) }}
+          >
+            {String(index + 1).padStart(2, "0")}
+          </span>
+          <span className="font-display text-[25px] leading-[34px] font-bold tracking-wide">
+            {shop.name}
+          </span>
+        </h2>
+        <Link
+          href={href(`/shop/${shop.slug}`)}
+          className="inline-flex min-h-11 shrink-0 items-center text-sm text-muted underline decoration-line underline-offset-4 hover:text-accent"
+        >
+          {m.home.shopPageLink}
+          <span aria-hidden="true" className="ml-0.5">›</span>
         </Link>
-        <p className="text-sm font-bold text-accent tabular-nums">
-          {data.standbyCount > 0 ? t.standby(data.standbyCount) : `${t.todayCount} ${t.persons(data.todayCount)}`}
-        </p>
       </div>
+      <p className="text-sm font-bold text-accent tabular-nums">
+        {data.standbyCount > 0 ? t.standby(data.standbyCount) : `${t.todayCount} ${t.persons(data.todayCount)}`}
+      </p>
       <p className="text-xs text-muted tabular-nums">
         {shop.genre} ・ {shop.prefecture}
         {shop.city}（{shop.areaLabel}） ・ {formatBusinessHours(shop.openMinute, shop.closeMinute)} ・ {shop.phone}
@@ -55,17 +75,17 @@ export function HomeShopSection({
           ))}
         </CastGrid>
       )}
-      <p className="flex flex-wrap gap-2 text-sm">
-        <Link href={href(`/shop/${shop.slug}/girls`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+      <nav aria-label={shop.name} className="flex gap-6 border-t border-line pt-1 text-sm">
+        <Link href={href(`/shop/${shop.slug}/girls`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
           {t.links.girls}
         </Link>
-        <Link href={href(`/shop/${shop.slug}/schedule`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+        <Link href={href(`/shop/${shop.slug}/schedule`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
           {t.links.schedule}
         </Link>
-        <Link href={href(`/shop/${shop.slug}/price`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+        <Link href={href(`/shop/${shop.slug}/price`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
           {t.links.price}
         </Link>
-      </p>
+      </nav>
     </section>
   );
 }
