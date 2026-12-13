@@ -20,7 +20,7 @@
 
 另截（给 C 线和 B 线用）：g0 年龄确认、g4 预约向导第 2 步、a4 出勤管理、a5 顧客一覧、a6 派遣ボード、a7 女の子一覧、a8 料金。
 
-已读输入：docs/design-basis.md、docs/admin-ui-spec-20261213.md、docs/research/ 四份调研、docs/guest-site.md、docs/admin-console.md 目录与相关节、前端相关组件和 globals.css。全部读到了末尾。注意：docs/research/portal-visual-20261213.md 文件本身在第 84 行字面写着「…[truncated 2112 chars]」，CityHeaven 对照段后约 2,100 字在仓里就缺失，需要原调研方补全。**没读到的**：design-basis 提到的 Dot「夜刊式」设计稿全文在「社内記録」，仓里和项目文件里都没有。本清单按 design-basis 的摘要和 7 个夜刊式提交（3676a57、a721db2、7734de0 等）来对照。
+已读输入：docs/design-basis.md、docs/admin-ui-spec-20261213.md、docs/research/ 四份调研、docs/guest-site.md、docs/admin-console.md 目录与相关节、前端相关组件和 globals.css。全部读到了末尾。注意：docs/research/portal-visual-20261213.md 文件本身在第 84 行字面写着「…[truncated 2112 chars]」，CityHeaven 对照段后约 2,100 字在仓里就缺失，需要原调研方补全（2026-12-13 核查：git 历史只有首次提交 68b973a 一个版本且已截断，无法恢复，已在文件内标注残缺）。**没读到的**：design-basis 提到的 Dot「夜刊式」设计稿全文在「社内記録」，仓里和项目文件里都没有。本清单按 design-basis 的摘要和 7 个夜刊式提交（3676a57、a721db2、7734de0 等）来对照。
 
 证据等级：**实测**＝截图或命令看到的；**推断**＝从现象推的原因，需要施工时确认。严重度：P0 挡下单或违反隐私红线；P1 明显伤转化、信任或操作效率；P2 体验或一致性问题；P3 细节。
 
