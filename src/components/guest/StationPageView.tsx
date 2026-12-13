@@ -15,7 +15,7 @@ export function StationPageView({ page, locale }: { page: StationPage; locale: L
   const base = `/station/${page.slug}`;
   const heading = page.genre ? t.genreHeading(page.name, page.genre) : t.heading(page.name);
   return (
-    <article className="space-y-4">
+    <article className="space-y-6">
       <Breadcrumbs
         locale={locale}
         items={[
@@ -24,32 +24,38 @@ export function StationPageView({ page, locale }: { page: StationPage; locale: L
           ...(page.genreSlug ? [{ name: heading, path: `${base}/${page.genreSlug}` }] : []),
         ]}
       />
-      <h1 className="text-xl font-bold">{heading}</h1>
-      <p className="text-sm text-gray-700">{t.intro(`${page.prefecture}${page.city}`, page.name, page.shops.length)}</p>
+      <h1 className="pt-1 text-2xl font-bold">{heading}</h1>
+      <p className="text-sm text-muted">{t.intro(`${page.prefecture}${page.city}`, page.name, page.shops.length)}</p>
       <ul className="grid gap-3">
         {page.shops.map((s) => (
-          <li key={s.id} className="rounded border p-4">
-            <Link href={href(`/shop/${s.slug}`)} className="text-lg font-bold text-accent underline">
+          <li key={s.id} className="g-card overflow-hidden">
+            <Link
+              href={href(`/shop/${s.slug}`)}
+              className="flex items-center justify-between gap-3 bg-ink px-4 py-3 font-display text-lg font-bold tracking-wider text-white"
+            >
               {s.name}
+              <span aria-hidden="true" className="text-gold">
+                ›
+              </span>
             </Link>
-            <dl className="mt-2 grid grid-cols-[6em_1fr] gap-y-1 text-sm">
-              <dt className="text-gray-600">{t.access}</dt>
+            <dl className="g-dl px-4 tabular-nums">
+              <dt>{t.access}</dt>
               <dd>{s.walkMinutes !== null ? t.walk(page.name, s.walkMinutes) : t.dispatchable(page.name)}</dd>
-              <dt className="text-gray-600">{l.genre}</dt>
+              <dt>{l.genre}</dt>
               <dd>{s.genre}</dd>
-              <dt className="text-gray-600">{l.hours}</dt>
+              <dt>{l.hours}</dt>
               <dd>{formatBusinessHours(s.openMinute, s.closeMinute)}</dd>
-              <dt className="text-gray-600">{l.todayCount}</dt>
+              <dt>{l.todayCount}</dt>
               <dd>{l.persons(s.todayCastCount)}</dd>
             </dl>
-            <p className="mt-2 flex gap-4 text-sm">
-              <Link href={href(`/shop/${s.slug}/girls`)} className="py-1 text-accent underline">
+            <p className="flex flex-wrap gap-2 px-4 pt-3 pb-4 text-sm">
+              <Link href={href(`/shop/${s.slug}/girls`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
                 {l.links.girls}
               </Link>
-              <Link href={href(`/shop/${s.slug}/schedule`)} className="py-1 text-accent underline">
+              <Link href={href(`/shop/${s.slug}/schedule`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
                 {l.links.schedule}
               </Link>
-              <Link href={href(`/shop/${s.slug}/price`)} className="py-1 text-accent underline">
+              <Link href={href(`/shop/${s.slug}/price`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
                 {l.links.price}
               </Link>
             </p>

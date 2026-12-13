@@ -7,12 +7,12 @@ import type { LandingLink } from "@/server/guest/station";
 export function LandingLinks({ title, links, locale }: { title: string; links: LandingLink[]; locale: Locale }) {
   if (links.length === 0) return null;
   return (
-    <nav aria-label={title} className="space-y-2">
-      <h2 className="text-base font-bold">{title}</h2>
+    <nav aria-label={title}>
+      <h2 className="g-h2">{title}</h2>
       <ul className="flex flex-wrap gap-2 text-sm">
         {links.map((l) => (
           <li key={l.path}>
-            <Link href={localizedPath(l.path, locale)} className="inline-block rounded border px-3 py-2 text-accent underline">
+            <Link href={localizedPath(l.path, locale)} className="inline-block rounded-full border bg-surface px-4 py-2 hover:border-accent/50 hover:text-accent">
               {l.label}
             </Link>
           </li>

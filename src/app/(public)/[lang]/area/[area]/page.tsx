@@ -45,7 +45,7 @@ async function Area({ params }: PageProps<"/[lang]/area/[area]">) {
   if (!page) notFound();
   const m = guestMessages[locale];
   return (
-    <article className="space-y-4">
+    <article className="space-y-6">
       <Breadcrumbs
         locale={locale}
         items={[
@@ -53,7 +53,7 @@ async function Area({ params }: PageProps<"/[lang]/area/[area]">) {
           { name: m.area.crumb(page.city), path: `/area/${page.areaSlug}` },
         ]}
       />
-      <h1 className="text-xl font-bold">{m.area.title(page.prefecture, page.city)}</h1>
+      <h1 className="pt-1 text-2xl font-bold">{m.area.title(page.prefecture, page.city)}</h1>
       <AreaShopList shops={page.shops} locale={locale} />
       <LandingLinks title={m.area.byGenre} links={page.genreLinks} locale={locale} />
       <LandingLinks title={m.area.stations} links={page.stations} locale={locale} />

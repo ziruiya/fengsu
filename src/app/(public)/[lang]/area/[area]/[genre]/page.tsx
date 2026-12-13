@@ -47,7 +47,7 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
   const m = guestMessages[locale];
   const heading = m.area.genreTitle(page.city, page.genre!);
   return (
-    <article className="space-y-4">
+    <article className="space-y-6">
       <Breadcrumbs
         locale={locale}
         items={[
@@ -56,7 +56,7 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
           { name: heading, path: `/area/${page.areaSlug}/${genre}` },
         ]}
       />
-      <h1 className="text-xl font-bold">{heading}</h1>
+      <h1 className="pt-1 text-2xl font-bold">{heading}</h1>
       <AreaShopList shops={page.shops} locale={locale} />
       <LandingLinks title={m.area.byGenre} links={page.genreLinks} locale={locale} />
       <LandingLinks title={m.area.stations} links={page.stations} locale={locale} />

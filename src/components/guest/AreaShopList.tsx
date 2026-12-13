@@ -11,33 +11,39 @@ export function AreaShopList({ shops, locale }: { shops: PublicShopListItem[]; l
   return (
     <ul className="grid gap-3">
       {shops.map((s) => (
-        <li key={s.id} className="rounded border p-4">
-          <Link href={href(`/shop/${s.slug}`)} className="text-lg font-bold text-accent underline">
-            {s.name}
-          </Link>
-          <dl className="mt-2 grid grid-cols-[6em_1fr] gap-y-1 text-sm">
-            <dt className="text-gray-600">{t.genre}</dt>
+        <li key={s.id} className="g-card overflow-hidden">
+          <Link
+              href={href(`/shop/${s.slug}`)}
+              className="flex items-center justify-between gap-3 bg-ink px-4 py-3 font-display text-lg font-bold tracking-wider text-white"
+            >
+              {s.name}
+              <span aria-hidden="true" className="text-gold">
+                ›
+              </span>
+            </Link>
+          <dl className="g-dl px-4 tabular-nums">
+            <dt>{t.genre}</dt>
             <dd>{s.genre}</dd>
-            <dt className="text-gray-600">{t.area}</dt>
+            <dt>{t.area}</dt>
             <dd>
               {s.prefecture}
               {s.city}（{s.areaLabel}）
             </dd>
-            <dt className="text-gray-600">{t.hours}</dt>
+            <dt>{t.hours}</dt>
             <dd>{formatBusinessHours(s.openMinute, s.closeMinute)}</dd>
-            <dt className="text-gray-600">{t.todayCount}</dt>
+            <dt>{t.todayCount}</dt>
             <dd>{t.persons(s.todayCastCount)}</dd>
-            <dt className="text-gray-600">{t.phone}</dt>
+            <dt>{t.phone}</dt>
             <dd>{s.phone}</dd>
           </dl>
-          <p className="mt-2 flex gap-4 text-sm">
-            <Link href={href(`/shop/${s.slug}/girls`)} className="py-1 text-accent underline">
+          <p className="flex flex-wrap gap-2 px-4 pt-3 pb-4 text-sm">
+            <Link href={href(`/shop/${s.slug}/girls`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
               {t.links.girls}
             </Link>
-            <Link href={href(`/shop/${s.slug}/schedule`)} className="py-1 text-accent underline">
+            <Link href={href(`/shop/${s.slug}/schedule`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
               {t.links.schedule}
             </Link>
-            <Link href={href(`/shop/${s.slug}/price`)} className="py-1 text-accent underline">
+            <Link href={href(`/shop/${s.slug}/price`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
               {t.links.price}
             </Link>
           </p>
