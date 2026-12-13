@@ -31,7 +31,7 @@ export type S3MediaStorageOptions = {
   forcePathStyle?: boolean;
 };
 
-const CONTENT_TYPE: Record<string, string> = { jpg: "image/jpeg", webp: "image/webp" };
+const CONTENT_TYPE: Record<string, string> = { jpg: "image/jpeg", webp: "image/webp", mp4: "video/mp4", webm: "video/webm" };
 
 export class S3MediaStorage implements MediaStorage {
   readonly client: S3Client;
@@ -78,6 +78,19 @@ export class S3MediaStorage implements MediaStorage {
       return Buffer.from(await r.Body.transformToByteArray());
     } catch (err) {
       if (err instanceof NoSuchKey || (err as { name?: string }).name === "NoSuchKey") return null;
+      if ((err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
+      throw err;
+    }
+  }
+
+  async open(key: string, range?: { start: number; end: number }): Promise<ReadableStream<Uint8Array> | null> {
+    try {
+      const r = await this.client.send(new GetObjectCommand({
+        Bucket: this.bucketOf(key), Key: key,
+        Range: range ? `bytes=${range.start}-${range.end}` : undefined,
+      }));
+      return r.Body?.transformToWebStream() ?? null;
+    } catch (err) {
       if ((err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
       throw err;
     }

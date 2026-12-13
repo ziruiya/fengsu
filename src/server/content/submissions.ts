@@ -5,15 +5,16 @@ import { query, withTransaction } from "../db";
 import { canAccessShop, type Role, type SessionUser } from "../authz";
 import { diaryAudienceSql, diarySchema, type DiaryPayload } from "./diary-policy";
 import { getMediaStorage } from "../media/storage";
+import { makeVideoMaster, VideoRejected, type VideoError } from "../media/video";
 import { ImageRejected, makeDerivatives, makeMaster, type DerivativeVariant, type ImageError } from "../media/image";
 
 /**
- * 资料、照片与日记的投稿与审核（计划书 §9；docs/media.md）。表是 0007 的 content_submissions，文件行是 0011 的 media_objects。
+ * 资料、照片、日记与视频的投稿与审核（计划书 §9；docs/media.md）。
  *
- *   女孩（本人）：submitProfileChange / submitPhoto / submitDiary / withdrawSubmission / listMySubmissions
+ *   女孩（本人）：submitProfileChange / submitPhoto / submitDiary / submitVideo / withdrawSubmission / listMySubmissions
  *   审核人（所属店＝review_shop_id 的店长，或本部）：listReviewQueue / listPublishedPhotos /
  *            approveSubmission / rejectSubmission / takeDownSubmission
- *   媒体路由：getPublicMedia（只给 approved 的派生图）/ getPrivateMedia（母版，只给本人与审核人）
+ *   媒体路由：getPublicMedia / findPublicVideo（已审核的派生图与视频）/ getPrivateMedia（母版，只给本人与审核人）
  *
  * 文件与数据库的顺序：先写文件、再提交事务；事务失败就删掉刚写的文件。作废时先在事务里打删除标记
  * （路由立即不再给），提交后再删物理文件；任何残留由 sweepMedia 兜底。
@@ -23,6 +24,8 @@ export type CastViewer = SessionUser & { castId: string };
 
 const REVIEW_ROLES: readonly Role[] = ["manager", "hq"];
 const MAX_PENDING_PHOTOS = 20;
+const MAX_PENDING_VIDEOS = 5;
+type SubmissionKind = "profile" | "photo" | "diary" | "video";
 
 export type ContentErrorCode =
   | "not_found"
@@ -35,7 +38,9 @@ export type ContentErrorCode =
   | "stage_name_taken"
   | "too_many_pending"
   | "reason_required"
-  | ImageError;
+  | ImageError
+  | VideoError
+  | "too_many_pending_videos";
 
 export class ContentError extends Error {
   constructor(readonly code: ContentErrorCode) {
@@ -58,6 +63,11 @@ export const CONTENT_ERROR_MESSAGES: Record<ContentErrorCode, string> = {
   too_large: "画像が大きすぎます（12MB まで）。",
   unsupported_format: "JPEG / PNG / WebP の静止画を選んでください。",
   too_small: "画像が小さすぎます（短辺 320px 以上）。",
+  video_too_large: "動画のファイルサイズが上限を超えています。",
+  video_too_long: "動画の再生時間が上限を超えています。",
+  invalid_video: "再生できる MP4 / WebM 動画を選んでください。",
+  video_unavailable: "現在、動画を処理できません。",
+  too_many_pending_videos: `審査待ちの動画が多すぎます（${MAX_PENDING_VIDEOS} 本まで）。`,
   broken_image: "画像を読み込めませんでした。",
 };
 
@@ -188,9 +198,52 @@ async function submitIllustratedContent(
   }
 }
 
+export async function submitVideo(
+  viewer: CastViewer,
+  input: { bytes: Buffer; consent: boolean },
+): Promise<{ submissionId: string; hadMetadata: boolean }> {
+  if (!input.consent) throw new ContentError("consent_required");
+  let master;
+  try {
+    master = await makeVideoMaster(input.bytes);
+  } catch (err) {
+    if (err instanceof VideoRejected) throw new ContentError(err.code);
+    throw err;
+  }
+  const storage = getMediaStorage();
+  const key = `private/${randomUUID()}.${master.extension}`;
+  try {
+    await storage.put(key, master.bytes);
+    const submissionId = await withTransaction(async (c) => {
+      const cast = await lockCast(c, viewer.castId);
+      const { rows: counts } = await c.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM content_submissions WHERE cast_id = $1 AND kind = 'video' AND status = 'pending'`,
+        [viewer.castId],
+      );
+      if (counts[0].n >= MAX_PENDING_VIDEOS) throw new ContentError("too_many_pending_videos");
+      const { rows } = await c.query<{ id: string }>(
+        `INSERT INTO content_submissions (cast_id, review_shop_id, kind, original_key, submitted_by, consent_at)
+         VALUES ($1, $2, 'video', $3, $4, clock_timestamp()) RETURNING id`,
+        [viewer.castId, cast.home_shop_id, key, viewer.id],
+      );
+      await c.query(
+        `INSERT INTO media_objects (submission_id, role, variant, storage_key, visibility, mime, bytes, width, height,
+                                    sha256, had_exif, had_gps, had_metadata, duration_ms)
+         VALUES ($1, 'original', 'master', $2, 'private', $3, $4, $5, $6, $7, false, false, $8, $9)`,
+        [rows[0].id, key, master.mime, master.bytes.length, master.width, master.height, master.sha256, master.hadMetadata, master.durationMs],
+      );
+      return rows[0].id;
+    });
+    return { submissionId, hadMetadata: master.hadMetadata };
+  } catch (err) {
+    await storage.delete(key).catch(() => {});
+    throw err;
+  }
+}
+
 // ───────────────────────── 本人：撤回 / 列表 ─────────────────────────
 
-/** 待审 → 撤回（母版作废）；已刊登的照片和日记 → 本人撤回掲載同意＝下架（文件全部作废） */
+/** 待审 → 撤回（母版作废）；已刊登的照片、日记与视频 → 本人撤回掲載同意＝下架（文件全部作废） */
 export async function withdrawSubmission(
   viewer: CastViewer,
   submissionId: string,
@@ -220,8 +273,6 @@ export async function withdrawSubmission(
 }
 
 export type SubmissionStatus = "pending" | "approved" | "rejected" | "withdrawn" | "taken_down";
-
-type SubmissionKind = "profile" | "photo" | "diary";
 
 export type MySubmission = {
   id: string;
@@ -259,7 +310,7 @@ export async function listMySubmissions(viewer: CastViewer, limit = 50, diaryOnl
     caption: r.kind === "photo" ? ((r.payload.caption as string | undefined) ?? null) : null,
     diary: r.kind === "diary" ? diarySchema.parse(r.payload) : null,
     previewUrl: r.original_key && (r.status === "pending" || r.status === "approved") ? privateMediaUrl(r.id) : null,
-    publicUrl: r.public_key ? publicMediaUrl(r.public_key, "w640") : null,
+    publicUrl: r.public_key ? (r.kind === "video" ? publicVideoUrl(r.public_key) : publicMediaUrl(r.public_key, "w640")) : null,
   }));
 }
 
@@ -281,6 +332,7 @@ export type ReviewItem = {
   diary: DiaryPayload | null;
   /** profile：字段 → 现值 / 新值 */
   profileDiff: { field: ProfileField; from: string | number | null; to: string | number }[] | null;
+  video: { previewUrl: string; hadMetadata: boolean; durationMs: number } | null;
   photo: {
     previewUrl: string;
     width: number;
@@ -305,9 +357,11 @@ export async function listReviewQueue(viewer: SessionUser, shop: ShopScope): Pro
       height: number | null;
       had_exif: boolean | null;
       had_gps: boolean | null;
+      had_metadata: boolean | null;
+      duration_ms: number | null;
     }
   >(
-    `SELECT ${SUBMISSION_COLS}, c.stage_name, c.age, c.height_cm, c.catch_copy, m.width, m.height, m.had_exif, m.had_gps
+    `SELECT ${SUBMISSION_COLS}, c.stage_name, c.age, c.height_cm, c.catch_copy, m.width, m.height, m.had_exif, m.had_gps, m.had_metadata, m.duration_ms
        FROM content_submissions s
        JOIN casts c ON c.id = s.cast_id
        LEFT JOIN media_objects m ON m.submission_id = s.id AND m.role = 'original' AND m.deleted_at IS NULL
@@ -331,8 +385,11 @@ export async function listReviewQueue(viewer: SessionUser, shop: ShopScope): Pro
             to: r.payload[f] as string | number,
           }))
         : null,
+    video: r.kind === "video" && r.duration_ms !== null
+      ? { previewUrl: privateMediaUrl(r.id), durationMs: r.duration_ms, hadMetadata: Boolean(r.had_metadata) }
+      : null,
     photo:
-      r.width !== null
+      (r.kind === "photo" || r.kind === "diary") && r.width !== null
         ? {
             previewUrl: privateMediaUrl(r.id),
             width: r.width ?? 0,
@@ -355,20 +412,28 @@ export type PublishedPhoto = {
 };
 
 /** 本店女孩公开中的照片（下架入口用）。无权返回 null。 */
-export async function listPublishedPhotos(viewer: SessionUser, shop: ShopScope): Promise<PublishedPhoto[] | null> {
+export function listPublishedPhotos(viewer: SessionUser, shop: ShopScope) {
+  return listPublishedMedia(viewer, shop, "photo");
+}
+
+export function listPublishedVideos(viewer: SessionUser, shop: ShopScope) {
+  return listPublishedMedia(viewer, shop, "video");
+}
+
+async function listPublishedMedia(viewer: SessionUser, shop: ShopScope, kind: "photo" | "video"): Promise<PublishedPhoto[] | null> {
   if (!canReview(viewer, shop)) return null;
   const rows = await query<SubmissionRow & { stage_name: string }>(
     `SELECT ${SUBMISSION_COLS}, c.stage_name FROM content_submissions s JOIN casts c ON c.id = s.cast_id
-      WHERE s.review_shop_id = $1 AND s.kind = 'photo' AND s.status = 'approved'
+      WHERE s.review_shop_id = $1 AND s.kind = $2 AND s.status = 'approved'
       ORDER BY c.sort, c.stage_name, s.sort, s.reviewed_at`,
-    [shop.id],
+    [shop.id, kind],
   );
   return rows.map((r) => ({
     id: r.id,
     castId: r.cast_id,
     stageName: r.stage_name,
     caption: (r.payload.caption as string | undefined) ?? null,
-    publicUrl: publicMediaUrl(r.public_key!, "w640"),
+    publicUrl: kind === "video" ? privateMediaUrl(r.id) : publicMediaUrl(r.public_key!, "w640"),
     reviewedAt: r.reviewed_at!,
   }));
 }
@@ -418,6 +483,23 @@ export async function approveSubmission(viewer: SessionUser, submissionId: strin
     await withTransaction(async (c) => {
       const s = await lockPending(c, submissionId);
       await markReviewed(c, s.id, viewer.id, "approved");
+      await audit(c, viewer.id, s.review_shop_id, "content.approve", s.id);
+    });
+    return;
+  }
+
+  if (head.kind === "video") {
+    await withTransaction(async (c) => {
+      const s = await lockPending(c, submissionId);
+      const { rows } = await c.query<{ storage_key: string }>(
+        `SELECT storage_key FROM media_objects WHERE submission_id = $1 AND role = 'original' AND deleted_at IS NULL`,
+        [s.id],
+      );
+      if (!rows[0]) throw new ContentError("not_found");
+      const stream = await getMediaStorage().open(rows[0].storage_key, { start: 0, end: 0 });
+      if (!stream) throw new ContentError("not_found");
+      await stream.cancel();
+      await markReviewed(c, s.id, viewer.id, "approved", randomBytes(16).toString("base64url"));
       await audit(c, viewer.id, s.review_shop_id, "content.approve", s.id);
     });
     return;
@@ -474,7 +556,7 @@ export async function rejectSubmission(viewer: SessionUser, submissionId: string
   await purgeFiles(submissionId);
 }
 
-/** 下架：公开照片立即失效（public_key 清空、文件标记删除），随后删除母版与派生图文件 */
+/** 下架：清空令牌并标记文件作废，提交后删除物理文件。 */
 export async function takeDownSubmission(viewer: SessionUser, submissionId: string, reason: string): Promise<void> {
   const why = reason.trim().slice(0, 500);
   if (!why) throw new ContentError("reason_required");
@@ -525,13 +607,10 @@ export async function getPublicMedia(token: string, variant: string, memberId?: 
 }
 
 /** 私有母版：只给本人（待审/公开中）与该投稿的审核人 */
-export async function getPrivateMedia(
-  viewer: SessionUser,
-  submissionId: string,
-): Promise<{ bytes: Buffer; mime: string } | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(submissionId)) return null;
-  const [row] = await query<{ storage_key: string; mime: string; cast_id: string; review_shop_id: string; corporation_id: string }>(
-    `SELECT m.storage_key, m.mime, s.cast_id, s.review_shop_id, sh.corporation_id
+export async function findPrivateMedia(viewer: SessionUser, submissionId: string) {
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(submissionId)) return null;
+  const [row] = await query<{ storage_key: string; mime: string; bytes: number; cast_id: string; review_shop_id: string; corporation_id: string }>(
+    `SELECT m.storage_key, m.mime, m.bytes, s.cast_id, s.review_shop_id, sh.corporation_id
        FROM content_submissions s
        JOIN shops sh ON sh.id = s.review_shop_id
        JOIN media_objects m ON m.submission_id = s.id AND m.role = 'original' AND m.deleted_at IS NULL
@@ -541,8 +620,41 @@ export async function getPrivateMedia(
   if (!row) return null;
   const isOwner = viewer.castId === row.cast_id && viewer.roles.some((g) => g.role === "cast");
   if (!isOwner && !canReview(viewer, { id: row.review_shop_id, corporationId: row.corporation_id })) return null;
+  return row;
+}
+
+export async function getPrivateMedia(viewer: SessionUser, submissionId: string) {
+  const row = await findPrivateMedia(viewer, submissionId);
+  if (!row) return null;
   const bytes = await getMediaStorage().get(row.storage_key);
   return bytes ? { bytes, mime: row.mime } : null;
+}
+
+function publicVideoUrl(token: string): string {
+  return `/media/p/${token}/video`;
+}
+
+const PUBLIC_VIDEO_FROM = `FROM content_submissions s
+  JOIN casts c ON c.id = s.cast_id
+  JOIN media_objects m ON m.submission_id = s.id AND m.role = 'original' AND m.deleted_at IS NULL
+  WHERE s.kind = 'video' AND s.status = 'approved' AND s.public_key IS NOT NULL
+    AND c.status = 'active' AND c.profile_public`;
+
+export async function findPublicVideo(token: string) {
+  if (!/^[A-Za-z0-9_-]{22}$/.test(token)) return null;
+  const [row] = await query<{ storage_key: string; mime: string; bytes: number }>(
+    `SELECT m.storage_key, m.mime, m.bytes ${PUBLIC_VIDEO_FROM} AND s.public_key = $1`,
+    [token],
+  );
+  return row ?? null;
+}
+
+export async function getPublicCastVideos(castId: string) {
+  const rows = await query<{ id: string; public_key: string }>(
+    `SELECT s.id, s.public_key ${PUBLIC_VIDEO_FROM} AND s.cast_id = $1 ORDER BY s.sort, s.reviewed_at, s.id`,
+    [castId],
+  );
+  return rows.map((row) => ({ id: row.id, src: publicVideoUrl(row.public_key) }));
 }
 
 export type PublicCastPhoto = {

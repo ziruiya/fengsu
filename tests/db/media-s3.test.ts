@@ -79,6 +79,16 @@ function contract(name: string, make: () => Promise<{ storage: MediaStorage; don
       await storage.delete(k);
     });
 
+    it("视频范围读取只返回指定区间，删除后无法再打开", async () => {
+      const key = `private/${randomUUID()}.mp4`;
+      await storage.put(key, Buffer.from("0123456789"));
+      const body = await storage.open(key, { start: 2, end: 5 });
+      expect(body).not.toBeNull();
+      expect(await new Response(body).text()).toBe("2345");
+      await storage.delete(key);
+      expect(await storage.open(key)).toBeNull();
+    });
+
     it("只接受两种键形态（防路径穿越）", async () => {
       for (const bad of ["../etc/passwd", "private/x.jpg", "public/short/w640.webp", "public/AAAAAAAAAAAAAAAAAAAAAA/w999.webp", "other/a"]) {
         await expect(storage.put(bad, Buffer.from("x"))).rejects.toThrow("invalid media key");

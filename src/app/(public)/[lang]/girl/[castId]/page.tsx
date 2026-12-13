@@ -23,7 +23,8 @@ import { CastTimetable } from "@/components/guest/Timetable";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { memberMessages } from "@/i18n/messages/member";
 import { favoriteAction } from "../../member/actions";
-import { getPublicCastPhotos } from "@/server/content/submissions";
+import { videoMessages } from "@/i18n/messages/video";
+import { getPublicCastPhotos, getPublicCastVideos } from "@/server/content/submissions";
 
 type Props = PageProps<"/[lang]/girl/[castId]">;
 
@@ -87,7 +88,7 @@ async function GirlContent({ params, searchParams }: Props) {
 
   const shopIds = [...new Set([cast.homeShop.id, ...cast.shifts.map((s) => s.shopId)])];
   const shopNames = new Map([[cast.homeShop.id, cast.homeShop.name], ...cast.shifts.map((s) => [s.shopId, s.shopName] as const)]);
-  const [extras, segments, todaySegments, working, tables, phones, photos] = await Promise.all([
+  const [extras, segments, todaySegments, working, tables, phones, photos, videos] = await Promise.all([
     getCastExtras([cast.castId], locale).then((x) => x.get(cast.castId)),
     getCastDaySegments(cast.castId, date, now, locale),
     date === days[0] ? null : getCastDaySegments(cast.castId, days[0], now, locale),
@@ -100,6 +101,7 @@ async function GirlContent({ params, searchParams }: Props) {
     ),
     query<{ id: string; phone: string }>(`SELECT id, phone FROM shops WHERE id = ANY($1::uuid[])`, [shopIds]),
     getPublicCastPhotos(cast.castId),
+    getPublicCastVideos(cast.castId),
   ]);
   const member = await getCurrentMember();
   const saved = member && (await query(
@@ -200,6 +202,20 @@ async function GirlContent({ params, searchParams }: Props) {
                   loading="lazy"
                   className="aspect-[3/4] w-full rounded-lg object-cover"
                 />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {videos.length > 0 && (
+        <section aria-labelledby="cast-videos">
+          <h2 id="cast-videos" className="g-h2">{videoMessages[locale].title}</h2>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {videos.map((video, index) => (
+              <li key={video.id}>
+                <video src={video.src} controls playsInline preload="none"
+                  aria-label={`${videoMessages[locale].title} ${index + 1}`} className="aspect-video w-full rounded-lg bg-black" />
               </li>
             ))}
           </ul>

@@ -1,4 +1,5 @@
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { Readable } from "node:stream";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
@@ -28,6 +29,16 @@ export class LocalMediaStorage implements MediaStorage {
   async get(key: string): Promise<Buffer | null> {
     try {
       return await readFile(this.file(key));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw err;
+    }
+  }
+
+  async open(key: string, range?: { start: number; end: number }): Promise<ReadableStream<Uint8Array> | null> {
+    try {
+      const file = await open(this.file(key), "r");
+      return Readable.toWeb(file.createReadStream(range)) as ReadableStream<Uint8Array>;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw err;

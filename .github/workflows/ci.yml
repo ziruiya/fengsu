@@ -44,6 +44,8 @@ jobs:
         run: npm run db:migrate && npm run db:seed
       - name: Wait for S3
         run: for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8333/ && exit 0; sleep 1; done; docker logs s3; exit 1
+      - name: Install FFmpeg for video integration tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Tests (unit + DB integration + S3 storage contract)
         run: npm test
         env:

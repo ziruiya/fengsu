@@ -8,7 +8,7 @@ FROM node:22-bookworm-slim AS node
 # Ubuntu 24.04 ships PostgreSQL 16 client tools (pg_dump must match RDS PG16) and age (backup encryption).
 FROM ubuntu:24.04 AS base
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates tini postgresql-client-16 age python3 python3-venv \
+ && apt-get install -y --no-install-recommends ca-certificates tini ffmpeg postgresql-client-16 age python3 python3-venv \
  && python3 -m venv /opt/awscli && /opt/awscli/bin/pip install --no-cache-dir awscli \
  && ln -s /opt/awscli/bin/aws /usr/local/bin/aws \
  && apt-get purge -y python3-venv && rm -rf /var/lib/apt/lists/*
