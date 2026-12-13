@@ -30,7 +30,7 @@ export function buildCastVideoEntries(
           : `${v.stageName}のプロフィール動画（${v.shopName}）`,
       content_loc: abs(`/media/p/${v.publicKey}/video`),
       ...(v.durationMs ? { duration: Math.max(1, Math.round(v.durationMs / 1000)) } : {}),
-      ...(v.reviewedAt ? { publication_date: v.reviewedAt } : {}),
+      ...(v.reviewedAt ? { publication_date: v.reviewedAt.toISOString() } : {}),
       family_friendly: "no",
     };
     out.set(v.castId, [...(out.get(v.castId) ?? []), entry]);

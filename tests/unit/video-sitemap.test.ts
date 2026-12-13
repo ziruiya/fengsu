@@ -27,7 +27,7 @@ describe("buildCastVideoEntries：sitemap 视频扩展组装", () => {
     expect(v.family_friendly).toBe("no");
     expect(v.title).toContain("あおい");
     expect(v.description).toContain("プロフィール動画");
-    expect(v.publication_date).toEqual(new Date("2026-12-01T00:00:00Z"));
+    expect(v.publication_date).toBe("2026-12-01T00:00:00.000Z");
   });
 
   it("没有公开写真的女孩：视频不入图（thumbnail_loc 无合法来源）", () => {
