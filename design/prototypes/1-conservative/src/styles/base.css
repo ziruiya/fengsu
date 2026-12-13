@@ -1,0 +1,51 @@
+/* Direction 1 — 保守升級. Warm paper ground, one vermilion action colour, mincho headings. */
+:root {
+  --dark: #1a1615;        /* guest header/footer, admin sidebar */
+  --dark-2: #2a2423;
+  --dark-line: #3a3331;
+  --dark-sub: #b9aea6;
+  --paper: #f5f1ea;       /* page ground */
+  --card: #fffbf4;        /* cards, tables */
+  --card-2: #f3ece1;      /* table header, zebra */
+  --ink: #1d1a17;
+  --sub: #5f5750;
+  --faint: #7a716a;
+  --line: #e3dacd;
+  --line-strong: #cfc3b3;
+  --act: #a3302a;         /* 朱: the only action colour */
+  --act-strong: #85241f;
+  --act-soft: #f6e2dd;
+  --ok: #24513f;          /* bookings / 確定 */
+  --ok-soft: #e2efe8;
+  --warn: #8a5a14;
+  --warn-soft: #f6ecd9;
+  --prog: #2d5aa6;        /* in progress / 応援 */
+  --prog-soft: #e4ecf7;
+  --danger: #b3261e;
+  --danger-soft: #f6dedb;
+  --f-ja: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --f-min: "Zen Old Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --r-s: 4px;
+  --r-m: 6px;
+  --r-l: 10px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--f-ja); font-size: 15px; line-height: 1.65; color: var(--ink); background: var(--paper); font-feature-settings: "palt" 1; }
+img { max-width: 100%; display: block; }
+a { color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--prog); outline-offset: 2px; border-radius: 4px; }
+.min { font-family: var(--f-min); }
+.tnum { font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.ix { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+.ix h1 { font-family: var(--f-min); font-size: 26px; margin: 0 0 6px; }
+.ix p { color: var(--sub); margin: 0 0 20px; }
+.ix ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l); }
+.ix li a { display: flex; justify-content: space-between; gap: 12px; padding: 11px 16px; border-top: 1px solid var(--line); text-decoration: none; }
+.ix li:first-child a { border-top: 0; }
+.ix code { color: var(--faint); font-size: 12px; }
