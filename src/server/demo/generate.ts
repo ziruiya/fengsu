@@ -29,6 +29,11 @@ export type DemoOptions = {
   daysBack?: number;
   /** 从今天往后几天（默认 7） */
   daysAhead?: number;
+  /**
+   * 压测用：把「过去 daysBack 天（不含今天）」的已结束单整块复制到更早的时间，复制 N 块
+   * （例：daysBack 26 × 14 块 ≈ 一年）。只复制预约・报价快照・收款，走同样的状态迁移与触发器。
+   */
+  historyBlocks?: number;
   /** 随机种子：同一种子 + 同一天 → 同样的数据形状 */
   seed?: number;
   now?: Date;
@@ -181,7 +186,8 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
   // ── 演示女孩 ──
   type DemoCast = { id: string; home: string; ouen: boolean; userId: string };
   const casts: DemoCast[] = [];
-  const contractFrom = fromBusinessMinutes(addDays(base.startDate, -(daysBack + 5)), 0);
+  const historyBlocks = Math.max(0, Math.floor(opts.historyBlocks ?? 0));
+  const contractFrom = fromBusinessMinutes(addDays(base.startDate, -(daysBack * (historyBlocks + 1) + 5)), 0);
   let nameIdx = 0;
   for (const slug of slugs) {
     for (let i = 0; i < castsPerShop; i++) {
@@ -454,6 +460,10 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
       }
     }
   }
+  if (historyBlocks > 0) {
+    stats.bookings += await replicateHistory(client, base, casts.map((c) => c.id), daysBack, historyBlocks);
+  }
+
   // 状态守卫在每次 UPDATE 时把 updated_at 盖成「现在」，灌历史数据会让过去几周的单全都像「今天刚结束」
   // （台账的「本日終了」按 updated_at 取）。这里在同一事务里临时停掉那一个触发器，把 updated_at 回填为
   // 最后一次状态变化的大致时刻，然后立即恢复。只动演示女孩的单。
@@ -471,4 +481,79 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
   );
   await client.query(`ALTER TABLE bookings ENABLE TRIGGER bookings_status_guard`);
   return stats;
+}
+
+/**
+ * 把演示女孩「过去 daysBack 天（不含今天）」内已结束的单，整块平移复制到更早的 1..blocks 个区间。
+ * 区间互不重叠，所以同一人的占用不会撞。按原单的最终状态走同样的合法迁移；完成时照常计提、收款照常过守卫。
+ * 返回新增单数。
+ */
+async function replicateHistory(
+  client: PoolClient,
+  base: SeedResult,
+  castIds: string[],
+  daysBack: number,
+  blocks: number,
+): Promise<number> {
+  const from = fromBusinessMinutes(addDays(base.startDate, -daysBack), 0);
+  const to = fromBusinessMinutes(base.startDate, 0);
+  await client.query("SELECT fs_set_actor(NULL, 'system', 'system')");
+  let total = 0;
+  for (let k = 1; k <= blocks; k++) {
+    const shift = `${k * daysBack} days`;
+    await client.query(`DROP TABLE IF EXISTS demo_map`);
+    await client.query(
+      `CREATE TEMP TABLE demo_map ON COMMIT DROP AS
+         SELECT b.id AS src, gen_random_uuid() AS dst, b.price_quote_id AS src_q, gen_random_uuid() AS dst_q, b.status AS final
+           FROM bookings b
+          WHERE b.cast_id = ANY($1::uuid[]) AND b.starts_at >= $2 AND b.ends_at < $3
+            AND b.status NOT IN ('hold_awaiting_call', 'calling', 'confirmed', 'dispatched', 'in_service')`,
+      [castIds, from, to],
+    );
+    await client.query(
+      `INSERT INTO price_quotes
+         SELECT (jsonb_populate_record(NULL::price_quotes, to_jsonb(q) || jsonb_build_object(
+                   'id', m.dst_q, 'start_at', q.start_at - $1::interval, 'created_at', q.created_at - $1::interval))).*
+           FROM price_quotes q JOIN demo_map m ON m.src_q = q.id`,
+      [shift],
+    );
+    const ins = await client.query(
+      `INSERT INTO bookings (id, shop_id, cast_id, home_shop_id, dispatch_area_id, channel, status, starts_at, ends_at,
+                             pre_buffer, post_buffer, occupied, hold_expires_at, customer_phone, customer_phone_last4,
+                             customer_name, guest_token_hash, price_quote_id, created_at)
+       SELECT m.dst, b.shop_id, b.cast_id, b.home_shop_id, b.dispatch_area_id, b.channel, 'hold_awaiting_call',
+              b.starts_at - $1::interval, b.ends_at - $1::interval, b.pre_buffer, b.post_buffer,
+              tstzrange(b.starts_at - $1::interval - b.pre_buffer, b.ends_at - $1::interval + b.post_buffer, '[)'),
+              b.hold_expires_at - $1::interval, b.customer_phone, b.customer_phone_last4, b.customer_name,
+              b.guest_token_hash, m.dst_q, b.created_at - $1::interval
+         FROM bookings b JOIN demo_map m ON m.src = b.id`,
+      [shift],
+    );
+    total += ins.rowCount ?? 0;
+    const upd = (set: string, where: string) => {
+      const sql = `UPDATE bookings n SET ${set} FROM demo_map m JOIN bookings b ON b.id = m.src WHERE n.id = m.dst AND ${where}`;
+      return client.query(sql, sql.includes("$1") ? [shift] : []);
+    };
+    await upd(`status = 'calling', claimed_by = b.claimed_by`, `true`);
+    await upd(`status = m.final`, `m.final IN ('expired_no_contact', 'invalid_number')`);
+    await upd(
+      `status = 'confirmed', confirmed_by = b.confirmed_by, confirmed_at = b.confirmed_at - $1::interval`,
+      `m.final NOT IN ('expired_no_contact', 'invalid_number')`,
+    );
+    await upd(`status = m.final`, `m.final IN ('cancelled_by_customer', 'cancelled_by_store', 'no_show')`);
+    await upd(`status = 'dispatched', dispatched_by = b.dispatched_by, dispatched_at = b.dispatched_at - $1::interval`, `m.final = 'completed'`);
+    await upd(`status = 'in_service'`, `m.final = 'completed'`);
+    await upd(
+      `status = 'completed', actual_end_at = b.actual_end_at - $1::interval,
+       occupied = tstzrange(n.starts_at - n.pre_buffer, b.actual_end_at - $1::interval + n.post_buffer, '[)')`,
+      `m.final = 'completed'`,
+    );
+    await client.query(
+      `INSERT INTO booking_payments (booking_id, shop_id, kind, method, amount_yen, note, recorded_by, recorded_at)
+       SELECT m.dst, p.shop_id, p.kind, p.method, p.amount_yen, p.note, p.recorded_by, p.recorded_at - $1::interval
+         FROM booking_payments p JOIN demo_map m ON m.src = p.booking_id ORDER BY p.id`,
+      [shift],
+    );
+  }
+  return total;
 }

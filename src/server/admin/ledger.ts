@@ -151,11 +151,20 @@ export async function getLedger(
   const rows = (
     await query<RawLedgerRow>(
       `${LEDGER_SELECT}
-        WHERE b.shop_id = $1 AND (
-              b.status IN ('hold_awaiting_call', 'calling', 'dispatched', 'in_service')
-           OR (b.status = 'confirmed')
-           OR (b.status = 'completed' AND (ps.state <> 'paid' OR b.updated_at >= ${DAY_RANGE}))
-           OR (b.status::text = ANY($4::text[]) AND b.updated_at >= ${DAY_RANGE} AND b.updated_at < ${NEXT_DAY}))
+        WHERE b.id = ANY(ARRAY(
+              -- 候选单先按三路索引取齐（ARRAY(...) 先算出 id 列表，再逐个按主键取行；
+              -- 若写成 IN (子查询)，带参数时规划器会误判行数、整表哈希连接，一年数据量下慢十倍）
+              -- 在途：电话待ち/确认中/予約確定/派遣中/対応中（部分索引 bookings_shop_live_idx）
+              SELECT x.id FROM bookings x
+               WHERE x.shop_id = $1 AND x.status IN ('hold_awaiting_call', 'calling', 'confirmed', 'dispatched', 'in_service')
+              UNION
+              -- 精算待ち：对応完了且收款状态≠paid，不限日期（触发器维护的 booking_unsettled，见 0017）
+              SELECT u.booking_id FROM booking_unsettled u WHERE u.shop_id = $1
+              UNION
+              -- 本营业日结束的单：完成（已收清）与终止分支（bookings_shop_updated_idx）
+              SELECT x.id FROM bookings x
+               WHERE x.shop_id = $1 AND x.updated_at >= ${DAY_RANGE}
+                 AND (x.status = 'completed' OR (x.status::text = ANY($4::text[]) AND x.updated_at < ${NEXT_DAY}))))
         ORDER BY coalesce(t.deadline_at, b.starts_at), b.starts_at, b.booking_no`,
       [shop.id, businessDate, shop.dayCutoffHour, TERMINAL_STATUSES],
     )
