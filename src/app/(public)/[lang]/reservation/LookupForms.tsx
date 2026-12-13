@@ -30,6 +30,12 @@ function BookingDetail({ v, locale }: { v: GuestBookingView; locale: Locale }) {
         </dd>
         <dt>{m.reserve.girl}</dt>
         <dd>{v.castName ?? m.reserve.freeShort}</dd>
+        {v.areaName && (
+          <>
+            <dt>{m.reserve.areaShort}</dt>
+            <dd>{v.areaName}</dd>
+          </>
+        )}
         <dt>{t.phone}</dt>
         <dd>{v.phoneMasked}</dd>
         {v.holdExpiresAt && (v.status === "hold_awaiting_call" || v.status === "calling") && (

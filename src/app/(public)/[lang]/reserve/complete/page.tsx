@@ -65,6 +65,12 @@ async function Complete({ locale }: { locale: Locale }) {
         <dd>
           {formatSlotLabel(v.startsAt, v.shop.dayCutoffHour, locale)}〜／{v.shop.name}／{v.castName ?? m.reserve.freeShort}
         </dd>
+        {v.areaName && (
+          <>
+            <dt>{m.reserve.areaShort}</dt>
+            <dd>{v.areaName}</dd>
+          </>
+        )}
         <dt>{m.reserve.total}</dt>
         <dd>{commonMessages[locale].yen(v.totalYen)}</dd>
         {v.holdExpiresAt && (

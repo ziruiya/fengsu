@@ -164,6 +164,34 @@ d("客人端预约与查询", () => {
     expect(mark("komaki", "14:00")).toBe("open");
   });
 
+  it("無店舗型：エリア未选时预览照样出合计（向导能前进），下单必须选エリア", async () => {
+    const date = nextDate();
+    await addShift("komaki", "mio", date, "12:00", "16:00");
+    await sql(`UPDATE shops SET business_type = 'dispatch' WHERE slug = 'komaki'`);
+    try {
+      const r = ref("komaki", "mio", date, "13:00"); // 留出派遣往返缓冲
+      const noArea = await previewBooking(r, sel("komaki", 60));
+      expect(noArea).toMatchObject({ ok: true });
+      const miss = await submitBooking(r, sel("komaki", 60), contact(), randomUUID());
+      expect(miss).toEqual({ ok: false, message: guestMessages.ja.errors.chooseArea });
+      const [area] = await sql<{ id: string }>(`SELECT id FROM shop_dispatch_areas WHERE shop_id = $1 ORDER BY sort LIMIT 1`, [s.shopIds.komaki]);
+      const withArea = await previewBooking(r, sel("komaki", 60, { dispatchAreaId: area.id }));
+      expect(withArea.ok).toBe(true);
+      const done = await submitBooking(r, sel("komaki", 60, { dispatchAreaId: area.id }), contact(), randomUUID());
+      expect(done.ok ? "ok" : done.message).toBe("ok");
+      if (!done.ok) throw new Error("unreachable");
+      // 派遣エリア要落到预约上（内核按它加往返缓冲）
+      const [row] = await sql<{ dispatch_area_id: string }>(`SELECT dispatch_area_id FROM bookings WHERE booking_no = $1`, [
+        Number(done.bookingRef.split("-")[0]),
+      ]);
+      expect(row.dispatch_area_id).toBe(area.id);
+      const found = await lookupBooking({ kind: "token", token: done.guestToken! });
+      expect(found.ok && found.view.areaName).toBeTruthy();
+    } finally {
+      await sql(`UPDATE shops SET business_type = 'store' WHERE slug = 'komaki'`);
+    }
+  });
+
   it("フリー：系统在能接这一格的女孩里自动分配；指名と組み合わせ不可", async () => {
     const date = nextDate();
     await addShift("gifu", "yui", date, "12:00", "18:00");

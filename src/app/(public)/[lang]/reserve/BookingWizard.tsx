@@ -339,6 +339,12 @@ export function BookingWizard({
             <dd>{ctx.shop.name}</dd>
             <dt>{t.girl}</dt>
             <dd>{ctx.cast ? ctx.cast.stageName : t.freeShort}</dd>
+            {ctx.dispatchAreas && (
+              <>
+                <dt>{t.areaShort}</dt>
+                <dd>{ctx.dispatchAreas.find((a) => a.id === sel.dispatchAreaId)?.name ?? "-"}</dd>
+              </>
+            )}
             <dt>{t.phone}</dt>
             <dd>{contact.phone}</dd>
             {contact.name && (

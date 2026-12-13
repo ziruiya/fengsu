@@ -178,13 +178,17 @@ export type PreviewResult =
   | { ok: true; lines: QuoteLine[]; totalYen: number; priceBookVersion: number }
   | { ok: false; message: string };
 
-function validateSelection(l: Loaded, s: Selection, locale: Locale): string | null {
+/**
+ * requireArea=false 只给预览用：無店舗型在向导第 3 步才选派遣エリア，之前的步骤也要能出合计、能「次へ」，
+ * 未选时合计不含エリア料金。下单（submitBooking）始终要求已选。
+ */
+function validateSelection(l: Loaded, s: Selection, locale: Locale, requireArea = true): string | null {
   const e = guestMessages[locale].errors;
   const course = l.ctx.courses.find((c) => c.courseId === s.courseId);
   if (!course) return e.chooseCourse;
   if (l.ctx.cast === null && s.nomination !== "free") return e.renominate;
   if (l.ctx.cast !== null && s.nomination === "free") return e.renominate;
-  if (l.ctx.dispatchAreas && !s.dispatchAreaId) return e.chooseArea;
+  if (requireArea && l.ctx.dispatchAreas && !s.dispatchAreaId) return e.chooseArea;
   if (!l.ctx.dispatchAreas && s.dispatchAreaId) return e.areaNotAllowed;
   if (l.candidates(course.minutes + s.extensionMinutes).length === 0) return e.courseTooLong;
   return null;
@@ -208,7 +212,7 @@ export async function previewBooking(ref: DraftRef, s: Selection, now = new Date
   const m = guestMessages[locale].errors;
   const r = await loadDraft(ref, now, locale);
   if (!r.ok) return { ok: false, message: m.draft[r.error] };
-  const invalid = validateSelection(r.loaded, s, locale);
+  const invalid = validateSelection(r.loaded, s, locale, false);
   if (invalid) return { ok: false, message: invalid };
   try {
     const q = quote(r.loaded.book, toQuoteInput(r.loaded, s));
@@ -339,6 +343,7 @@ export async function submitBooking(
             note: contact.note,
             priceQuoteId: q.id,
             idempotencyKey,
+            dispatchAreaId: s.dispatchAreaId,
           });
           await c.query("RELEASE SAVEPOINT try_cast");
           const [b] = (
@@ -387,6 +392,8 @@ export type GuestBookingView = {
   shop: { name: string; slug: string; phone: string; dayCutoffHour: number };
   /** null = フリー（おまかせ） */
   castName: string | null;
+  /** 無店舗型的派遣エリア；店舗型为 null */
+  areaName: string | null;
   startsAt: Date;
   endsAt: Date;
   lines: QuoteLine[];
@@ -412,6 +419,8 @@ type BookingRow = {
   shop_phone: string;
   day_cutoff_hour: number;
   stage_name: string;
+  area_name: string | null;
+  area_name_zh: string | null;
   nomination_code: NominationCode;
   lines: QuoteLine[];
   total_yen: number;
@@ -422,12 +431,14 @@ type BookingRow = {
 const VIEW_SQL = `
   SELECT b.id, b.booking_no, b.guest_pin, b.status, b.starts_at, b.ends_at, b.hold_expires_at, b.customer_phone,
          s.name AS shop_name, s.name_zh AS shop_name_zh, s.slug AS shop_slug, s.phone AS shop_phone, s.day_cutoff_hour, c.stage_name,
+         a.name AS area_name, a.name_zh AS area_name_zh,
          q.nomination_code, q.lines, q.total_yen, st.guest_cancel_cutoff_minutes AS cutoff, clock_timestamp() AS db_now
     FROM bookings b
     JOIN shops s ON s.id = b.shop_id
     JOIN casts c ON c.id = b.cast_id
     JOIN price_quotes q ON q.id = b.price_quote_id
-    JOIN booking_shop_settings st ON st.shop_id = b.shop_id`;
+    JOIN booking_shop_settings st ON st.shop_id = b.shop_id
+    LEFT JOIN shop_dispatch_areas a ON a.id = b.dispatch_area_id`;
 
 function toView(r: BookingRow, locale: Locale): GuestBookingView {
   const t = guestMessages[locale];
@@ -437,6 +448,7 @@ function toView(r: BookingRow, locale: Locale): GuestBookingView {
     statusLabel: t.status[r.status],
     shop: { name: l10n(r.shop_name, r.shop_name_zh, locale), slug: r.shop_slug, phone: r.shop_phone, dayCutoffHour: r.day_cutoff_hour },
     castName: r.nomination_code === "free" ? null : r.stage_name,
+    areaName: r.area_name === null ? null : l10n(r.area_name, r.area_name_zh, locale),
     startsAt: r.starts_at,
     endsAt: r.ends_at,
     lines: r.lines.map((l) => ({ ...l, label: lineLabel(l, locale) })),
