@@ -229,6 +229,8 @@ d("管理端・主数据录入", () => {
     profile_public: false,
     status: "active",
     sort: 0,
+    is_pickup: false,
+    pickup_sort: 0,
   });
 
   it("女孩档案：所属店店长/本部可登记；别店店长看不到；源氏名全连锁唯一；审计不留实名", async () => {

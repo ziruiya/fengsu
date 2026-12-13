@@ -28,6 +28,9 @@ export type ShopRow = {
   show_ouen_badge: boolean;
   area_slug: string | null;
   genre_slug: string | null;
+  /** 店舗コンセプト文（店舗页コンセプト区、管理端可編集） */
+  concept?: string | null;
+  concept_zh?: string | null;
   /** 其余中文列（NULL＝回退日文，docs/i18n.md §6） */
   genre_zh?: string | null;
   prefecture_zh?: string | null;
@@ -61,6 +64,8 @@ export type PublicShopView = {
   /** エリア着陆页 /area/<areaSlug>（null = 未设定） */
   areaSlug: string | null;
   genreSlug: string | null;
+  /** 店舗コンセプト文（未設定は null、区ごと出さない） */
+  concept: string | null;
 };
 
 export const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
@@ -99,13 +104,14 @@ export function toPublicShopView(shop: ShopRow, dispatchAreas: string[], locale:
     showOuenBadge: shop.show_ouen_badge,
     areaSlug: shop.area_slug,
     genreSlug: shop.genre_slug,
+    concept: l10n(shop.concept ?? null, shop.concept_zh, locale),
   };
 }
 
 const SHOP_COLUMNS = `s.id, s.corporation_id, s.slug, s.name, s.name_zh, s.genre, s.prefecture, s.city, s.area_label,
   s.phone, s.business_type, s.public_address, s.open_minute, s.close_minute, s.day_cutoff_hour,
   s.slot_minutes, s.accepting_reservations, s.is_public, s.show_ouen_badge, s.area_slug, s.genre_slug,
-  s.genre_zh, s.prefecture_zh, s.city_zh, s.area_label_zh, s.public_address_zh`;
+  s.genre_zh, s.prefecture_zh, s.city_zh, s.area_label_zh, s.public_address_zh, s.concept, s.concept_zh`;
 
 async function dispatchAreasByShop(shopIds: string[], locale: Locale = "ja"): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();

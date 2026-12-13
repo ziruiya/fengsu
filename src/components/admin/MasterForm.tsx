@@ -168,6 +168,7 @@ export function ShopProfileFields({
         <p className="text-xs text-gray-600">{s.businessTypeHelp}</p>
       </fieldset>
       <JaZh t={t} label={s.address} name="public_address" ja={p?.public_address} zh={p?.public_address_zh} max={200} />
+      <JaZh t={t} label={s.concept} name="concept" ja={p?.concept} zh={p?.concept_zh} max={1000} textarea />
       <div className="grid gap-2 sm:grid-cols-4">
         <Field label={s.open} help={t.hhmmHelp}>
           <input name="open" defaultValue={hhmm(p?.open_minute ?? 600)} required pattern="\d{1,2}:\d{2}" className={inputCls} />

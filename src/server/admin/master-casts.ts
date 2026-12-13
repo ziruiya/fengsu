@@ -81,6 +81,8 @@ export type CastProfile = {
   profile_public: boolean;
   status: "active" | "retired";
   sort: number;
+  is_pickup: boolean;
+  pickup_sort: number;
 };
 const PROFILE_COLS = [
   "legal_name",
@@ -100,6 +102,8 @@ const PROFILE_COLS = [
   "profile_public",
   "status",
   "sort",
+  "is_pickup",
+  "pickup_sort",
 ] as const satisfies readonly (keyof CastProfile)[];
 
 export type ContractView = {

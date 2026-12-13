@@ -53,6 +53,8 @@ export function CastProfileFields({ t, p }: { t: MasterMessages; p?: CastProfile
       />
       <div className="flex flex-wrap items-center gap-4">
         <Check label={c.profilePublic} name="profile_public" checked={p?.profile_public ?? false} />
+        <Check label={c.pickup} name="is_pickup" checked={p?.is_pickup ?? false} />
+        <Num label={c.pickupSort} name="pickup_sort" value={p?.pickup_sort ?? 0} />
         {p && (
           <label className="flex items-center gap-2 text-sm">
             {c.status}

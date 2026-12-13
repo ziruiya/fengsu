@@ -125,3 +125,20 @@ export async function getHomeShopCasts(shop: PublicShopView, now: Date, locale: 
   };
 }
 
+
+/**
+ * 店長推薦枠（ピックアップ）：is_pickup の女孩を pickup_sort 順に。
+ * 未設定の店では本日のカード先頭 4 件で代替（空枠を出さない）。
+ */
+export async function getPickupCasts(shop: PublicShopView, now: Date, locale: Locale = "ja"): Promise<ShopCastCard[]> {
+  const { cards } = await getShopCastCards(shop, now, locale);
+  const rows = await query<{ id: string }>(
+    `SELECT id FROM casts WHERE home_shop_id = $1 AND is_pickup AND profile_public ORDER BY pickup_sort, sort, stage_name`,
+    [shop.id],
+  );
+  const order = new Map(rows.map((r, i) => [r.id, i]));
+  const picked = cards
+    .filter((c) => order.has(c.castId))
+    .sort((a, b) => (order.get(a.castId) ?? 0) - (order.get(b.castId) ?? 0));
+  return picked.length > 0 ? picked.slice(0, 8) : cards.slice(0, 4);
+}

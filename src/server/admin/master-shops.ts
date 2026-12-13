@@ -34,6 +34,8 @@ export type ShopProfile = {
   business_type: BusinessType;
   public_address: string | null;
   public_address_zh: string | null;
+  concept: string | null;
+  concept_zh: string | null;
   open_minute: number;
   close_minute: number;
   day_cutoff_hour: number;
@@ -57,6 +59,8 @@ const PROFILE_COLS = [
   "business_type",
   "public_address",
   "public_address_zh",
+  "concept",
+  "concept_zh",
   "open_minute",
   "close_minute",
   "day_cutoff_hour",

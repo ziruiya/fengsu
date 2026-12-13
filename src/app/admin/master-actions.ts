@@ -104,6 +104,8 @@ function shopProfile(r: Reader): ShopProfile {
               throw invalid("business_type");
             })(),
     public_address: r.opt("public_address", "address_required", 200),
+    concept: r.opt("concept", "concept", 1000),
+    concept_zh: r.zh("concept_zh", 1000),
     public_address_zh: r.zh("public_address_zh"),
     open_minute: hm(r, "open"),
     close_minute: hm(r, "close"),
@@ -241,6 +243,8 @@ function castProfile(r: Reader): CastProfile {
     profile_public: r.bool("profile_public"),
     status: st,
     sort: r.int("sort", "sort") ?? 0,
+    is_pickup: r.bool("is_pickup"),
+    pickup_sort: r.int("pickup_sort", "sort") ?? 0,
   };
 }
 

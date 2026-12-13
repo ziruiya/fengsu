@@ -8,8 +8,8 @@
   --surface: #ffffff;
   --line: #e5e7eb;
   --muted: #4b5563;
-  --ink: #1d1620;
-  --gold: #b98a3e;
+  --ink: #181514;
+  --gold: #a97e46;
   --fuji: #5b4a80;
   --display-face: "Hiragino Mincho ProN", "Yu Mincho", serif;
 }
@@ -19,16 +19,17 @@
  * 只作用于公开页（.guest 包裹），管理端/女孩端仍用上面的默认值。
  */
 .guest {
-  --background: #f7f3f5;
-  --foreground: #241b26;
-  --accent: #9e1f45;
-  --accent-strong: #7f1736;
-  --surface: #ffffff;
-  --line: #e6dde3;
-  --muted: #6b5e6d;
-  --ink: #1d1620;
-  --gold: #b98a3e;
-  --fuji: #5b4a80;
+  /* 設計システム「夜刊式」（Dot 設計稿 2026-12-13 採用、docs/design-basis.md） */
+  --background: #f7f2ea;
+  --foreground: #271e1a;
+  --accent: #a23227;
+  --accent-strong: #82261d;
+  --surface: #fffcf6;
+  --line: #dccfc1;
+  --muted: #685a51;
+  --ink: #181514;
+  --gold: #a97e46;
+  --fuji: #7a394c;
   background: var(--background);
   color: var(--foreground);
 }
