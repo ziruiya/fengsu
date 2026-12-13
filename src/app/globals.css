@@ -279,3 +279,58 @@ body {
     transition: none;
   }
 }
+
+/* ===== 装修基盤（2026-12-13、設計基準 docs/design-basis.md） ===== */
+.guest {
+  --display-xl-face: var(--font-zen), var(--font-mincho), "Hiragino Mincho ProN", serif;
+}
+.guest:lang(zh-Hans) {
+  --display-xl-face: var(--font-serif-sc), "Songti SC", serif;
+}
+@theme inline {
+  --font-display-xl: var(--display-xl-face);
+}
+
+@layer components {
+  /* 店名特大タイポ（Bugatti 基準：写真とタイポだけが電圧） */
+  .g-hero-title {
+    font-family: var(--display-xl-face);
+    font-weight: 400;
+    letter-spacing: 0.14em;
+    line-height: 1.15;
+  }
+  /* 暗色バンド：墨地＋麻の葉纹样の極薄オーバーレイ */
+  .g-band-dark {
+    background-color: var(--ink);
+    background-image: url("/patterns/pattern-asanoha.svg");
+    background-size: 180px;
+    background-blend-mode: overlay;
+    color: #f3ecec;
+  }
+  /* 金の菱形ディバイダ（セクション区切り） */
+  .g-divider {
+    display: block;
+    width: 120px;
+    height: 10px;
+    margin-inline: auto;
+    background: url("/patterns/divider-diamond.svg") center / contain no-repeat;
+    opacity: 0.85;
+  }
+  /* 横流れティッカー（Animata marquee パターンの自前実装） */
+  .g-marquee {
+    display: flex;
+    gap: 0;
+    width: max-content;
+    animation: g-marquee 36s linear infinite;
+  }
+  .g-marquee:hover {
+    animation-play-state: paused;
+  }
+  @keyframes g-marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .g-marquee { animation: none; }
+  }
+}

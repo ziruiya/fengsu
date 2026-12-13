@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { Noto_Serif_SC, Shippori_Mincho } from "next/font/google";
+import { Noto_Serif_SC, Shippori_Mincho, Zen_Old_Mincho } from "next/font/google";
+import { SmoothScroll } from "@/components/guest/SmoothScroll";
 import { AgeGate } from "@/components/AgeGate";
 import { PublicLanguageLinks } from "@/components/LanguageSwitcher";
 import { HTML_LANG, LOCALES, type Locale } from "@/i18n/config";
@@ -15,6 +16,8 @@ import { localeOf, PUBLIC_PATH_HEADER } from "@/server/guest/locale";
 // CJK 字体按 unicode-range 分片，只下载页面用到的字，故不预加载。
 const mincho = Shippori_Mincho({ weight: ["600", "700"], subsets: ["latin"], variable: "--font-mincho", preload: false, display: "swap" });
 const serifSc = Noto_Serif_SC({ weight: ["600", "700"], subsets: ["latin"], variable: "--font-serif-sc", preload: false, display: "swap" });
+// 特大ディスプレイ見出し用（店舗ヒーローの店名タイポ等）。通常見出しは Shippori のまま。
+const zenMincho = Zen_Old_Mincho({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-zen", preload: false, display: "swap" });
 
 /** 两种语言的页面壳都在构建时预渲染（/ 与 /zh 各一套 URL，见 docs/i18n.md §4） */
 export function generateStaticParams() {
@@ -27,7 +30,7 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
   const t = m.layout;
   const ui = guestUiMessages[locale];
   return (
-    <div lang={HTML_LANG[locale]} className={`guest ${mincho.variable} ${serifSc.variable} flex min-h-full flex-1 flex-col`}>
+    <div lang={HTML_LANG[locale]} className={`guest ${mincho.variable} ${serifSc.variable} ${zenMincho.variable} flex min-h-full flex-1 flex-col`}>
       <header className="sticky top-0 z-30 bg-ink text-white">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-3 px-4">
           <Link href={localizedPath("/", locale)} className="min-w-0 leading-tight">
@@ -62,6 +65,7 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
       <Suspense fallback={null}>
         <AgeGate locale={locale} />
       </Suspense>
+      <SmoothScroll />
     </div>
   );
 }
