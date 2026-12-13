@@ -25,6 +25,11 @@ export async function runRetention(now?: Date): Promise<RetentionResult> {
       now ? [now] : [],
     );
     await c.query("DELETE FROM member_sessions WHERE expires_at < $1::timestamptz - interval '1 day'", [rows[0].r.as_of]);
+    await c.query(
+      `DELETE FROM booking_waitlist w USING shops s, effective_retention_policies p
+        WHERE w.shop_id = s.id AND p.corporation_id = s.corporation_id
+          AND w.starts_at < $1::timestamptz - make_interval(days => p.guest_pii_days)`, [rows[0].r.as_of],
+    );
     return rows[0].r;
   });
 }

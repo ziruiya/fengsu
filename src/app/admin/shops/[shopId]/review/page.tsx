@@ -1,3 +1,5 @@
+import { BookingReviewQueue } from "@/components/admin/BookingReviewQueue";
+import { canAccessShop } from "@/server/authz";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { requireShopAccess } from "@/lib/auth/session";
@@ -48,6 +50,9 @@ async function ReviewContent({ params, searchParams }: PageProps<"/admin/shops/[
       <h1 className="text-xl font-bold">{R.heading}</h1>
       <p className="text-xs text-gray-600">{R.help}</p>
 
+      {canAccessShop(user, scope, ["manager"]) && (
+        <BookingReviewQueue user={user} locale={locale} stage="shop" shop={scope} saved={(await searchParams).reviewSaved} />
+      )}
       <section className="space-y-3">
         <h2 className="font-bold">{R.queue(queue?.length ?? 0)}</h2>
         {!queue || queue.length === 0 ? (

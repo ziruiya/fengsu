@@ -1,3 +1,4 @@
+import { PublicReviews } from "@/components/guest/PublicReviews";
 import type { Metadata } from "next";
 import { Suspense, cache } from "react";
 import { notFound } from "next/navigation";
@@ -287,6 +288,8 @@ async function GirlContent({ params, searchParams }: Props) {
           </div>
         ))}
       </section>
+      <PublicReviews locale={locale} scope={{ castId: cast.castId }} path={href(`/girl/${cast.castId}`)} page={sp.reviews} date={date} />
+
     </article>
   );
 }

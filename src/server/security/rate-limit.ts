@@ -15,6 +15,7 @@ export const RATE_LIMITS = {
   loginPerClient: { bucket: "login_client", max: 30, windowSeconds: 15 * 60 },
   /** 客人端网上预约：同一来源 IP 1 小时最多提交 10 件 */
   bookingPerClient: { bucket: "booking_client", max: 10, windowSeconds: 60 * 60 },
+  waitlistPerClient: { bucket: "waitlist_client", max: 15, windowSeconds: 60 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 /** 同一电话号码同时有效的网上仮予約上限（防止一个号码占满时间表） */

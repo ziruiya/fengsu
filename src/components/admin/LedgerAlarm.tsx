@@ -9,6 +9,7 @@ type Feed = {
   awaiting: number;
   overdueFirstCall: number;
   nearDeadline: number;
+  waitlistVersion: string;
 };
 
 const POLL_MS = 10_000;
@@ -29,15 +30,18 @@ export function LedgerAlarm({
   feedUrl,
   initialCursor,
   initialAwaiting,
+  initialWaitlistVersion,
   labels,
 }: {
   feedUrl: string;
   initialCursor: number;
   initialAwaiting: number;
+  initialWaitlistVersion: string;
   labels: LedgerAlarmLabels;
 }) {
   const router = useRouter();
   const cursor = useRef(initialCursor);
+  const waitlistVersion = useRef(initialWaitlistVersion);
   const audio = useRef<AudioContext | null>(null);
   const warned = useRef({ overdue: 0, near: 0 });
   const [soundOn, setSoundOn] = useState(false);
@@ -56,7 +60,8 @@ export function LedgerAlarm({
         const res = await fetch(`${feedUrl}?since=${cursor.current}`, { cache: "no-store" });
         if (!res.ok || stopped) return;
         const feed = (await res.json()) as Feed;
-        const changed = feed.cursor !== cursor.current;
+        const changed = feed.cursor !== cursor.current || feed.waitlistVersion !== waitlistVersion.current;
+        waitlistVersion.current = feed.waitlistVersion;
         cursor.current = feed.cursor;
         setAwaiting(feed.awaiting);
         let ring = false;

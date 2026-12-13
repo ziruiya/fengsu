@@ -1,3 +1,4 @@
+import { listWaitlistTasks, waitlistTaskVersion } from "@/server/guest/waitlist";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getShopById } from "@/server/shops";
 import { canAccessShop } from "@/server/authz";
@@ -15,6 +16,7 @@ export async function GET(request: Request, ctx: RouteContext<"/admin/shops/[sho
   await sweepExpiredHolds();
   const raw = new URL(request.url).searchParams.get("since");
   const since = raw && /^\d{1,18}$/.test(raw) ? Number(raw) : null;
-  const feed = await getLedgerFeed(user, shopScope(shop), since);
-  return Response.json(feed, { headers: { "Cache-Control": "no-store" } });
+  const scope = shopScope(shop);
+  const [feed, tasks] = await Promise.all([getLedgerFeed(user, scope, since), listWaitlistTasks(user, scope)]);
+  return Response.json({ ...feed, waitlistVersion: waitlistTaskVersion(tasks) }, { headers: { "Cache-Control": "no-store" } });
 }

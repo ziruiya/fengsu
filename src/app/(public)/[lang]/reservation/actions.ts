@@ -1,7 +1,9 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { cancelBooking, clientKeyOf, lookupBooking, type Credential, type GuestBookingView } from "@/server/guest/booking";
+import { cancelBooking, clientKeyOf, findByCredential, lookupBooking, type Credential, type GuestBookingView } from "@/server/guest/booking";
+import { getPool } from "@/server/db";
+import { reviewDimensions, reviewStatus, type ReviewState } from "@/server/guest/reviews";
 import { parseBookingRef, parseLast4 } from "@/lib/guest-booking";
 import { readGuestTokens } from "@/lib/guest-cookie";
 import { clientIp } from "@/lib/request-meta";
@@ -14,7 +16,7 @@ const localeOf = (formData: FormData): Locale => {
   return isLocale(v) ? v : "ja";
 };
 
-export type LookupState = { view?: GuestBookingView; error?: string; ref?: string; last4?: string; notice?: string } | undefined;
+export type LookupState = { view?: GuestBookingView; error?: string; ref?: string; last4?: string; notice?: string; review?: ReviewState | null; dimensions?: Awaited<ReturnType<typeof reviewDimensions>> } | undefined;
 
 /** 限流用的来源：可信反向代理追加的客户端 IP（见 src/lib/request-meta.ts） */
 async function clientKey() {
@@ -45,9 +47,11 @@ export async function lookupAction(_prev: LookupState, formData: FormData): Prom
     const again = await lookupBooking(cred, locale);
     return { error: c.message, view: again.ok ? again.view : undefined, ref, last4 };
   }
-  const r = await lookupBooking(cred, locale);
+  const r = await findByCredential(getPool(), cred, false, locale);
   if (!r.ok) return { error: r.error === "locked" ? t.errors.locked : t.errors.notFound, ref, last4 };
-  return { view: r.view, ref, last4 };
+  if (r.view.status !== "completed") return { view: r.view, ref, last4 };
+  const review = await reviewStatus(r.id);
+  return { view: r.view, ref, last4, review, dimensions: review ? undefined : await reviewDimensions(locale) };
 }
 
 /** 本机（cookie 凭证）预约的取消 */

@@ -523,12 +523,12 @@ async function isLocked(db: Pick<PoolClient, "query">, bookingNo: number, client
 }
 
 /** 按凭证找预约（forUpdate 时锁行）。予約番号凭证会先查限流、失败记一次。 */
-async function findByCredential(
+export async function findByCredential(
   db: Pick<PoolClient, "query">,
   cred: Credential,
   forUpdate: boolean,
   locale: Locale,
-): Promise<LookupResult & { id?: string }> {
+): Promise<(Extract<LookupResult, { ok: true }> & { id: string }) | Extract<LookupResult, { ok: false }>> {
   const lock = forUpdate ? " FOR UPDATE OF b" : "";
   if (cred.kind === "token") {
     const { rows } = await db.query<BookingRow>(`${VIEW_SQL} WHERE b.guest_token_hash = $1${lock}`, [hashGuestToken(cred.token)]);
