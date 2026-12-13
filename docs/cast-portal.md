@@ -42,7 +42,20 @@
 | FS103 | `already_declined` | 已辞退过 |
 | FS104 | `bad_resume_time` | 自动恢复时刻不在未来 |
 
-## 6. 一期未做 / 待接入
+## 6. 手机应用（PWA）与应用内提醒
+
+- **安装**：`/cast/manifest.webmanifest`（scope `/cast`，名称随语言 Cookie），图标 `public/cast/icon-*.png`（`node scripts/make-cast-icons.mjs` 生成）。Android/Chrome 出「ホーム画面に追加」按钮；iPhone 显示「共有 → ホーム画面に追加」提示（可关闭）。
+- **Service Worker** `public/cast-sw.js`（scope `/cast`）。缓存方针——个人信息尽量不落到手机上：
+  - 只缓存「出勤表」页（`/cast/schedule`），离线时显示最后一次在线打开的内容，并在顶部提示离线；
+  - 今日任务、報酬、プロフ、`/cast/alerts` 一律不缓存，离线时显示双语离线页 `public/cast/offline.html`；
+  - `/_next/static` 与图标缓存；
+  - 会话失效被转到 `/login` 时清空页面缓存；登录页加载时（退出登录、换人、会话过期）也清空页面缓存与提醒记录（`ClearCastData`）。
+- **应用内提醒**（不接付费推送服务）：`CastPwa` 在页面/应用打开期间每分钟（回到前台时立即）请求 `/cast/alerts`，
+  拿到今后 14 天的确定任务 id 与待回答的応援班次（`getMyAlertState`，无客人信息），与本机记住的 id 比较，新出现的显示提示条；
+  本人允许通知后同时弹系统通知（经 Service Worker 的 `showNotification`，点开回到今日页）。应用图标角标显示待回答応援数（支持的系统）。
+  首次打开只记住现状不提醒。应用完全关闭时收不到提醒——要做到需推送服务（二期再议）。
+
+## 7. 一期未做 / 待接入
 
 - 日记（写メ日記）：后端尚无投稿类型（`content_submissions.kind` 只有 profile/photo），待后端加类型后再接画面。
 - 资料修改只覆盖日文列；中文资料（`catch_copy_zh` 等）目前由管理端录入。

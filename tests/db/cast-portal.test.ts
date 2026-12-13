@@ -8,6 +8,7 @@ import { approveShift, decideShiftCancel, listOpenFollowups } from "@/server/dis
 import { getCastFreeRanges } from "@/server/dispatch/availability";
 import {
   declineMyTask,
+  getMyAlertState,
   getPauseState,
   listMyNotices,
   listMySchedule,
@@ -275,6 +276,29 @@ d("女孩端", () => {
         { id: staff("nagoya"), role: "staff", source: "phone" },
       );
       await expect(tx((c) => declineMyTask(c, aoi, done.bookingId, "health", null))).rejects.toMatchObject({ code: "not_declinable" });
+    });
+
+    it("应用内提醒：只回本人的确定任务与待回答的応援（无客人信息）；辞退的、别人的不出现", async () => {
+      const date = nextDate();
+      const now = at(date, "10:00");
+      const ouen = await tx((c) => requestMyShift(c, aoi, { shopId: s.shopIds.nagoya, businessDate: date, start: "19:00", end: "25:00" }));
+      let st = await getMyAlertState(aoi.castId, now);
+      expect(st.ouenPending.map((x) => x.shiftId)).toContain(ouen.shiftId);
+
+      await tx((c) => approveShift(c, ouen.shiftId, manager("nagoya")));
+      await tx((c) => approveShift(c, ouen.shiftId, manager("komaki")));
+      await tx((c) => respondMyOuen(c, aoi, ouen.shiftId, "acknowledged", null));
+      const kept = await phoneOrder("nagoya", aoi.castId, date, "20:00");
+      const declined = await phoneOrder("nagoya", aoi.castId, date, "22:00");
+      await tx((c) => declineMyTask(c, aoi, declined.bookingId, "health", null));
+
+      st = await getMyAlertState(aoi.castId, now);
+      expect(st.ouenPending.map((x) => x.shiftId)).not.toContain(ouen.shiftId);
+      const ids = st.tasks.map((x) => x.bookingId);
+      expect(ids).toContain(kept.bookingId);
+      expect(ids).not.toContain(declined.bookingId);
+      expect(Object.keys(st.tasks[0]).sort()).toEqual(["bookingId", "startsAt"]);
+      expect((await getMyAlertState(hinata.castId, now)).tasks.map((x) => x.bookingId)).not.toContain(kept.bookingId);
     });
   });
 });

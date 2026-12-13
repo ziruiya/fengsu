@@ -429,3 +429,37 @@ export async function getMyProfile(castId: string): Promise<MyProfile | null> {
   if (!r) return null;
   return { stageName: r.stage_name, age: r.age, heightCm: r.height_cm, catchCopy: r.catch_copy, profilePublic: r.profile_public };
 }
+
+// ───────────── 应用内提醒（女孩端 PWA；不接推送服务，页面打开时轮询） ─────────────
+
+export type MyAlertState = {
+  /** 今后 14 天内已确定的任务（只有 id 与时刻，无客人信息） */
+  tasks: { bookingId: string; startsAt: Date }[];
+  /** 等待本人回答的応援班次 */
+  ouenPending: { shiftId: string; from: Date }[];
+};
+
+/** 提醒用的最小数据：客户端拿 id 集合与上次比较，新出现的就提醒。 */
+export async function getMyAlertState(castId: string, now = new Date()): Promise<MyAlertState> {
+  const [tasks, ouen] = await Promise.all([
+    query<{ id: string; starts_at: Date }>(
+      `SELECT b.id, b.starts_at FROM bookings b
+        WHERE b.cast_id = $1 AND b.status = ANY($2::booking_status[])
+          AND b.ends_at > $3 AND b.starts_at < $3 + interval '14 days'
+          AND NOT EXISTS (SELECT 1 FROM cast_task_declines d WHERE d.booking_id = b.id)
+        ORDER BY b.starts_at LIMIT 100`,
+      [castId, ["confirmed", "dispatched"], now],
+    ),
+    query<{ id: string; starts_at: Date }>(
+      `SELECT sh.id, lower(sh.period) AS starts_at FROM shifts sh
+        WHERE sh.cast_id = $1 AND sh.cast_response = 'pending' AND sh.status IN ('requested', 'confirmed')
+          AND upper(sh.period) > $2
+        ORDER BY lower(sh.period) LIMIT 50`,
+      [castId, now],
+    ),
+  ]);
+  return {
+    tasks: tasks.map((r) => ({ bookingId: r.id, startsAt: r.starts_at })),
+    ouenPending: ouen.map((r) => ({ shiftId: r.id, from: r.starts_at })),
+  };
+}

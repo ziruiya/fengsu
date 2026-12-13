@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
       { source: "/cast/:path*", headers: PRIVATE_AREA_HEADERS },
       { source: "/cast", headers: PRIVATE_AREA_HEADERS },
       { source: "/login", headers: PRIVATE_AREA_HEADERS },
+      // 女孩端 Service Worker：每次都向服务器确认新版本
+      { source: "/cast-sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
   },
   cacheComponents: true,

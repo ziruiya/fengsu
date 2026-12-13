@@ -5,6 +5,7 @@ import { HTML_LANG } from "@/i18n/config";
 import { getLocale } from "@/i18n/server";
 import { authMessages } from "@/i18n/messages/auth";
 import { LoginForm } from "./LoginForm";
+import { ClearCastData } from "@/app/cast/CastPwa";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: authMessages[await getLocale()].title };
@@ -25,6 +26,7 @@ async function LoginContent({ searchParams }: { searchParams: PageProps<"/login"
   const t = authMessages[locale];
   return (
     <div lang={HTML_LANG[locale]}>
+      <ClearCastData />
       <div className="mb-4 flex justify-end">
         <LanguageSwitcher locale={locale} />
       </div>

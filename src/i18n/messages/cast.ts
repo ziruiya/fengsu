@@ -170,6 +170,21 @@ export const castMessages = defineMessages({
       },
     },
 
+    pwa: {
+      appName: "キャスト画面",
+      appShortName: "キャスト",
+      appDescription: "出勤表・今日の予約・報酬明細",
+      offline: "オフラインです。表示は最後に開いたときの内容です（今日の予約・報酬は保存していません）。",
+      install: "ホーム画面に追加",
+      iosHint: "iPhone は共有ボタン →「ホーム画面に追加」でアプリとして使えます。",
+      dismiss: "閉じる",
+      enableNotify: "新しい予約のお知らせをオンにする",
+      notifyBlocked: "通知がブロックされています。端末の設定から許可してください。",
+      newTask: "新しい予約が入りました：{when}",
+      newOuen: "応援出勤の確認をお願いします：{when}",
+      notifyTitle: "キャスト画面",
+      open: "確認する",
+    },
     profile: {
       currentTitle: "いまの公開プロフィール",
       published: "公開中",
@@ -402,6 +417,21 @@ export const castMessages = defineMessages({
       },
     },
 
+    pwa: {
+      appName: "女孩端",
+      appShortName: "女孩端",
+      appDescription: "出勤表、今日预约、报酬明细",
+      offline: "当前离线。显示的是最后一次打开时的内容（今日预约和报酬不会保存）。",
+      install: "添加到主屏幕",
+      iosHint: "iPhone 可点分享按钮 →「添加到主屏幕」，当作应用使用。",
+      dismiss: "关闭",
+      enableNotify: "开启新预约提醒",
+      notifyBlocked: "通知已被屏蔽，请在手机设置里允许。",
+      newTask: "有新的预约：{when}",
+      newOuen: "请确认应援出勤：{when}",
+      notifyTitle: "女孩端",
+      open: "去确认",
+    },
     profile: {
       currentTitle: "当前公开的资料",
       published: "公开中",

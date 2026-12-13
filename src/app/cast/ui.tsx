@@ -4,6 +4,7 @@ import { SignedInBar } from "@/components/SignedInBar";
 import type { SessionUser } from "@/server/authz";
 import { HTML_LANG, type Locale } from "@/i18n/config";
 import { castMessages } from "@/i18n/messages/cast";
+import { CastPwa } from "./CastPwa";
 
 /** 女孩端共通外框：登录条（含语言切换） + 页签（今日 / 出勤 / 報酬 / プロフ） + 操作结果提示 */
 export function CastFrame({
@@ -47,6 +48,7 @@ export function CastFrame({
         </ul>
       </nav>
       <main className="mx-auto w-full max-w-xl flex-1 space-y-6 px-4 py-5">
+        {user.castId && <CastPwa castId={user.castId} lang={HTML_LANG[locale]} t={t.pwa} />}
         <ResultBanner locale={locale} result={result} />
         {children}
       </main>
