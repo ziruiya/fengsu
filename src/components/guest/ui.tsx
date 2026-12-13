@@ -104,7 +104,7 @@ export function CastCard({
 }) {
   const href = localizedPath(`/girl/${card.castId}`, locale);
   return (
-    <li className="g-card relative flex flex-col overflow-hidden" data-cast={card.castId}>
+    <li className="relative flex flex-col" data-cast={card.castId}>
       <div className="relative">
         {card.photo ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -113,7 +113,7 @@ export function CastCard({
             srcSet={card.photo.srcSet}
             sizes="(min-width: 640px) 33vw, 50vw"
             loading="lazy"
-            className="aspect-[3/4] w-full object-cover"
+            className="aspect-[3/4] w-full rounded-[2px] object-cover"
             alt={card.photo.caption ?? `${card.stageName}（${shopName}）`}
           />
         ) : (
@@ -124,14 +124,14 @@ export function CastCard({
           {showOuenBadge && card.ouenHere && <OuenBadge locale={locale} />}
         </div>
         {card.isNew && (
-          <span className="absolute top-2 right-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">
+          <span className="absolute top-2 right-2 rounded-[2px] bg-accent px-2 py-0.5 text-[11px] font-bold text-white">
             {guestMessages[locale].badge.newcomer}
           </span>
         )}
       </div>
-      <div className="min-w-0 space-y-0.5 p-2.5 text-sm leading-snug">
+      <div className="min-w-0 space-y-0.5 p-0 pt-2 text-sm leading-snug">
         {/* 整张卡可点：链接的伪元素铺满卡片，读屏仍只读到一个链接 */}
-        <Link href={href} className="block py-0.5 font-display text-lg font-bold after:absolute after:inset-0 after:content-['']">
+        <Link href={href} className="block py-0.5 font-display text-[17px] leading-6 font-bold after:absolute after:inset-0 after:content-['']">
           {card.stageName}
           <span className="ml-1 font-sans text-xs font-normal text-muted">({card.age})</span>
         </Link>

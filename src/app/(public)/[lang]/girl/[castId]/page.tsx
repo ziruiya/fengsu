@@ -22,6 +22,7 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { CastPriceTable } from "@/components/PriceTable";
 import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, JsonLd, Loading, OuenBadge } from "@/components/guest/ui";
 import { CastTimetable } from "@/components/guest/Timetable";
+import { CastGallery } from "@/components/guest/girl/CastGallery";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { memberMessages } from "@/i18n/messages/member";
 import { favoriteAction } from "../../member/actions";
@@ -167,7 +168,7 @@ async function GirlContent({ params, searchParams }: Props) {
               {badge}
             </span>
           )}
-          <h1 className="text-3xl leading-tight font-bold">
+          <h1 className="font-display text-[34px] leading-[42px] font-bold">
             {cast.stageName}
             <span className="ml-2 font-sans text-base font-normal text-muted">({cast.age})</span>
           </h1>
@@ -192,23 +193,7 @@ async function GirlContent({ params, searchParams }: Props) {
       </header>
       {photos.length > 1 && (
         <section aria-label={t.photos}>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {photos.slice(1).map((p, i) => (
-              <li key={p.id}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={p.src}
-                  srcSet={p.srcSet}
-                  sizes="(min-width: 640px) 33vw, 50vw"
-                  width={p.width}
-                  height={p.height}
-                  alt={p.caption ?? t.photoAlt(cast.stageName, i + 2)}
-                  loading="lazy"
-                  className="aspect-[3/4] w-full rounded-lg object-cover"
-                />
-              </li>
-            ))}
-          </ul>
+          <CastGallery photos={photos.slice(1)} altPrefix={cast.stageName} locale={locale} photoIndexOffset={2} />
         </section>
       )}
 

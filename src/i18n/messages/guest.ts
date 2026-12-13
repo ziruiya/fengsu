@@ -177,6 +177,10 @@ export const guestMessages = defineMessages({
       closedToday: "本日の受付終了",
       photos: "写真",
       photoAlt: (name: string, n: number) => `${name}の写真 ${n}`,
+      galleryClose: "閉じる",
+      galleryPrev: "前の写真",
+      galleryNext: "次の写真",
+      galleryCount: (n: number, total: number) => `${n} / ${total}`,
     },
     badge: {
       newcomer: "新人",
@@ -520,6 +524,10 @@ export const guestMessages = defineMessages({
       closedToday: "今日受理结束",
       photos: "照片",
       photoAlt: (name: string, n: number) => `${name}的照片 ${n}`,
+      galleryClose: "关闭",
+      galleryPrev: "上一张照片",
+      galleryNext: "下一张照片",
+      galleryCount: (n: number, total: number) => `${n} / ${total}`,
     },
     badge: {
       newcomer: "新人",
