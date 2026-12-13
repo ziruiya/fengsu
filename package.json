@@ -21,7 +21,8 @@
     "ops:restore-drill": "bash scripts/ops/restore-drill.sh",
     "env:check": "tsx --env-file-if-exists=.env scripts/ops/env-check.ts",
     "e2e": "playwright test",
-    "seo:check": "tsx scripts/seo-check.ts"
+    "seo:check": "tsx scripts/seo-check.ts",
+    "demo:customers": "tsx --conditions=react-server --env-file-if-exists=.env scripts/demo-customers.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
