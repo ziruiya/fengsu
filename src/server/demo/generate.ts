@@ -149,6 +149,7 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
   const daysAhead = opts.daysAhead ?? 7;
   const now = opts.now ?? new Date();
   const r = rng(opts.seed ?? 20261212);
+  const venues = rng((opts.seed ?? 20261212) ^ 0x56454e55);
   const passwordHash = await hashPassword(DEV_PASSWORD);
   const slugs = Object.keys(base.shopIds);
 
@@ -342,13 +343,18 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
       const token = createHash("sha256").update(randomBytes(32)).digest();
       const holdDeadline = new Date(Math.min(createdAt.getTime() + 20 * MIN, start.getTime() - s.prep * MIN));
       await setActor(channel === "web" ? null : s.staffId, channel === "web" ? "guest" : "staff", channel);
+      const venueKind = channel === "walk_in" ? null : venues.weighted([
+        ["hotel", 70], ["home", 20], ["other", 10],
+      ]);
+      const venueName = venueKind === "hotel" ? `架空ホテル ${venues.int(1, 99)}` : null;
+      const venueAddress = venueKind ? `架空町デモ区画 ${venues.int(1, 99)}` : null;
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO bookings (shop_id, cast_id, home_shop_id, channel, status, starts_at, ends_at, pre_buffer, post_buffer,
                                occupied, hold_expires_at, customer_phone, customer_phone_last4, customer_name,
-                               guest_token_hash, price_quote_id, created_at)
+                               guest_token_hash, price_quote_id, created_at, venue_kind, venue_name, venue_address)
          VALUES ($1, $2, $3, $4, 'hold_awaiting_call', $5, $6, make_interval(mins => $7), make_interval(mins => $8),
                  tstzrange($5::timestamptz - make_interval(mins => $7), $6::timestamptz + make_interval(mins => $8), '[)'),
-                 $9, $10, right($10, 4), $11, $12, $13, $14)
+                 $9, $10, right($10, 4), $11, $12, $13, $14, $15, $16, $17)
          RETURNING id`,
         [
           s.id,
@@ -365,6 +371,9 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
           token,
           q.id,
           createdAt,
+          venueKind,
+          venueName,
+          venueAddress,
         ],
       );
       const id = rows[0].id;
@@ -523,12 +532,12 @@ async function replicateHistory(
     const ins = await client.query(
       `INSERT INTO bookings (id, shop_id, cast_id, home_shop_id, dispatch_area_id, channel, status, starts_at, ends_at,
                              pre_buffer, post_buffer, occupied, hold_expires_at, customer_phone, customer_phone_last4,
-                             customer_name, guest_token_hash, price_quote_id, created_at)
+                             customer_name, guest_token_hash, price_quote_id, created_at, venue_kind, venue_name, venue_address)
        SELECT m.dst, b.shop_id, b.cast_id, b.home_shop_id, b.dispatch_area_id, b.channel, 'hold_awaiting_call',
               b.starts_at - $1::interval, b.ends_at - $1::interval, b.pre_buffer, b.post_buffer,
               tstzrange(b.starts_at - $1::interval - b.pre_buffer, b.ends_at - $1::interval + b.post_buffer, '[)'),
               b.hold_expires_at - $1::interval, b.customer_phone, b.customer_phone_last4, b.customer_name,
-              b.guest_token_hash, m.dst_q, b.created_at - $1::interval
+              b.guest_token_hash, m.dst_q, b.created_at - $1::interval, b.venue_kind, b.venue_name, b.venue_address
          FROM bookings b JOIN demo_map m ON m.src = b.id`,
       [shift],
     );

@@ -21,7 +21,7 @@ const SEED_ZH: Record<string, string> = {
   テスト小牧店: "测试小牧店",
   テスト岐阜店: "测试岐阜店",
   テスト名古屋店: "测试名古屋店",
-  "店舗型（業種未定・テスト）": "店铺型（业种未定／测试）",
+  "デリヘル（テスト）": "派遣型（测试）",
   愛知県: "爱知县",
   岐阜県: "岐阜县",
   "愛知県小牧市（架空の住所・テスト用）": "爱知县小牧市（虚构地址／测试用）",
@@ -88,7 +88,7 @@ export const PILOT_SHOPS: ShopSeed[] = [
   {
     slug: "komaki",
     name: "テスト小牧店",
-    genre: "店舗型（業種未定・テスト）",
+    genre: "デリヘル（テスト）",
     prefecture: "愛知県",
     city: "小牧市",
     areaLabel: "小牧",
@@ -126,7 +126,7 @@ export const PILOT_SHOPS: ShopSeed[] = [
   {
     slug: "gifu",
     name: "テスト岐阜店",
-    genre: "店舗型（業種未定・テスト）",
+    genre: "デリヘル（テスト）",
     prefecture: "岐阜県",
     city: "岐阜市",
     areaLabel: "岐阜",
@@ -165,7 +165,7 @@ export const PILOT_SHOPS: ShopSeed[] = [
   {
     slug: "nagoya",
     name: "テスト名古屋店",
-    genre: "店舗型（業種未定・テスト）",
+    genre: "デリヘル（テスト）",
     prefecture: "愛知県",
     city: "名古屋市",
     areaLabel: "名古屋",
@@ -302,7 +302,7 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
       `INSERT INTO shops (corporation_id, slug, name, genre, prefecture, city, area_label, phone,
                           business_type, public_address, open_minute, close_minute, is_public,
                           name_zh, genre_zh, prefecture_zh, city_zh, area_label_zh, public_address_zh)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'store',$9,$10,$11,true,$12,$13,$14,$15,$16,$17) RETURNING id`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'dispatch',$9,$10,$11,true,$12,$13,$14,$15,$16,$17) RETURNING id`,
       [
         corporationId,
         s.slug,
