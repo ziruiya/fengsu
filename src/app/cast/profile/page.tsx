@@ -5,6 +5,9 @@ import { requireCast } from "@/lib/auth/session";
 import { getMyProfile, type MyProfile } from "@/server/cast/portal";
 import { listMySubmissions, type MySubmission } from "@/server/content/submissions";
 import { formatTokyo } from "@/lib/time/tokyo";
+import { videoLimits } from "@/server/media/video";
+import { videoMessages } from "@/i18n/messages/video";
+import { VideoUpload } from "./VideoUpload";
 import { getLocale } from "@/i18n/server";
 import { castMessages, type CastMessages } from "@/i18n/messages/cast";
 import { Badge, CastFrame, pickResult } from "../ui";
@@ -33,6 +36,7 @@ async function ProfileContent({ searchParams }: { searchParams: PageProps<"/cast
   const [profile, submissions] = await Promise.all([getMyProfile(user.castId), listMySubmissions(user)]);
   if (!profile) notFound();
 
+  const limits = videoLimits();
   return (
     <CastFrame user={user} locale={locale} current="profile" result={pickResult(await searchParams)}>
       <CurrentProfile t={t} profile={profile} />
@@ -93,6 +97,8 @@ async function ProfileContent({ searchParams }: { searchParams: PageProps<"/cast
         </form>
       </section>
 
+      <VideoUpload locale={locale} maxBytes={limits.bytes} maxSeconds={limits.seconds} />
+
       <section aria-labelledby="history">
         <h2 id="history" className="font-bold">
           {t.historyTitle}
@@ -102,7 +108,7 @@ async function ProfileContent({ searchParams }: { searchParams: PageProps<"/cast
         ) : (
           <ul className="mt-2 divide-y rounded border bg-white">
             {submissions.map((x) => (
-              <SubmissionItem key={x.id} tc={tc} item={x} />
+              <SubmissionItem key={x.id} tc={tc} item={x} videoLabel={videoMessages[locale].title} />
             ))}
           </ul>
         )}
@@ -147,7 +153,7 @@ function Consent({ name, text }: { name: string; text: string }) {
 
 const STATUS_TONE = { pending: "warn", approved: "ok", rejected: "muted", withdrawn: "muted", taken_down: "muted" } as const;
 
-function SubmissionItem({ tc, item: x }: { tc: CastMessages; item: MySubmission }) {
+function SubmissionItem({ tc, item: x, videoLabel }: { tc: CastMessages; item: MySubmission; videoLabel: string }) {
   const t = tc.profile;
   const statusLabel = x.kind === "profile" && x.status === "approved" ? t.profileApproved : t.status[x.status];
   const changes: [string, string][] = x.profile
@@ -162,14 +168,17 @@ function SubmissionItem({ tc, item: x }: { tc: CastMessages; item: MySubmission 
     : [];
   return (
     <li className="flex gap-3 px-3 py-3 text-sm">
-      {x.previewUrl && (
+      {x.previewUrl && x.kind === "video" && (
+        <video src={x.previewUrl} controls preload="none" aria-label={videoLabel} className="w-36 self-start rounded bg-black" />
+      )}
+      {x.previewUrl && x.kind === "photo" && (
         // 预览走鉴权路由（本人/审核人以外 404），不经 next/image 的公开优化缓存
         // eslint-disable-next-line @next/next/no-img-element
         <img src={x.previewUrl} alt={t.previewAlt} className="h-20 w-20 shrink-0 rounded object-cover" loading="lazy" />
       )}
       <div className="min-w-0 flex-1 space-y-1">
         <p>
-          <span className="font-bold">{x.kind === "photo" ? t.kindPhoto : t.kindProfile}</span>
+          <span className="font-bold">{x.kind === "video" ? videoLabel : x.kind === "photo" ? t.kindPhoto : t.kindProfile}</span>
           <Badge tone={STATUS_TONE[x.status]}>{statusLabel}</Badge>
           <span className="ml-2 text-xs text-gray-500">{t.submittedAt(formatTokyo(x.submittedAt))}</span>
         </p>
@@ -191,7 +200,7 @@ function SubmissionItem({ tc, item: x }: { tc: CastMessages; item: MySubmission 
             <button className="text-xs text-gray-700 underline">{t.withdraw}</button>
           </form>
         )}
-        {x.status === "approved" && x.kind === "photo" && (
+        {x.status === "approved" && x.kind !== "profile" && (
           <details className="text-xs">
             <summary className="cursor-pointer text-red-700 underline">{t.withdrawConsent}</summary>
             <form action={withdrawSubmissionAction} className="mt-2 space-y-2 rounded border border-red-200 bg-red-50 p-2">

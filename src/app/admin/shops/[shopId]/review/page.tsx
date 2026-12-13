@@ -4,7 +4,8 @@ import { requireShopAccess } from "@/lib/auth/session";
 import { formatTokyo } from "@/lib/time/tokyo";
 import { AdminShell, Flash, Loading, StatusBadge } from "@/components/admin/AdminShell";
 import { shopScope } from "@/server/admin/ledger";
-import { listPublishedPhotos, listReviewQueue, type ReviewItem } from "@/server/content/submissions";
+import { listPublishedPhotos, listPublishedVideos, listReviewQueue, type ReviewItem } from "@/server/content/submissions";
+import { videoMessages } from "@/i18n/messages/video";
 import { getLocale } from "@/i18n/server";
 import { adminMessages, type AdminMessages } from "@/i18n/messages/admin";
 import { readFlash } from "../flash";
@@ -34,7 +35,10 @@ async function ReviewContent({ params, searchParams }: PageProps<"/admin/shops/[
   const R = t.review;
   const { ok, err } = await readFlash(searchParams);
   const scope = shopScope(shop);
-  const [queue, published] = await Promise.all([listReviewQueue(user, scope), listPublishedPhotos(user, scope)]);
+  const V = videoMessages[locale];
+  const [queue, published, videos] = await Promise.all([
+    listReviewQueue(user, scope), listPublishedPhotos(user, scope), listPublishedVideos(user, scope),
+  ]);
   const hidden = (id: string) => (
     <>
       <input type="hidden" name="shopId" value={shop.id} />
@@ -53,7 +57,7 @@ async function ReviewContent({ params, searchParams }: PageProps<"/admin/shops/[
         {!queue || queue.length === 0 ? (
           <p className="rounded border border-dashed p-3 text-sm text-gray-400">{R.queueNone}</p>
         ) : (
-          queue.map((item) => <QueueItem key={item.id} item={item} t={t} hidden={hidden(item.id)} />)
+          queue.map((item) => <QueueItem key={item.id} item={item} t={t} video={V} hidden={hidden(item.id)} />)
         )}
       </section>
 
@@ -86,16 +90,34 @@ async function ReviewContent({ params, searchParams }: PageProps<"/admin/shops/[
           </ul>
         )}
       </section>
+      {videos && videos.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-bold">{V.published(videos.length)}</h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {videos.map((v) => (
+              <li key={v.id} className="space-y-2 rounded border p-3 text-sm">
+                <video src={v.publicUrl} controls preload="none" aria-label={v.stageName} className="h-48 w-full rounded bg-black" />
+                <p><b>{v.stageName}</b> <span className="text-xs text-gray-500">{R.approvedAt(formatTokyo(v.reviewedAt))}</span></p>
+                <form action={takeDownSubmissionAction} className="flex gap-1">
+                  {hidden(v.id)}
+                  <input name="reason" required placeholder={R.takeDownReason} className="min-w-0 flex-1 rounded border p-1 text-xs" />
+                  <button className="rounded border border-red-400 px-2 py-1 text-xs text-red-700">{R.takeDown}</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </AdminShell>
   );
 }
 
-function QueueItem({ item, t, hidden }: { item: ReviewItem; t: AdminMessages; hidden: React.ReactNode }) {
+function QueueItem({ item, t, video, hidden }: { item: ReviewItem; t: AdminMessages; video: typeof videoMessages.ja; hidden: React.ReactNode }) {
   const R = t.review;
   return (
     <article className="space-y-3 rounded border p-4 text-sm">
       <header className="flex flex-wrap items-center gap-2">
-        <StatusBadge label={item.kind === "photo" ? R.photo : R.profile} tone={item.kind === "photo" ? "blue" : "purple"} />
+        <StatusBadge label={item.kind === "video" ? video.title : item.kind === "photo" ? R.photo : R.profile} tone={item.kind !== "profile" ? "blue" : "purple"} />
         <b>{item.stageName}</b>
         <span className="text-xs text-gray-500">{R.submitted(formatTokyo(item.submittedAt))}</span>
         <span className="text-xs text-gray-500">{R.consent(formatTokyo(item.consentAt))}</span>
@@ -122,6 +144,13 @@ function QueueItem({ item, t, hidden }: { item: ReviewItem; t: AdminMessages; hi
         </table>
       )}
 
+      {item.video && (
+        <div className="mt-2 space-y-2">
+          <video src={item.video.previewUrl} controls preload="none" aria-label={item.stageName} className="max-h-80 w-full rounded bg-black" />
+          <p>{video.duration(Math.ceil(item.video.durationMs / 1000))}</p>
+          {item.video.hadMetadata && <p className="rounded bg-amber-50 p-2 text-amber-900">{video.metadata}</p>}
+        </div>
+      )}
       {item.photo && (
         <div className="flex flex-wrap gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element -- 私有预览地址，需带登录 Cookie，不走 next/image 优化 */}
