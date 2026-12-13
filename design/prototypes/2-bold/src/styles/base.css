@@ -1,0 +1,69 @@
+/* Direction 2 — 「今夜の発車標」 tokens. One product, one action colour, one signal colour. */
+:root {
+  --night: #141b3d;      /* 夜藍: board surfaces, admin sidebar */
+  --night-2: #222b57;
+  --night-line: #343e70;
+  --night-sub: #a9b0d4;
+  --lamp: #ffb238;       /* 灯: "free now" signal — fill or on 夜藍 only, never as text on white */
+  --lamp-soft: #fff1d6;
+  --bg: #f3f4f7;         /* 白磁: cool page ground */
+  --surface: #ffffff;
+  --surface-2: #eceef4;
+  --ink: #1a1f36;
+  --sub: #555b73;
+  --faint: #666c83;
+  --line: #d9dce5;
+  --line-strong: #c2c6d3;
+  --act: #c0265e;        /* 躑躅: the only action colour, guest and admin */
+  --act-strong: #9c1c4b;
+  --act-soft: #fbe7ef;
+  --ok: #1f7a4d;
+  --ok-soft: #e3f2ea;
+  --warn: #9a5b00;
+  --warn-soft: #fdf0d9;
+  --danger: #b3261e;
+  --danger-soft: #fbe5e3;
+  --prog: #2f55c4;
+  --prog-soft: #e5ebfb;
+  --f-ja: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif;
+  --f-num: "Barlow Condensed", "Zen Kaku Gothic New", sans-serif;
+  --r-s: 4px;
+  --r-m: 8px;
+  --r-l: 14px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--f-ja);
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--ink);
+  background: var(--bg);
+  font-feature-settings: "palt" 1;
+}
+img { max-width: 100%; display: block; }
+a { color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--prog); outline-offset: 2px; border-radius: 4px; }
+.num { font-family: var(--f-num); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* index page */
+.ix { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+.ix h1 { font-size: 26px; font-weight: 700; margin: 0 0 4px; }
+.ix p { color: var(--sub); margin: 0 0 24px; }
+.ix-grid { display: grid; gap: 24px; grid-template-columns: 1fr; }
+@media (min-width: 720px) { .ix-grid { grid-template-columns: 1fr 1fr; } }
+.ix section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: 16px 18px; }
+.ix h2 { font-size: 16px; margin: 0 0 8px; }
+.ix ul { margin: 0; padding: 0; list-style: none; }
+.ix li a { display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--surface-2); text-decoration: none; }
+.ix li a span:last-child { color: var(--faint); font-size: 13px; }
+.desk-only { display: none; }
+@media (min-width: 960px) { .mobile-only { display: none; } .desk-only { display: block; } }
