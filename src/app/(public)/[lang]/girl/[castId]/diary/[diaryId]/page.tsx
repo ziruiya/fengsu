@@ -42,7 +42,7 @@ async function DiaryContent({ params }: Pick<Props, "params">) {
   const locale = await localeOf(params);
   const t = diaryMessages[locale];
   const [homeShop] = await query<{ slug: string; name: string }>(
-    'SELECT s.slug, fs_l10n(s.name, s.name_zh, ) AS name FROM casts c JOIN shops s ON s.id = c.home_shop_id WHERE c.id = ',
+    'SELECT s.slug, fs_l10n(s.name, s.name_zh, $2) AS name FROM casts c JOIN shops s ON s.id = c.home_shop_id WHERE c.id = $1',
     [castId, locale],
   );
   return (
