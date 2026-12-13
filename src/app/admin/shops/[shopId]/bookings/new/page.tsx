@@ -346,6 +346,28 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                         <input name="customerName" autoComplete="off" className="mt-1 block w-full rounded border p-1" />
                       </label>
                     </div>
+                    {shop.business_type === "dispatch" && (
+                      <fieldset className="grid gap-3 sm:grid-cols-3">
+                        <legend className="text-sm font-bold">{t.booking.venue}</legend>
+                        <label className="text-sm">
+                          {t.booking.venueKind}
+                          <select name="venueKind" required defaultValue="" className="mt-1 block w-full rounded border p-1">
+                            <option value="">—</option>
+                            {Object.entries(t.booking.venueKinds).map(([kind, label]) => (
+                              <option key={kind} value={kind}>{label}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="text-sm">
+                          {t.booking.venueName}
+                          <input name="venueName" maxLength={200} className="mt-1 block w-full rounded border p-1" />
+                        </label>
+                        <label className="text-sm">
+                          {t.booking.venueAddress}
+                          <input name="venueAddress" maxLength={300} autoComplete="off" className="mt-1 block w-full rounded border p-1" />
+                        </label>
+                      </fieldset>
+                    )}
                     <label className="block text-sm">
                       {N.note}
                       <textarea name="note" rows={2} className="mt-1 block w-full rounded border p-1" />

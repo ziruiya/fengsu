@@ -221,6 +221,9 @@ export type BookingDetail = LedgerRow & {
   dispatchedAt: Date | null;
   actualEndAt: Date | null;
   dispatchAreaName: string | null;
+  venueKind: "hotel" | "home" | "other" | null;
+  venueName: string | null;
+  venueAddress: string | null;
   quote: {
     id: string;
     priceBookVersion: number;
@@ -288,6 +291,9 @@ export async function getBookingDetail(
       dispatched_at: Date | null;
       actual_end_at: Date | null;
       area_name: string | null;
+      venue_kind: BookingDetail["venueKind"];
+      venue_name: string | null;
+      venue_address: string | null;
       quote_id: string;
       price_book_version: number;
       course_id: string;
@@ -306,7 +312,7 @@ export async function getBookingDetail(
   >(
     `SELECT x.*, fs_l10n(hs.name, hs.name_zh, $3) AS home_shop_name, b.customer_note, b.hold_expires_at, b.claimed_by, b.shop_id,
             cb.display_name AS confirmed_by_name, b.confirmed_at, db.display_name AS dispatched_by_name, b.dispatched_at,
-            b.actual_end_at, fs_l10n(da.name, da.name_zh, $3) AS area_name,
+            b.actual_end_at, fs_l10n(da.name, da.name_zh, $3) AS area_name, b.venue_kind, b.venue_name, b.venue_address,
             q.id AS quote_id, q.price_book_version, q.course_id, q.course_minutes, q.party_size, q.party_multiplier_bp, q.nomination_code, q.option_ids,
             q.extension_minutes, q.dispatch_area_id, q.first_visit, q.lines, ps.net_yen,
             EXISTS (SELECT 1 FROM booking_alert_acks k WHERE k.booking_id = b.id) AS acked
@@ -385,6 +391,9 @@ export async function getBookingDetail(
     dispatchedAt: raw.dispatched_at,
     actualEndAt: raw.actual_end_at,
     dispatchAreaName: raw.area_name,
+    venueKind: raw.venue_kind,
+    venueName: raw.venue_name,
+    venueAddress: raw.venue_address,
     quote: {
       id: raw.quote_id,
       priceBookVersion: raw.price_book_version,

@@ -33,6 +33,9 @@ export type InvalidReason =
   | "amount"
   | "refund_note"
   | "overpay_note"
+  | "chooseVenue"
+  | "venueNameRequired"
+  | "venueAddressRequired"
   | "readback"
   | "price_changed"
   | "proxy_reason"
@@ -71,7 +74,7 @@ function wrap(err: unknown): never {
   throw err;
 }
 
-type Locked = { id: string; status: BookingStatus; channel: BookingChannel; castId: string; startsAt: Date; endsAt: Date };
+type Locked = { id: string; status: BookingStatus; channel: BookingChannel; venueKind: kernel.BookingVenue["kind"] | null; castId: string; startsAt: Date; endsAt: Date };
 
 /** 在本店范围内锁定一张单并执行操作。来源：现场单记 walk_in，其余经电话联系记 phone。 */
 async function withBooking<T>(
@@ -89,9 +92,10 @@ async function withBooking<T>(
         status: BookingStatus;
         channel: BookingChannel;
         cast_id: string;
+        venue_kind: Locked["venueKind"];
         starts_at: Date;
         ends_at: Date;
-      }>(`SELECT id, status, channel, cast_id, starts_at, ends_at FROM bookings WHERE id = $1 AND shop_id = $2 FOR UPDATE`, [
+      }>(`SELECT id, status, channel, cast_id, venue_kind, starts_at, ends_at FROM bookings WHERE id = $1 AND shop_id = $2 FOR UPDATE`, [
         bookingId,
         shop.id,
       ]);
@@ -103,6 +107,7 @@ async function withBooking<T>(
         status: b.status,
         channel: b.channel,
         castId: b.cast_id,
+        venueKind: b.venue_kind,
         startsAt: b.starts_at,
         endsAt: b.ends_at,
       });
@@ -143,7 +148,8 @@ export const logCallAttempt = (
 
 /** 确认：必须先有一条「接通」记录，且四项复述（时间・コース・总价・取消规则）都已勾选。 */
 export const confirmBooking = (v: SessionUser, s: ShopScope, id: string, readback: ReadbackChecks) =>
-  withBooking(v, s, id, async (c) => {
+  withBooking(v, s, id, async (c, b) => {
+    if (b.venueKind && readback.venue !== true) throw new AdminError({ code: "invalid", reason: "readback" });
     const { rows } = await c.query(`SELECT 1 FROM booking_call_attempts WHERE booking_id = $1 AND result = 'connected' LIMIT 1`, [
       id,
     ]);
@@ -151,7 +157,7 @@ export const confirmBooking = (v: SessionUser, s: ShopScope, id: string, readbac
     await kernel.confirm(c, id, v.id, readbackComplete(readback));
   });
 
-export type ReadbackChecks = { time: boolean; course: boolean; total: boolean; cancelPolicy: boolean };
+export type ReadbackChecks = { time: boolean; course: boolean; total: boolean; cancelPolicy: boolean; venue?: boolean };
 export const readbackComplete = (r: ReadbackChecks) => r.time && r.course && r.total && r.cancelPolicy;
 
 export const terminateBooking = (v: SessionUser, s: ShopScope, id: string, to: ManualTerminal, reason: string | null) =>
@@ -272,6 +278,7 @@ export type PhoneOrderInput = QuoteDraft & {
   /** 显示给店员的总额（防止预览与提交之间价格版本变化而店员不知情） */
   expectedTotalYen: number;
   readback: ReadbackChecks;
+  venue?: kernel.BookingVenue | null;
 };
 
 /**
@@ -289,6 +296,24 @@ export async function createPhoneOrder(
   }
   try {
     return await withTransaction(async (c) => {
+      const { rows: [shop] } = await c.query<{ business_type: string }>(
+        "SELECT business_type FROM shops WHERE id = $1", [s.id],
+      );
+      const venue = shop?.business_type === "dispatch" ? input.venue : null;
+      if (shop?.business_type === "dispatch") {
+        if (!venue || !["hotel", "home", "other"].includes(venue.kind)) {
+          throw new AdminError({ code: "invalid", reason: "chooseVenue" });
+        }
+        if (venue.kind === "hotel" && !venue.name?.trim()) {
+          throw new AdminError({ code: "invalid", reason: "venueNameRequired" });
+        }
+        if (venue.kind !== "hotel" && !venue.address?.trim()) {
+          throw new AdminError({ code: "invalid", reason: "venueAddressRequired" });
+        }
+        if ((venue.name?.length ?? 0) > 200 || (venue.address?.length ?? 0) > 300) {
+          throw new AdminError({ code: "invalid", reason: "input" });
+        }
+      }
       await kernel.setActor(c, { id: v.id, role: "staff", source: input.channel });
       const q = await createPriceQuote(c, s.id, toQuoteInput(input), { createdBy: v.id });
       if (q.totalYen !== input.expectedTotalYen) {
@@ -308,6 +333,7 @@ export async function createPhoneOrder(
         note: input.note,
         priceQuoteId: q.id,
         dispatchAreaId: input.dispatchAreaId,
+        venue,
       });
       return { bookingId: r.bookingId, bookingNo: r.bookingNo, totalYen: q.totalYen };
     });

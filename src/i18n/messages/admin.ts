@@ -17,7 +17,7 @@ export const adminMessages = defineMessages({
       home: "店舗管理",
       ledger: "予約台帳",
       booking: "予約詳細",
-      newBooking: "電話・来店受付",
+      newBooking: "電話・直接受付",
       dispatch: "派遣・進行",
       shifts: "出勤管理",
       daily: "日報",
@@ -26,7 +26,7 @@ export const adminMessages = defineMessages({
     tabs: {
       home: "本日",
       ledger: "予約台帳",
-      new: "電話・来店受付",
+      new: "電話・直接受付",
       dispatch: "派遣・進行",
       shifts: "出勤管理",
       reports: "日報",
@@ -60,7 +60,7 @@ export const adminMessages = defineMessages({
       rejected: "受付不可",
       no_show: "無断キャンセル",
     } as Record<BookingStatus, string>,
-    channel: { web: "ネット", phone: "電話", walk_in: "来店" } as Record<BookingChannel, string>,
+    channel: { web: "ネット", phone: "電話", walk_in: "直接" } as Record<BookingChannel, string>,
     callResult: {
       connected: "接続・確認",
       no_answer: "不在・未接続",
@@ -71,7 +71,7 @@ export const adminMessages = defineMessages({
     paymentState: { unpaid: "未収", partial: "一部入金", paid: "精算済", over: "過入金", refunded: "全額返金" },
     paymentMethod: { cash: "現金", card: "カード", other: "その他" },
     actor: { guest: "お客様", system: "システム", staff: "スタッフ", cast: "キャスト" } as Record<string, string>,
-    source: { web: "ネット", phone: "電話", walk_in: "来店", system: "自動", cast: "キャスト画面" } as Record<string, string>,
+    source: { web: "ネット", phone: "電話", walk_in: "直接", system: "自動", cast: "キャスト画面" } as Record<string, string>,
     nomination: { free: "フリー", photo: "写真指名", net: "ネット指名", main: "本指名" } as Record<NominationCode, string>,
     lineKind: {
       course: "コース",
@@ -133,7 +133,10 @@ export const adminMessages = defineMessages({
         amount: "金額を正しく入力してください。",
         refund_note: "返金理由を入力してください。",
         overpay_note: "料金を超える入金です。理由を入力してください。",
-        readback: "復唱（日時・コース・合計・キャンセル規定）をすべて確認してください。",
+        readback: "復唱項目をすべて確認してください。",
+        chooseVenue: "派遣先の種別を選択してください。",
+        venueNameRequired: "ホテル名を入力してください。",
+        venueAddressRequired: "派遣先の住所を入力してください。",
         price_changed: "料金が変わりました。新しい金額をお客様に伝え、もう一度確認してください。",
         proxy_reason: "代理登録の理由を入力してください。",
         cancel_reason: "取消の理由を入力してください。",
@@ -217,7 +220,7 @@ export const adminMessages = defineMessages({
 
     ledger: {
       heading: "予約台帳",
-      newBooking: "電話・来店で受付",
+      newBooking: "電話・直接で受付",
       awaiting: "電話確認待ち",
       awaitingHint: "確認期限の早い順。5分以内に1回目、10分以内に2回目の発信。",
       calling: "電話確認中",
@@ -261,6 +264,12 @@ export const adminMessages = defineMessages({
       ack: "確認済みにする",
       details: "予約内容",
       when: "日時",
+      arrivalWhen: "到着希望",
+      venue: "派遣先",
+      venueKind: "種別",
+      venueKinds: { hotel: "ホテル", home: "ご自宅", other: "その他" },
+      venueName: "ホテル名・施設名",
+      venueAddress: "住所",
       actualEnd: (t: string) => `（実終了 ${t}）`,
       cast: "キャスト",
       area: "エリア",
@@ -298,6 +307,7 @@ export const adminMessages = defineMessages({
       rbCourse: "コース・オプション",
       rbTotal: (total: string) => `合計 ${total}`,
       rbCancel: "キャンセル規定",
+      rbVenue: "派遣先（種別・名称/住所）を確認",
       confirm: "予約を確定する",
       release: "担当を外す（他のスタッフに任せる）",
       dispatch: "派遣する",
@@ -324,7 +334,7 @@ export const adminMessages = defineMessages({
     },
 
     newBooking: {
-      heading: "電話・来店で受付",
+      heading: "電話・直接で受付",
       rescheduleHeading: (no: number) => `予約 No.${no} の変更`,
       before: (when: string, cast: string, summary: string, total: string) =>
         `変更前：${when}〜 ${cast}・${summary}・${total}。空きが取れない場合は元の予約がそのまま残ります。`,
@@ -525,7 +535,7 @@ export const adminMessages = defineMessages({
       home: "店铺管理",
       ledger: "预约台账",
       booking: "预约详情",
-      newBooking: "电话／到店受理",
+      newBooking: "电话／直接受理",
       dispatch: "派单与进行",
       shifts: "出勤管理",
       daily: "日报",
@@ -534,7 +544,7 @@ export const adminMessages = defineMessages({
     tabs: {
       home: "今日",
       ledger: "预约台账",
-      new: "电话／到店受理",
+      new: "电话／直接受理",
       dispatch: "派单与进行",
       shifts: "出勤管理",
       reports: "日报",
@@ -568,7 +578,7 @@ export const adminMessages = defineMessages({
       rejected: "不予受理",
       no_show: "爽约",
     },
-    channel: { web: "网上", phone: "电话", walk_in: "到店" },
+    channel: { web: "网上", phone: "电话", walk_in: "直接" },
     callResult: {
       connected: "已接通并确认",
       no_answer: "未接通",
@@ -579,7 +589,7 @@ export const adminMessages = defineMessages({
     paymentState: { unpaid: "未收", partial: "部分收款", paid: "已结清", over: "多收", refunded: "全额退款" },
     paymentMethod: { cash: "现金", card: "刷卡", other: "其他" },
     actor: { guest: "客人", system: "系统", staff: "员工", cast: "女孩" },
-    source: { web: "网上", phone: "电话", walk_in: "到店", system: "自动", cast: "女孩端" },
+    source: { web: "网上", phone: "电话", walk_in: "直接", system: "自动", cast: "女孩端" },
     nomination: { free: "不指名", photo: "照片指名", net: "网上指名", main: "正式指名" },
     lineKind: {
       course: "套餐",
@@ -641,7 +651,10 @@ export const adminMessages = defineMessages({
         amount: "请正确填写金额。",
         refund_note: "请填写退款理由。",
         overpay_note: "收款超过费用，请填写理由。",
-        readback: "请逐项确认复述（时间、套餐、合计、取消规定）。",
+        readback: "请逐项确认复述内容。",
+        chooseVenue: "请选择派遣地点类型。",
+        venueNameRequired: "请输入酒店名称。",
+        venueAddressRequired: "请输入派遣地点地址。",
         price_changed: "价格有变动。请把新金额告诉客人后重新确认。",
         proxy_reason: "请填写代为登记的理由。",
         cancel_reason: "请填写取消理由。",
@@ -725,7 +738,7 @@ export const adminMessages = defineMessages({
 
     ledger: {
       heading: "预约台账",
-      newBooking: "电话／到店受理",
+      newBooking: "电话／直接受理",
       awaiting: "待电话确认",
       awaitingHint: "按确认截止时间排序。5 分钟内拨第 1 次，10 分钟内拨第 2 次。",
       calling: "电话确认中",
@@ -769,6 +782,12 @@ export const adminMessages = defineMessages({
       ack: "标记为已确认",
       details: "预约内容",
       when: "时间",
+      arrivalWhen: "希望到达时间",
+      venue: "派遣地点",
+      venueKind: "类型",
+      venueKinds: { hotel: "酒店", home: "住所", other: "其他" },
+      venueName: "酒店或设施名称",
+      venueAddress: "地址",
       actualEnd: (t: string) => `（实际结束 ${t}）`,
       cast: "女孩",
       area: "区域",
@@ -806,6 +825,7 @@ export const adminMessages = defineMessages({
       rbCourse: "套餐与选项",
       rbTotal: (total: string) => `合计 ${total}`,
       rbCancel: "取消规定",
+      rbVenue: "已确认派遣地点（类型・名称/地址）",
       confirm: "确定预约",
       release: "放弃负责（交给其他员工）",
       dispatch: "派遣",
@@ -832,7 +852,7 @@ export const adminMessages = defineMessages({
     },
 
     newBooking: {
-      heading: "电话／到店受理",
+      heading: "电话／直接受理",
       rescheduleHeading: (no: number) => `修改预约 No.${no}`,
       before: (when: string, cast: string, summary: string, total: string) =>
         `修改前：${when} 起，${cast}，${summary}，${total}。若新时段约不上，原预约保持不变。`,

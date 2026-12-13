@@ -54,11 +54,14 @@ export async function submitPhoneOrder(f: FormData): Promise<void> {
   if (!draft) redirect(withFlash(backTo(shop.id, f), "err", "invalid.input"));
   if (!/^[0-9+]{6,20}$/.test(phone)) redirect(withFlash(backTo(shop.id, f), "err", "invalid.phone"));
 
+  const kind = s(f, "venueKind");
   let target: string;
   try {
     const r = await createPhoneOrder(user, shopScope(shop), {
       ...draft,
       channel,
+      venue: kind === "hotel" || kind === "home" || kind === "other"
+        ? { kind, name: s(f, "venueName"), address: s(f, "venueAddress") } : null,
       phone,
       customerName: s(f, "customerName") || null,
       note: s(f, "note") || null,

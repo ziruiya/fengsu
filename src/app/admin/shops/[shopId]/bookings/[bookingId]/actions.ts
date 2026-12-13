@@ -78,6 +78,7 @@ export async function confirmAction(f: FormData) {
       course: s(f, "rb_course") === "1",
       total: s(f, "rb_total") === "1",
       cancelPolicy: s(f, "rb_cancel") === "1",
+      venue: s(f, "rb_venue") === "1",
     }),
   );
 }

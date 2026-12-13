@@ -91,7 +91,7 @@ async function BookingContent({ params, searchParams }: PageProps<"/admin/shops/
       <div className="grid gap-4 md:grid-cols-2">
         <Card title={T.details}>
           <dl className="grid grid-cols-[6rem_1fr] gap-y-1 text-sm">
-            <dt className="text-gray-500">{T.when}</dt>
+            <dt className="text-gray-500">{shop.business_type === "dispatch" ? T.arrivalWhen : T.when}</dt>
             <dd>
               {formatBusinessDateShort(date, locale)} {displayHourLabel(b.startsAt, date)}〜{displayHourLabel(b.endsAt, date)}
               {b.actualEndAt && <span className="ml-2 text-xs">{T.actualEnd(displayHourLabel(b.actualEndAt, date))}</span>}
@@ -102,6 +102,16 @@ async function BookingContent({ params, searchParams }: PageProps<"/admin/shops/
               <>
                 <dt className="text-gray-500">{T.area}</dt>
                 <dd>{b.dispatchAreaName}</dd>
+              </>
+            )}
+            {(b.venueKind || b.venueName || b.venueAddress) && (
+              <>
+                <dt className="text-gray-500">{T.venue}</dt>
+                <dd className="break-words">
+                  {b.venueKind && <div>{T.venueKinds[b.venueKind]}</div>}
+                  {b.venueName && <div>{b.venueName}</div>}
+                  {b.venueAddress && <div>{b.venueAddress}</div>}
+                </dd>
               </>
             )}
             {b.holdExpiresAt && ["hold_awaiting_call", "calling"].includes(b.status) && (
@@ -343,6 +353,11 @@ function Operations({
           <label className="mr-4 inline-flex items-center gap-1">
             <input type="checkbox" name="rb_cancel" value="1" required /> {T.rbCancel}
           </label>
+          {b.venueKind && (
+            <label className="ml-4 inline-flex items-center gap-1">
+              <input type="checkbox" name="rb_venue" value="1" required /> {T.rbVenue}
+            </label>
+          )}
           <div>
             <button className="rounded bg-green-700 px-4 py-2 font-bold text-white">{T.confirm}</button>
           </div>
