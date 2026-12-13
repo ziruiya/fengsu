@@ -160,7 +160,7 @@ export function AvailabilityStrip({
   locale: Locale;
 }) {
   const t = guestMessages[locale].shop.strip;
-  const className = "flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-accent to-accent-strong px-4 py-3 text-white";
+  const className = "flex items-center justify-between gap-3 rounded-md bg-ink px-4 py-3 text-white";
   const content = (
     <>
       <div>
@@ -196,14 +196,14 @@ export function CampaignStrip({ campaigns, slug, locale }: {
     <ul className="space-y-2">
       {campaigns.slice(0, 3).map((campaign) => (
         <li key={campaign.id}>
-          <Link href={href} className="flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-accent to-accent-strong px-4 py-3 text-white shadow-sm">
+          <Link href={href} className="flex items-center justify-between gap-3 rounded-md border border-line border-l-[3px] border-l-accent bg-surface px-4 py-3 text-foreground">
             <div className="min-w-0 break-words">
               <p className="font-bold">{campaign.title}</p>
-              <p className="text-xs">{t.types[campaign.kind]}</p>
+              <p className="text-xs text-muted">{t.types[campaign.kind]}</p>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-lg font-bold">¥{campaign.discount_yen} OFF</p>
-              <time className="block text-xs" dateTime={campaign.expires_at.toISOString()}>
+              <p className="text-xl font-bold text-accent tabular-nums">¥{campaign.discount_yen} OFF</p>
+              <time className="block text-xs text-muted" dateTime={campaign.expires_at.toISOString()}>
                 {t.bannerExpiry(campaignDate.format(campaign.expires_at))}
               </time>
             </div>
@@ -347,14 +347,17 @@ export function ShopActionBar({ slug, phone, locale }: { slug: string; phone: st
   return (
     <nav
       aria-label={t.label}
-      className="g-actionbar fixed inset-x-0 bottom-0 z-30 border-t bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none"
+      className="g-actionbar fixed inset-x-0 bottom-0 z-30 bg-ink px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:static sm:bg-transparent sm:p-0"
     >
       <div className="mx-auto flex max-w-3xl gap-2">
-        <a href={telHref(phone)} className="g-btn g-btn-ghost flex-1 sm:flex-none">
+        <a
+          href={telHref(phone)}
+          className="g-btn flex-[0.38] border border-white/50 bg-transparent text-white sm:flex-none sm:border-line sm:bg-surface sm:text-foreground"
+        >
           <PhoneIcon />
           {t.call}
         </a>
-        <Link href={localizedPath(`/shop/${slug}/schedule`, locale)} className="g-btn g-btn-primary flex-[1.6] sm:flex-none">
+        <Link href={localizedPath(`/shop/${slug}/schedule`, locale)} className="g-btn g-btn-primary flex-[0.62] sm:flex-none">
           {t.schedule}
         </Link>
       </div>
@@ -367,14 +370,17 @@ export function CastActionBar({ phone, reserveHref, locale }: { phone: string; r
   return (
     <nav
       aria-label={t.label}
-      className="g-actionbar fixed inset-x-0 bottom-0 z-30 border-t bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none"
+      className="g-actionbar fixed inset-x-0 bottom-0 z-30 bg-ink px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:static sm:bg-transparent sm:p-0"
     >
       <div className="mx-auto flex max-w-3xl gap-2">
-        <a href={telHref(phone)} className="g-btn g-btn-ghost flex-1 sm:flex-none">
+        <a
+          href={telHref(phone)}
+          className="g-btn flex-[0.38] border border-white/50 bg-transparent text-white sm:flex-none sm:border-line sm:bg-surface sm:text-foreground"
+        >
           <PhoneIcon />
           {t.call}
         </a>
-        <Link href={reserveHref} className="g-btn g-btn-primary flex-[1.6] sm:flex-none">
+        <Link href={reserveHref} className="g-btn g-btn-primary flex-[0.62] sm:flex-none">
           {t.reserveCast}
         </Link>
       </div>
