@@ -120,6 +120,8 @@ d("收款汇总与バック明细", () => {
     );
     course60 = Object.fromEntries(rows.map((r) => [r.slug, r.id]));
     await sql("UPDATE booking_shop_settings SET staffed_from_minute = 0, staffed_to_minute = 1800");
+    // 复核按月归集，各场景分隔在不同月份。用店铺配置放宽测试预约窗口。
+    await sql("UPDATE booking_shop_settings SET advance_booking_days = 365 WHERE shop_id = $1", [s.shopIds.nagoya]);
   });
 
   afterAll(async () => {

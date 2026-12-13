@@ -45,7 +45,7 @@ export type InvalidReason =
 
 export class AdminError extends Error {
   constructor(readonly detail: AdminOpError) {
-    super(detail.code);
+    super(detail.code === "booking" ? `booking.${detail.error}` : detail.code);
     this.name = "AdminError";
   }
 }

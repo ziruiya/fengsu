@@ -467,6 +467,8 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
   // 状态守卫在每次 UPDATE 时把 updated_at 盖成「现在」，灌历史数据会让过去几周的单全都像「今天刚结束」
   // （台账的「本日終了」按 updated_at 取）。这里在同一事务里临时停掉那一个触发器，把 updated_at 回填为
   // 最后一次状态变化的大致时刻，然后立即恢复。只动演示女孩的单。
+  // 先执行完状态迁移排队的候补检查，PostgreSQL 不允许在有待处理触发事件时 ALTER TABLE。
+  await client.query(`SET CONSTRAINTS bookings_waitlist_release IMMEDIATE`);
   await client.query(`ALTER TABLE bookings DISABLE TRIGGER bookings_status_guard`);
   await client.query(
     `UPDATE bookings b SET updated_at = CASE
@@ -480,6 +482,7 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
     [casts.map((c) => c.id)],
   );
   await client.query(`ALTER TABLE bookings ENABLE TRIGGER bookings_status_guard`);
+  await client.query(`SET CONSTRAINTS bookings_waitlist_release DEFERRED`);
   return stats;
 }
 

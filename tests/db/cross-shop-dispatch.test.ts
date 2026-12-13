@@ -377,7 +377,9 @@ d("§15 跨店派遣（応援出勤）", () => {
       expect(JSON.stringify(tasks)).not.toMatch(/amountYen|total|back/i);
       expect(await listCastTasksAtShop(await user("nagoya.staff"), komaki, s.castIds.aoi, date)).toBeNull();
       expect(await getCastBackStatement(await user("nagoya.manager"), s.castIds.aoi, date, date)).toBeNull();
-      expect(await getCastBackStatement(await user("komaki.manager"), s.castIds.aoi, date, date)).toBeNull();
+      // 所属店可看在本店发生的分录，応援分录仍不可见。
+      const homeStatement = (await getCastBackStatement(await user("komaki.manager"), s.castIds.aoi, date, date))!;
+      expect(homeStatement.map((line) => line.bookingId)).toEqual([k1.bookingId]);
       expect(await getCastBackStatement(await user("cast.hinata"), s.castIds.aoi, date, date)).toBeNull();
       expect(await getShopDailyReport(await user("nagoya.manager"), komaki, date, date)).toBeNull();
       expect(await getOuenOutReport(await user("nagoya.manager"), komaki, date, date)).toBeNull();
