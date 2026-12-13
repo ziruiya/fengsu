@@ -50,3 +50,35 @@ describe("视频 HTTP 字节区间", () => {
     expect(response.body).toBeNull();
   });
 });
+
+describe("视频响应的 X-Robots-Tag（SEO 审计 2026-12-13）", () => {
+  const media = { storage_key: "private/00000000-0000-0000-0000-000000000001.mp4", mime: "video/mp4", bytes: 10 };
+  const req = () => new Request("http://localhost/media/p/test/video");
+  let root: string;
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(tmpdir(), "fengsu-video-robots-"));
+    const storage = new LocalMediaStorage(root);
+    setMediaStorage(storage);
+    await storage.put(media.storage_key, Buffer.from("0123456789"));
+  });
+  afterAll(async () => {
+    if (root) await rm(root, { recursive: true, force: true });
+  });
+
+  it("默认（真人直达）带 noindex；爬虫抓取不带", async () => {
+    const normal = await videoResponse(req(), media);
+    expect(normal.status).toBe(200);
+    expect(normal.headers.get("x-robots-tag")).toBe("noindex");
+    await normal.arrayBuffer();
+
+    const crawler = await videoResponse(req(), media, { crawler: true });
+    expect(crawler.status).toBe(200);
+    expect(crawler.headers.get("x-robots-tag")).toBeNull();
+    expect(await crawler.text()).toBe("0123456789");
+  });
+
+  it("爬虫抓取不可达记录仍是 404", async () => {
+    const hidden = await videoResponse(req(), null, { crawler: true });
+    expect(hidden.status).toBe(404);
+  });
+});

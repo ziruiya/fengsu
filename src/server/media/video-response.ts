@@ -2,8 +2,15 @@ import { getMediaStorage } from "./storage";
 
 type VideoObject = { storage_key: string; mime: string; bytes: number };
 
-export async function videoResponse(req: Request, media: VideoObject | null): Promise<Response> {
-  const headers = new Headers({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" });
+export async function videoResponse(
+  req: Request,
+  media: VideoObject | null,
+  options?: { crawler?: boolean },
+): Promise<Response> {
+  const headers = new Headers({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+  // 爬虫抓取的响应不带 noindex：否则视频文件本身被排除在索引外（SEO 审计 2026-12-13）。
+  // 真人直达文件的响应保持 noindex（文件 URL 本身不单独出现在搜索结果里）。
+  if (!options?.crawler) headers.set("X-Robots-Tag", "noindex");
   if (!media) return new Response("Not Found", { status: 404, headers });
 
   headers.set("Accept-Ranges", "bytes");

@@ -657,6 +657,30 @@ export async function getPublicCastVideos(castId: string) {
   return rows.map((row) => ({ id: row.id, src: publicVideoUrl(row.public_key) }));
 }
 
+export type SitemapVideo = {
+  castId: string;
+  stageName: string;
+  shopName: string;
+  publicKey: string;
+  durationMs: number | null;
+  reviewedAt: Date | null;
+};
+
+/** sitemap 视频扩展用（SEO 审计 2026-12-13）：全部公开中视频，公开条件与 getPublicCastVideos 一致，另要求所属店公开 */
+export async function listSitemapVideos(): Promise<SitemapVideo[]> {
+  return query<SitemapVideo>(
+    `SELECT s.cast_id AS "castId", c.stage_name AS "stageName", sh.name AS "shopName",
+            s.public_key AS "publicKey", m.duration_ms AS "durationMs", s.reviewed_at AS "reviewedAt"
+       FROM content_submissions s
+       JOIN casts c ON c.id = s.cast_id
+       JOIN shops sh ON sh.id = c.home_shop_id AND sh.is_public
+       JOIN media_objects m ON m.submission_id = s.id AND m.role = 'original' AND m.deleted_at IS NULL
+      WHERE s.kind = 'video' AND s.status = 'approved' AND s.public_key IS NOT NULL
+        AND c.status = 'active' AND c.profile_public
+      ORDER BY s.cast_id, s.sort, s.reviewed_at, s.id`,
+  );
+}
+
 export type PublicCastPhoto = {
   id: string;
   caption: string | null;

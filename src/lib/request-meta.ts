@@ -34,3 +34,14 @@ export function safeInternalPath(p: unknown): string | null {
   if (/[\u0000-\u001f\u007f]/.test(p)) return null;
   return p;
 }
+
+/**
+ * 搜索引擎爬虫 UA 识别（公开视频的爬虫抓取豁免用，SEO 审计 2026-12-13）：
+ * 年龄确认 cookie 挡的是真人直达文件；公开视频文件必须允许爬虫抓取，否则视频无法被索引。
+ * 只认主流搜索引擎的官方 bot UA。年龄确认本身是自我申报，页面级遮罩不受此豁免影响。
+ */
+const CRAWLER_UA = /(googlebot|bingbot|duckduckbot|slurp|yandexbot|baiduspider)/i;
+
+export function isSearchCrawler(userAgent: string | null | undefined): boolean {
+  return typeof userAgent === "string" && CRAWLER_UA.test(userAgent);
+}
