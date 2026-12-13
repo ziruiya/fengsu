@@ -37,6 +37,7 @@ export default defineConfig({
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { DATABASE_URL: E2E_DATABASE_URL, NODE_ENV: "production" },
+    // 照片存本地临时目录（不连 S3），用例生成的是纯色虚构测试图
+    env: { DATABASE_URL: E2E_DATABASE_URL, NODE_ENV: "production", MEDIA_ROOT: "test-results/e2e-media", STORAGE_BUCKET: "", STORAGE_PUBLIC_BUCKET: "" },
   },
 });

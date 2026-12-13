@@ -189,19 +189,32 @@ export async function guestReserveToConfirm(
   shop: string,
   cast: string,
   start: string,
-  opts: { date?: string; phone: string; name: string },
+  opts: { date?: string; phone: string; name: string; dispatchArea?: boolean },
 ) {
   const s = state();
   const startIso = at(opts.date ?? s.day, start).toISOString();
-  await page.goto(`/reserve?shop=${await shopSlug(shop)}&cast=${s.castIds[cast]}&start=${encodeURIComponent(startIso)}`);
+  const castParam = cast === "free" ? "free" : s.castIds[cast];
+  await page.goto(`/reserve?shop=${await shopSlug(shop)}&cast=${castParam}&start=${encodeURIComponent(startIso)}`);
   await enterSite(page);
   await expect(page.getByRole("heading", { name: /ネット予約/ })).toBeVisible();
   // 流式渲染替换前隐藏的 S:n 片段里也有一份：只取可见的
   const total = page.locator("[data-total]:visible");
   const next = page.getByRole("button", { name: "次へ" });
-  await expect(total).not.toHaveText("-");
+  // 無店舗型在选派遣エリア之前算不出合计（显示「-」），但「次へ」可按
+  if (opts.dispatchArea) await expect(next).toBeEnabled();
+  else await expect(total).not.toHaveText("-");
   await next.click(); // ②→③
   await expect(page.getByRole("heading", { name: /3\. 指名/ })).toBeVisible();
+  if (opts.dispatchArea) {
+    // 無店舗型：派遣エリア必选——不选就停在③并提示
+    await next.click();
+    await expect(page.locator("#area-err")).toHaveText("派遣エリアを選択してください。");
+    await expect(page.getByRole("heading", { name: /3\. 指名/ })).toBeVisible();
+    const area = page.locator("select[required]").filter({ has: page.locator("option[value='']") });
+    await area.selectOption({ index: 1 });
+    await expect(page.locator("#area-err")).toHaveCount(0);
+    await expect(total).not.toHaveText("-");
+  }
   await next.click(); // ③→④
   await page.locator("#guest-phone").fill(opts.phone);
   await page.getByLabel("お名前（ニックネーム可）").fill(opts.name);
@@ -253,4 +266,53 @@ export async function bookingRow(bookingId: string) {
     [bookingId],
   );
   return r;
+}
+
+export async function stageName(cast: string): Promise<string> {
+  const [r] = await sql<{ stage_name: string }>("SELECT stage_name FROM casts WHERE id = $1", [state().castIds[cast]]);
+  return r.stage_name;
+}
+
+/** 某女孩在某店某营业日某开始时刻的班次（最新一条） */
+export async function shiftAt(shop: string, cast: string, date: string, from: string) {
+  const [r] = await sql<{ id: string; status: string; entered_by: string | null; proxy_reason: string | null }>(
+    `SELECT id, status, entered_by, to_jsonb(s)->>'proxy_reason' AS proxy_reason FROM shifts s
+      WHERE shop_id = $1 AND cast_id = $2 AND lower(period) = $3 ORDER BY created_at DESC LIMIT 1`,
+    [state().shopIds[shop], state().castIds[cast], at(date, from)],
+  );
+  return r;
+}
+
+export const shiftsUrl = (shop: string, week = state().day) => `/admin/shops/${state().shopIds[shop]}/shifts?week=${week}`;
+
+/** 出勤管理画面：代理登録・応援（店长可选勤務店；approveNow 默认勾选，staff 无此项） */
+export async function proxyShift(
+  page: Page,
+  shop: string,
+  opts: { cast: string; workingShop?: string; date?: string; from: string; to: string; reason: string; approveNow?: boolean },
+) {
+  const s = state();
+  await page.goto(shiftsUrl(shop, opts.date ?? s.day));
+  const form = page.locator("form", { has: page.locator("input[name=from]") }).filter({ has: page.locator("select[name=castId]") });
+  await form.locator("select[name=castId]").selectOption(s.castIds[opts.cast]);
+  if (opts.workingShop) await form.locator("select[name=workingShopId]").selectOption(s.shopIds[opts.workingShop]);
+  await form.locator("input[name=date]").fill(opts.date ?? s.day);
+  await form.locator("input[name=from]").fill(opts.from);
+  await form.locator("input[name=to]").fill(opts.to);
+  await form.locator("input[name=reason]").fill(opts.reason);
+  const approve = form.locator("input[name=approveNow]");
+  if ((await approve.count()) > 0) await approve.setChecked(opts.approveNow ?? true);
+  await form.getByRole("button", { name: "登録" }).click();
+  await page.waitForURL(/[?&](ok|err)=/);
+  return new URL(page.url()).searchParams;
+}
+
+/** 出勤管理「承認待ち」里按女孩名＋时段找一条，点承認（side: 勤務店として / 所属店として） */
+export async function approveOnShifts(page: Page, shop: string, name: string, side?: "勤務店として" | "所属店として") {
+  await page.goto(shiftsUrl(shop));
+  let item = page.locator("li", { hasText: name }).filter({ has: page.getByRole("button", { name: "承認" }) });
+  if (side) item = item.filter({ hasText: side });
+  await item.first().getByRole("button", { name: "承認" }).click();
+  await page.waitForURL(/[?&](ok|err)=/);
+  return new URL(page.url()).searchParams;
 }

@@ -342,6 +342,8 @@ export async function submitBooking(
             customerName: contact.name,
             note: contact.note,
             priceQuoteId: q.id,
+            // 無店舗型：报价里带了派遣エリア，单据也必须带同一个（否则 FS050 报价与单据不符）
+            dispatchAreaId: s.dispatchAreaId,
             idempotencyKey,
             dispatchAreaId: s.dispatchAreaId,
           });

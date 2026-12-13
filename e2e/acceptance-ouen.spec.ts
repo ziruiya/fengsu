@@ -13,7 +13,12 @@ import {
   guestSubmit,
   loginAs,
   phoneOrder,
+  approveOnShifts,
+  proxyShift,
+  shiftAt,
+  shiftsUrl,
   shopSlug,
+  stageName,
   sql,
   state,
 } from "./helpers";
@@ -199,5 +204,55 @@ test.describe("§15.6 応援验收", () => {
     await expect(staff.locator("main")).toContainText("お客様への連絡待ち");
   });
 
-  test.fixme("⑤ 〔待测〕管理端班表画面上的応援申请/取消双店长审批（画面已上 main，流程用例待补）", async () => {});
+  test("⑤' 画面：応援借用（两店店长批准）→ 有预约时申请取消 → 两店店长批准 → 受入店「お客様への連絡待ち」→ 店员联系后对应済み", async ({ browser }) => {
+    const s = state();
+    const rin = await stageName("rin"); // 岐阜所属
+    const nagoyaMgr = await loginAs(browser, "nagoya.manager");
+    const gifuMgr = await loginAs(browser, "gifu.manager");
+
+    // 名古屋店长借岐阜的 rin：名古屋侧同时批准，岐阜店长再批
+    expect((await proxyShift(nagoyaMgr, "nagoya", { cast: "rin", from: "13:00", to: "17:00", reason: "応援要請（E2E⑤'）" })).get("ok")).toBe(
+      "ouen_requested",
+    );
+    expect((await approveOnShifts(gifuMgr, "gifu", rin, "所属店として")).get("ok")).toBe("shift_approved");
+    expect((await shiftAt("nagoya", "rin", s.day, "13:00")).status).toBe("confirmed");
+
+    // 名古屋店员接到 rin 14:00 的电话单
+    const staff = await loginAs(browser, "nagoya.staff");
+    const b = await phoneOrder(staff, "nagoya", "rin", "14:00", 60, { customerName: "応援取消の客" });
+    expect(b.ok, b.message).toBe(true);
+
+    // 店员在出勤一览申请取消 → 待两店店长
+    await staff.goto(shiftsUrl("nagoya"));
+    const row = staff.locator("tr", { hasText: rin }).filter({ hasText: "13:00〜17:00" });
+    await row.locator("input[name=reason]").fill("本人体調不良（E2E）");
+    await row.getByRole("button", { name: "取消申請" }).click();
+    await staff.waitForURL(/[?&](ok|err)=/);
+    expect(new URL(staff.url()).searchParams.get("ok")).toBe("cancel_requested");
+    expect((await shiftAt("nagoya", "rin", s.day, "13:00")).status).toBe("confirmed");
+
+    expect((await approveOnShifts(nagoyaMgr, "nagoya", rin)).get("ok")).toBe("shift_approved_partial");
+    expect((await shiftAt("nagoya", "rin", s.day, "13:00")).status).toBe("confirmed");
+    expect((await approveOnShifts(gifuMgr, "gifu", rin)).get("ok")).toBe("shift_cancelled");
+    expect((await shiftAt("nagoya", "rin", s.day, "13:00")).status).toBe("cancelled");
+
+    // 受入店（名古屋）出现连络待办；所属店（岐阜）看不到这单
+    const [{ booking_no }] = await sql<{ booking_no: string }>("SELECT booking_no FROM bookings WHERE id = $1", [b.bookingId]);
+    await staff.goto(shiftsUrl("nagoya"));
+    const task = staff.locator("#followups li", { hasText: `No.${booking_no}` });
+    await expect(task).toContainText("応援出勤取消");
+    await gifuMgr.goto(shiftsUrl("gifu"));
+    await expect(gifuMgr.locator("#followups")).not.toContainText(`No.${booking_no}`);
+
+    await task.locator("input[name=note]").fill("お客様に連絡し、別の女の子へ変更（E2E）");
+    await task.getByRole("button", { name: "対応済みにする" }).click();
+    await staff.waitForURL(/[?&](ok|err)=/);
+    expect(new URL(staff.url()).searchParams.get("ok")).toBe("followup_closed");
+    const [t] = await sql<{ closed_at: Date | null; reason: string }>(
+      "SELECT closed_at, reason FROM booking_followup_tasks WHERE booking_id = $1",
+      [b.bookingId],
+    );
+    expect(t.reason).toBe("ouen_shift_cancelled");
+    expect(t.closed_at).not.toBeNull();
+  });
 });
