@@ -12,7 +12,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getShopPriceList } from "@/server/pricing/display";
-import { getShopCastCards, shopBySlug } from "@/server/guest/pages";
+import { getPickupCasts, getShopCastCards, shopBySlug } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { shopJsonLd, shopTitleCore } from "@/server/guest/seo";
 import { publicMetadata } from "@/lib/site";
@@ -21,6 +21,10 @@ import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { AvailabilityStrip, Breadcrumbs, CampaignStrip, CastCard, CastGrid, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
+import { ShopHero } from "@/components/guest/shop/ShopHero";
+import { ConceptSection } from "@/components/guest/shop/ConceptSection";
+import { PickupSection } from "@/components/guest/shop/PickupSection";
+import { PriceBill } from "@/components/guest/shop/PriceBill";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -50,12 +54,13 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
   const shop = await shopBySlug(slug, locale);
   if (!shop) notFound();
   const now = new Date();
-  const [{ cards }, prices, ranking, campaigns, member] = await Promise.all([
+  const [{ cards }, prices, ranking, campaigns, member, pickup] = await Promise.all([
     getShopCastCards(shop, now, locale),
     getShopPriceList(shop.id, now, locale),
     getShopCastRanking(shop.id),
     listPublicCoupons(getPool(), shop.id, now),
     getCurrentMember(),
+    getPickupCasts(shop, now, locale),
   ]);
   const diaries = await listDiaries(cards.map((c) => c.castId), member?.id, 5);
   const photos = new Map(cards.flatMap(({ castId, photo }) => photo ? [[castId, photo] as const] : []));
@@ -64,9 +69,10 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
   const t = m.shop;
   const yen = commonMessages[locale].yen;
   const href = (p: string) => localizedPath(p, locale);
+  const maxDiscount = campaigns.length > 0 ? Math.max(...campaigns.map((c) => c.discount_yen)) : 0;
 
   return (
-    <article className="space-y-8">
+    <article className="space-y-11">
       <Breadcrumbs
         locale={locale}
         items={[
@@ -75,8 +81,7 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
         ]}
       />
       <JsonLd data={shopJsonLd(shop, prices, locale)} />
-      <ShopTabs slug={shop.slug} current="top" locale={locale} />
-      <h1 className="sr-only">{t.topTitle(shop.name, shop.city, shop.genre)}</h1>
+      <ShopHero shop={shop} locale={locale} />
       <AvailabilityStrip
         todayCount={todays.length}
         standbyCount={todays.filter((c) => c.badge.kind === "next").length}
@@ -84,8 +89,11 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
         href={href(`/shop/${shop.slug}/schedule`)}
         locale={locale}
       />
+      <ShopTabs slug={shop.slug} current="top" locale={locale} />
 
-      <CampaignStrip campaigns={campaigns} slug={shop.slug} locale={locale} />
+      <ConceptSection shop={shop} locale={locale} />
+
+      <PickupSection cards={pickup} shop={shop} locale={locale} />
 
       <section>
         <h2 className="g-h2">{t.today(todays.length)}</h2>
@@ -112,21 +120,14 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
         </p>
       </section>
 
+      <CampaignStrip campaigns={campaigns} slug={shop.slug} locale={locale} />
+
       <DiaryList entries={diaries} locale={locale} photos={photos} />
 
       <section>
         <h2 className="g-h2">{t.priceExcerpt}</h2>
         {prices ? (
-          <table className="g-table">
-            <tbody>
-              {prices.courses.map((c) => (
-                <tr key={c.courseId}>
-                  <th scope="row">{c.name}</th>
-                  <td>{yen(c.amountYen)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <PriceBill prices={prices} locale={locale} />
         ) : (
           <p className="g-info">{t.pricePreparing}</p>
         )}
@@ -136,6 +137,20 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
           </Link>
         </p>
       </section>
+
+      {campaigns.length > 0 && (
+        <section aria-label={t.couponHeading}>
+          <h2 className="font-display text-[25px] leading-[34px] font-bold">{t.couponHeading}</h2>
+          <p className="mt-3.5 text-[24px] leading-[30px] font-semibold tabular-nums">
+            {yen(maxDiscount)} OFF
+          </p>
+          <p className="mt-3 text-sm">
+            <Link href={href(`/shop/${shop.slug}/coupons`)} className="g-link">
+              {t.couponSeeConditions}
+            </Link>
+          </p>
+        </section>
+      )}
 
       {ranking.length > 0 && (
         <section>

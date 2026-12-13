@@ -1,0 +1,34 @@
+import type { Locale } from "@/i18n/config";
+import { guestMessages } from "@/i18n/messages/guest";
+import { formatBusinessHours } from "@/lib/time/tokyo";
+import type { PublicShopView } from "@/server/shops";
+
+/** 店铺页封面：全幅写真＋深墨带店名（单帧、无轮播）。页面唯一的 H1 在此。 */
+export function ShopHero({ shop, locale }: { shop: PublicShopView; locale: Locale }) {
+  const t = guestMessages[locale].shop;
+  const place =
+    shop.location.mode === "dispatch" ? `（${t.heroDispatch}）` : `｜${shop.location.address}`;
+  return (
+    <div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`/shops/${shop.slug}/hero.jpg`}
+        alt={shop.name}
+        className="-mx-4 aspect-[16/9] w-[calc(100%+2rem)] max-w-none object-cover"
+      />
+      <div className="-mx-4 bg-ink px-4 py-5 text-white">
+        <p className="text-[13px] leading-[19px] text-white/70">
+          {shop.prefecture}
+          {shop.city}｜{shop.genre}
+          {place}
+        </p>
+        <h1 className="g-hero-title mt-1 text-[34px] leading-[42px]">{shop.name}</h1>
+        <p className="mt-2 text-[13px] leading-[19px] text-white/80 tabular-nums">
+          {formatBusinessHours(shop.openMinute, shop.closeMinute)}
+          <span className="mx-2 text-white/40" aria-hidden="true">／</span>
+          {shop.phone}
+        </p>
+      </div>
+    </div>
+  );
+}
