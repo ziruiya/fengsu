@@ -12,6 +12,10 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
 import { JsonLd, Loading } from "@/components/guest/ui";
+import { DiaryList } from "@/components/guest/DiaryList";
+import { getCurrentMember } from "@/lib/auth/member-session";
+import { listLatestDiaries } from "@/server/content/diaries";
+import { getCastPrimaryPhotos } from "@/server/content/submissions";
 import { AreaShopList } from "@/components/guest/AreaShopList";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
@@ -51,18 +55,20 @@ async function ShopList({ locale }: { locale: Locale }) {
   const t = guestMessages[locale].home;
   // 首页「今日出勤人数」按默认切换时刻 6:00 判定营业日
   const now = new Date();
-  const [shops, areas, stations] = await Promise.all([
+  const [shops, areas, stations, diaries] = await Promise.all([
     publicShops(businessDateOf(now), locale),
     listAreaPaths(now, locale),
     listStationPaths(locale),
+    getCurrentMember().then((member) => listLatestDiaries(member?.id, 6)),
   ]);
   if (shops.length === 0) return <p className="g-info">{t.empty}</p>;
-  const standbyCounts = new Map(
-    await Promise.all(shops.map(async (shop) => {
+  const [standbyCounts, photos] = await Promise.all([
+    Promise.all(shops.map(async (shop) => {
       const { cards } = await getShopCastCards(shop, now, locale);
       return [shop.id, cards.filter((c) => c.badge.kind === "next").length] as const;
-    })),
-  );
+    })).then((counts) => new Map(counts)),
+    getCastPrimaryPhotos([...new Set(diaries.map((entry) => entry.castId))]),
+  ]);
   return (
     <>
       <JsonLd
@@ -75,6 +81,7 @@ async function ShopList({ locale }: { locale: Locale }) {
         }}
       />
       <AreaShopList shops={shops} locale={locale} standbyCounts={standbyCounts} />
+      <DiaryList entries={diaries} locale={locale} photos={photos} />
       {areas.length > 0 && <PathLinks heading={t.byArea} items={areas} locale={locale} />}
       {stations.length > 0 && <PathLinks heading={t.byStation} items={stations} locale={locale} />}
     </>

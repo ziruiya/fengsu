@@ -39,6 +39,15 @@ export async function listDiaries(
   );
 }
 
+export function listLatestDiaries(memberId: string | undefined, limit: number): Promise<DiarySummary[]> {
+  return query<DiarySummary>(
+    `SELECT ${summary} ${publishedDiaries}
+       AND ${diaryAudienceSql("$1")}
+     ORDER BY s.reviewed_at DESC, s.id DESC LIMIT $2`,
+    [memberId ?? null, limit],
+  );
+}
+
 export async function getDiary(castId: string, id: string, memberId?: string) {
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   if (!uuid.test(castId) || !uuid.test(id)) return null;

@@ -6,7 +6,7 @@ import type { SessionUser } from "@/server/authz";
 import * as kernel from "@/server/booking/kernel";
 import { closePool, query, withTransaction } from "@/server/db";
 import { claimMemberBooking, submitBooking } from "@/server/guest/booking";
-import { decideReview, listPublicReviews, reviewStatus, submitReview } from "@/server/guest/reviews";
+import { decideReview, getShopCastRanking, listPublicReviews, reviewStatus, submitReview } from "@/server/guest/reviews";
 import { handleWaitlistTask, listWaitlistTasks, lookupWaitlist, registerWaitlist } from "@/server/guest/waitlist";
 import { registerMember } from "@/server/members";
 import { createPriceQuote } from "@/server/pricing/repo";
@@ -39,13 +39,12 @@ suite("口コミ双审与取消候补", () => {
     roles: [{ role: "hq", shopId: null }],
   });
 
-  async function fixture(slug = "komaki") {
+  async function fixture(slug = "komaki", castId = seed.castIds.aoi) {
     const { id: shopId } = scope(slug);
     const date = addDays(seed.startDate, day++);
     const at = (hour: number) => fromBusinessMinutes(date, hour * 60);
-    const castId = seed.castIds.aoi;
     const staff = manager(slug).id;
-    const home = slug === "komaki" ? null : manager("komaki").id;
+    const home = castId === seed.castIds.aoi && slug !== "komaki" ? manager("komaki").id : null;
     await query(
       `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at, home_approved_by, home_approved_at)
        VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now(), $6, CASE WHEN $6::uuid IS NULL THEN NULL ELSE now() END)`,
@@ -83,11 +82,11 @@ suite("口コミ双审与取消候补", () => {
     });
   }
 
-  async function review(slug = "komaki", body = rating.body) {
-    const ctx = await fixture(slug);
-    const { id, cred } = await book(ctx);
+  async function review(slug = "komaki", body = rating.body, castId = seed.castIds.aoi, stars = rating.rating, bookingPhone?: string) {
+    const ctx = await fixture(slug, castId);
+    const { id, cred } = await book(ctx, bookingPhone);
     await finish(ctx, id);
-    expect(await submitReview(cred, { ...rating, body })).toBe("submitted");
+    expect(await submitReview(cred, { ...rating, body, rating: stars })).toBe("submitted");
     const [entry] = await query<{ id: string }>("SELECT id FROM booking_reviews WHERE booking_id = $1", [id]);
     return { ...ctx, id: entry.id, bookingId: id, cred };
   }
@@ -220,5 +219,32 @@ suite("口コミ双审与取消候补", () => {
     await query("UPDATE booking_waitlist SET starts_at = clock_timestamp() - interval '1 minute' WHERE id = $1", [receipt]);
     expect((await lookupWaitlist(receipt, waitingPhone))?.status).toBe("expired");
     expect((await listWaitlistTasks(manager(ctx.slug), scope(ctx.slug))).map((task) => task.id)).not.toContain(receipt);
+  });
+
+  it("店の人気順は両方が承認した口コミの件数、平均点の順で決まる", async () => {
+    const slug = "nagoya";
+    const { aoi, nana, mei, saki } = seed.castIds;
+    const entries = [
+      { castId: nana, stars: 3, approved: true },
+      { castId: nana, stars: 4, approved: true },
+      { castId: aoi, stars: 5, approved: true },
+      { castId: mei, stars: 4, approved: true },
+      { castId: mei, stars: 5, approved: false },
+      { castId: saki, stars: 5, approved: false },
+    ];
+    let phoneSeq = 0;
+    for (const { castId, stars, approved } of entries) {
+      const row = await review(slug, rating.body, castId, stars, "0907777000" + phoneSeq++);
+      expect(await decideReview(manager(slug), "shop", row.id, true, "", scope(slug))).toBe(true);
+      if (approved) expect(await decideReview(hq(), "hq", row.id, true, "")).toBe(true);
+    }
+
+    const ranking = [
+      { castId: nana, stageName: "なな", count: 2, average: 3.5, photo: null },
+      { castId: aoi, stageName: "あおい", count: 1, average: 5, photo: null },
+      { castId: mei, stageName: "めい", count: 1, average: 4, photo: null },
+    ];
+    expect(await getShopCastRanking(seed.shopIds[slug])).toEqual(ranking);
+    expect(await getShopCastRanking(seed.shopIds[slug], 2)).toEqual(ranking.slice(0, 2));
   });
 });

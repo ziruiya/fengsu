@@ -1,6 +1,10 @@
 import { DiaryList } from "@/components/guest/DiaryList";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { listDiaries } from "@/server/content/diaries";
+import { RankingList } from "@/components/guest/RankingList";
+import { getShopCastRanking } from "@/server/guest/reviews";
+import { listPublicCoupons } from "@/server/pricing/coupons";
+import { getPool } from "@/server/db";
 import { PublicReviews } from "@/components/guest/PublicReviews";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -16,7 +20,7 @@ import { formatBusinessHours } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { AvailabilityStrip, Breadcrumbs, CastCard, CastGrid, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
+import { AvailabilityStrip, Breadcrumbs, CampaignStrip, CastCard, CastGrid, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -46,9 +50,15 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
   const shop = await shopBySlug(slug, locale);
   if (!shop) notFound();
   const now = new Date();
-  const [{ cards }, prices] = await Promise.all([getShopCastCards(shop, now, locale), getShopPriceList(shop.id, now, locale)]);
-  const member = await getCurrentMember();
+  const [{ cards }, prices, ranking, campaigns, member] = await Promise.all([
+    getShopCastCards(shop, now, locale),
+    getShopPriceList(shop.id, now, locale),
+    getShopCastRanking(shop.id),
+    listPublicCoupons(getPool(), shop.id, now),
+    getCurrentMember(),
+  ]);
   const diaries = await listDiaries(cards.map((c) => c.castId), member?.id, 5);
+  const photos = new Map(cards.flatMap(({ castId, photo }) => photo ? [[castId, photo] as const] : []));
   const todays = cards.filter((c) => c.badge.kind !== "off");
   const m = guestMessages[locale];
   const t = m.shop;
@@ -65,7 +75,6 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
         ]}
       />
       <JsonLd data={shopJsonLd(shop, prices, locale)} />
-      <DiaryList entries={diaries} locale={locale} />
       <ShopTabs slug={shop.slug} current="top" locale={locale} />
       <h1 className="sr-only">{t.topHeading(shop.name)}</h1>
       <AvailabilityStrip
@@ -75,6 +84,8 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
         href={href(`/shop/${shop.slug}/schedule`)}
         locale={locale}
       />
+
+      <CampaignStrip campaigns={campaigns} slug={shop.slug} locale={locale} />
 
       <section>
         <h2 className="g-h2">{t.today(todays.length)}</h2>
@@ -101,6 +112,8 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
         </p>
       </section>
 
+      <DiaryList entries={diaries} locale={locale} photos={photos} />
+
       <section>
         <h2 className="g-h2">{t.priceExcerpt}</h2>
         {prices ? (
@@ -123,6 +136,13 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
           </Link>
         </p>
       </section>
+
+      {ranking.length > 0 && (
+        <section>
+          <h2 className="g-h2">{t.ranking.heading}</h2>
+          <RankingList entries={ranking} locale={locale} />
+        </section>
+      )}
 
       <section>
         <h2 className="g-h2">{t.infoHeading}</h2>

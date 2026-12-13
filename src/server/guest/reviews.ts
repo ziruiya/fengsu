@@ -1,5 +1,6 @@
 import "server-only";
 import { canAccessShop, hasRole, type SessionUser } from "../authz";
+import { getCastPrimaryPhotos } from "../content/submissions";
 import { query, withTransaction } from "../db";
 import { findByCredential, type Credential } from "./booking";
 import type { Locale } from "@/i18n/config";
@@ -103,6 +104,20 @@ export async function listPublicReviews(scope: { castId: string } | { shopId: st
     [id, (page - 1) * 10, locale],
   );
   return result;
+}
+
+export async function getShopCastRanking(shopId: string, limit = 5) {
+  const entries = await query<{ castId: string; stageName: string; count: number; average: number }>(
+    `SELECT r.cast_id AS "castId", c.stage_name AS "stageName",
+            count(*)::int AS count, round(avg(r.rating), 1)::float AS average
+       FROM public_booking_reviews r JOIN casts c ON c.id = r.cast_id
+      WHERE r.shop_id = $1 AND c.status = 'active' AND c.profile_public
+      GROUP BY r.cast_id, c.stage_name
+      ORDER BY count DESC, average DESC, r.cast_id ASC LIMIT $2`,
+    [shopId, limit],
+  );
+  const photos = await getCastPrimaryPhotos(entries.map((entry) => entry.castId));
+  return entries.map((entry) => ({ ...entry, photo: photos.get(entry.castId) ?? null }));
 }
 
 const canReview = (user: SessionUser, stage: ReviewStage, shop?: { id: string; corporationId: string }) =>

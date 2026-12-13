@@ -6,6 +6,8 @@ import type { CastBadge } from "@/server/guest/timetable";
 import type { CastExtras, ShopCastCard } from "@/server/guest/pages";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
+import { couponMessages } from "@/i18n/messages/coupons";
+import type { listPublicCoupons } from "@/server/pricing/coupons";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { guestUiMessages } from "@/i18n/messages/guest-ui";
@@ -175,6 +177,40 @@ export function AvailabilityStrip({
     <Link href={href} className={className}>{content}</Link>
   ) : (
     <div className={className}>{content}</div>
+  );
+}
+
+const campaignDate = new Intl.DateTimeFormat("ja-JP", {
+  month: "numeric", day: "numeric", timeZone: "Asia/Tokyo",
+});
+
+export function CampaignStrip({ campaigns, slug, locale }: {
+  campaigns: Awaited<ReturnType<typeof listPublicCoupons>>;
+  slug: string;
+  locale: Locale;
+}) {
+  if (!campaigns.length) return null;
+  const t = couponMessages[locale];
+  const href = localizedPath(`/shop/${slug}/coupons`, locale);
+  return (
+    <ul className="space-y-2">
+      {campaigns.slice(0, 3).map((campaign) => (
+        <li key={campaign.id}>
+          <Link href={href} className="flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-accent to-accent-strong px-4 py-3 text-white shadow-sm">
+            <div className="min-w-0 break-words">
+              <p className="font-bold">{campaign.title}</p>
+              <p className="text-xs">{t.types[campaign.kind]}</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-lg font-bold">¥{campaign.discount_yen} OFF</p>
+              <time className="block text-xs" dateTime={campaign.expires_at.toISOString()}>
+                {t.bannerExpiry(campaignDate.format(campaign.expires_at))}
+              </time>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

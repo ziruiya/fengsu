@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/media/p/[token]/[file]/route";
 import { closePool, query } from "@/server/db";
-import { getDiary, listDiaries, listSitemapDiaries } from "@/server/content/diaries";
+import { getDiary, listDiaries, listLatestDiaries, listSitemapDiaries } from "@/server/content/diaries";
 import {
   approveSubmission, getPrivateMedia, listMySubmissions, listReviewQueue, rejectSubmission, submitDiary,
   withdrawSubmission, type CastViewer,
@@ -148,5 +148,36 @@ d("日記の投稿・審査・掲載", () => {
     expect(await listDiaries([owner.castId], undefined, 1, 1)).toMatchObject([{ id }]);
     expect(await listDiaries([owner.castId], undefined, 1, 2)).toHaveLength(0);
     expect(await getDiary(seed.castIds.nana, id)).toBeNull();
+  });
+
+  it("新着日記は店舗横断で並び、公開対象と承認状態を守る", async () => {
+    const otherOwner = (await loadUserById(seed.userIds["cast.nana"])) as CastViewer;
+    const otherReviewer = (await loadUserById(seed.userIds["nagoya.manager"]))!;
+    const { submissionId: first } = await submitDiary(owner, input);
+    const { submissionId: second } = await submitDiary(otherOwner, input);
+    const { submissionId: limited } = await submitDiary(otherOwner, { ...input, audience: "favorites" });
+    const { submissionId: pending } = await submitDiary(otherOwner, input);
+    await approveSubmission(reviewer, first);
+    await approveSubmission(otherReviewer, second);
+    await approveSubmission(otherReviewer, limited);
+    await query(
+      "UPDATE content_submissions SET reviewed_at = now() + ord * interval '1 hour' FROM unnest($1::uuid[]) WITH ORDINALITY AS fixture(id, ord) WHERE content_submissions.id = fixture.id",
+      [[first, second, limited]],
+    );
+
+    const guestEntries = await listLatestDiaries(undefined, 6);
+    expect(guestEntries.slice(0, 2)).toMatchObject([
+      { id: second, castId: otherOwner.castId },
+      { id: first, castId: owner.castId },
+    ]);
+    expect(guestEntries.map(({ id }) => id)).not.toContain(limited);
+    expect(guestEntries.map(({ id }) => id)).not.toContain(pending);
+    expect(await listLatestDiaries(undefined, 1)).toMatchObject([{ id: second }]);
+    await setFavorite(memberId, otherOwner.castId, true);
+    try {
+      expect(await listLatestDiaries(memberId, 1)).toMatchObject([{ id: limited }]);
+    } finally {
+      await setFavorite(memberId, otherOwner.castId, false);
+    }
   });
 });
