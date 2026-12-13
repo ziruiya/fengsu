@@ -90,6 +90,6 @@ export async function getCastPriceTable(
   at: Date,
   locale: Locale = "ja",
 ): Promise<CastPriceTableView | null> {
-  const book = await loadEffectivePriceBook(getPool(), shopId, at);
+  const book = await loadEffectivePriceBook(getPool(), shopId, at, castId);
   return book ? toCastPriceTable(book, castId, locale) : null;
 }

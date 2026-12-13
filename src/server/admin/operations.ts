@@ -247,7 +247,7 @@ export async function previewQuote(
   original?: { id: string; channel: kernel.BookingChannel; partySize: number },
 ): Promise<Quote> {
   const now = new Date();
-  const book = await loadEffectivePriceBook(c, shopId, now);
+  const book = await loadEffectivePriceBook(c, shopId, now, d.castId);
   if (!book) throw new PricingError("NO_PRICE_BOOK", "no published price book");
   const input = { ...toQuoteInput(d), pointsDiscountYen, partySize: original?.partySize };
   const coupons = original && existingCoupons(original.id, d.castId, original.channel);

@@ -250,25 +250,31 @@ async function PricesContent({ params, searchParams }: Props) {
                   </td>
                   <td className="border p-2">
                     {canEditCastFee(user, { homeShopId: c.homeShopId, corporationId: c.corporationId }) && (
-                      <form action={setCastFeeAction} className="flex flex-wrap items-center gap-1 text-xs">
-                        <input type="hidden" name="shopId" value={shop.id} />
-                        <input type="hidden" name="bookId" value={selected?.id ?? ""} />
-                        <input type="hidden" name="castId" value={c.castId} />
-                        <input
-                          name="amount"
-                          inputMode="numeric"
-                          required
-                          className="w-20 rounded border px-1 py-0.5 text-right"
-                          placeholder="円"
-                        />
-                        <input
-                          type="datetime-local"
-                          name="effectiveFrom"
-                          aria-label={m.feeEffective}
-                          className="rounded border px-1 py-0.5"
-                        />
-                        <button className="rounded border px-2 py-0.5">{m.setFee}</button>
-                      </form>
+                      <div className="space-y-1 text-xs">
+                        <Link href={`/admin/shops/${c.homeShopId}/casts/${c.castId}#individual-prices`} className="underline">
+                          {m.castPricesLink}
+                        </Link>
+                        <form action={setCastFeeAction} className="flex flex-wrap items-center gap-1">
+                          <input type="hidden" name="shopId" value={shop.id} />
+                          <input type="hidden" name="bookId" value={selected?.id ?? ""} />
+                          <input type="hidden" name="castId" value={c.castId} />
+                          <input
+                            name="amount"
+                            inputMode="numeric"
+                            required
+                            className="w-20 rounded border px-1 py-0.5 text-right"
+                            placeholder="円"
+                          />
+                          <input
+                            type="datetime-local"
+                            name="effectiveFrom"
+                            required
+                            aria-label={m.feeEffective}
+                            className="rounded border px-1 py-0.5"
+                          />
+                          <button className="rounded border px-2 py-0.5">{m.setFee}</button>
+                        </form>
+                      </div>
                     )}
                   </td>
                 </tr>

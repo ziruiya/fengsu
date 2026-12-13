@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { applyCastPrices } from "@/server/pricing/cast-prices";
 import { basePrice, PricingError, quote, type PriceBook } from "@/server/pricing/engine";
 import { fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 
@@ -47,6 +48,17 @@ describe("计价引擎 quote", () => {
     const q = quote(book, { startAt: MON_16, courseId: "c60", nomination: "main", castId: "star" });
     expect(q.totalYen).toBe(15000 + 2000 + 3000);
     expect(q.lines.find((l) => l.kind === "cast_fee")?.amountYen).toBe(3000);
+  });
+
+  it("个别价格优先，空缺回落店铺价格，0 円也是有效上写", () => {
+    const castBook = applyCastPrices(book, { courses: { c60: 17000 }, nominations: { main: 0, photo: 1200 } });
+    const input = { startAt: MON_16, courseId: "c60", nomination: "photo" as const, castId: "star" };
+    expect(quote(castBook, input).lines.map(({ kind, amountYen }) => [kind, amountYen])).toEqual([
+      ["course", 17000], ["nomination", 1200], ["cast_fee", 3000],
+    ]);
+    expect(quote(castBook, { ...input, courseId: "c120", nomination: "net" }).totalYen).toBe(27000 + 500 + 3000);
+    expect(quote(castBook, { ...input, nomination: "main" }).totalYen).toBe(17000 + 3000);
+    expect(quote(book, input).totalYen).toBe(15000 + 1000 + 3000);
   });
 
   it("指名无女孩 → CAST_REQUIRED", () => {

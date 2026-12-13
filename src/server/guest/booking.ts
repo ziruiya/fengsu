@@ -70,10 +70,9 @@ async function loadDraft(
     return { ok: false, error: "bad_start" };
   }
   const row = (await getShopById(shop.id))!;
-  const [settings, book] = await Promise.all([loadBookingSettings(shop.id), loadEffectivePriceBook(getPool(), shop.id, now)]);
+  const settings = await loadBookingSettings(shop.id);
   const web = webWindowFor(row, settings, now, true);
   if (web.advanceUntil && start >= web.advanceUntil) return { ok: false, error: "too_far" };
-  if (!book || book.courses.length === 0) return { ok: false, error: "no_price" };
 
   let cast: DraftContext["cast"] = null;
   let castIds: string[];
@@ -98,6 +97,9 @@ async function loadDraft(
     castIds = [c.id];
   }
 
+  const book = await loadEffectivePriceBook(getPool(), shop.id, now, cast?.id);
+  if (!book || book.courses.length === 0) return { ok: false, error: "no_price" };
+
   const longest =
     Math.max(...book.courses.map((c) => c.minutes)) + Math.max(0, ...book.extensions.map((e) => e.minutes));
   const ranges = await loadCastRanges(shop.id, castIds, start, new Date(start.getTime() + longest * 60_000), settings.postBufferMinutes);
@@ -113,7 +115,11 @@ async function loadDraft(
     });
 
   const view = toPriceListView(book, locale);
-  const courses = view.courses.map((c) => ({ ...c, available: candidates(c.minutes).length > 0 }));
+  const courses = view.courses.map((c, i) => ({
+    ...c,
+    amountYen: cast ? book.courses[i].amountYen : c.amountYen,
+    available: candidates(c.minutes).length > 0,
+  }));
   if (!courses.some((c) => c.available)) return { ok: false, error: "slot_unavailable" };
 
   const nominations = cast

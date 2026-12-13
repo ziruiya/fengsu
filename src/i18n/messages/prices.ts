@@ -67,8 +67,9 @@ export const priceMessages = defineMessages({
     ouen: "応援",
     secCastFees: "特別指名料（キャストごと・全店共通）",
     castFeesHelp: "特別指名料は人に付く料金で、どの店舗に出勤しても同じです。変更できるのは所属店の店長と本部のみです。",
-    setFee: "変更",
-    feeEffective: "適用開始（空欄＝今すぐ）",
+    setFee: "変更を予約",
+    castPricesLink: "個別価格を編集",
+    feeEffective: "適用開始",
     none: "なし",
     ok: {
       created: (v: string) => `草稿 v${v} を作成しました。`,
@@ -182,8 +183,9 @@ export const priceMessages = defineMessages({
     ouen: "应援",
     secCastFees: "特别指名费（按人，全店通用）",
     castFeesHelp: "特别指名费跟人走，在哪家店出勤都一样。只有所属店店长和总部可以修改。",
-    setFee: "修改",
-    feeEffective: "生效时间（留空＝立即）",
+    setFee: "预约修改",
+    castPricesLink: "编辑个别价格",
+    feeEffective: "生效时间",
     none: "无",
     ok: {
       created: (v: string) => `已新建草稿 v${v}。`,

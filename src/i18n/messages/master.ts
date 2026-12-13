@@ -198,6 +198,7 @@ export const masterMessages = defineMessages({
       corp_saved: "法人設定を保存しました。",
       buffer_saved: "移動バッファを保存しました。",
       cast_created: "キャストを登録しました。",
+      cast_prices_saved: "個別価格を保存しました。",
       cast_saved: "プロフィールを保存しました。",
       cast_transferred: "所属店を変更しました。",
       contract_added: "契約の新しい版を追加しました。",
@@ -262,6 +263,7 @@ export const masterMessages = defineMessages({
         zh_long: "中国語欄が長すぎます。",
         zh_blank: "中国語欄に空白だけは入力できません。",
         date: "日付が正しくありません。",
+        cast_price: "個別価格の金額が正しくありません。",
         input: "入力内容が正しくありません。",
       } as Record<string, string>,
       dup: {
@@ -469,6 +471,7 @@ export const masterMessages = defineMessages({
       corp_saved: "已保存法人设置。",
       buffer_saved: "已保存移动缓冲。",
       cast_created: "已登记女孩。",
+      cast_prices_saved: "已保存个别价格。",
       cast_saved: "已保存资料。",
       cast_transferred: "已变更所属店。",
       contract_added: "已追加合同新版本。",
@@ -533,6 +536,7 @@ export const masterMessages = defineMessages({
         zh_long: "中文栏太长。",
         zh_blank: "中文栏不能只填空白。",
         date: "日期不正确。",
+        cast_price: "个别价格的金额不正确。",
         input: "输入内容不正确。",
       },
       dup: {

@@ -7,7 +7,7 @@ import { businessDateOf, formatTokyo } from "@/lib/time/tokyo";
 import { AdminShell, Flash, Loading, StatusBadge } from "@/components/admin/AdminShell";
 import { CastProfileFields } from "@/components/admin/CastProfileFields";
 import { Field, Hidden, Section, btnCls, inputCls, subBtnCls } from "@/components/admin/MasterForm";
-import { LINE_KINDS, canTransferTo, getCastMaster } from "@/server/admin/master-casts";
+import { LINE_KINDS, MAX_CAST_PRICE_YEN, canTransferTo, getCastMaster, getCastPriceEditor } from "@/server/admin/master-casts";
 import { PASSWORD_MIN } from "@/server/admin/master-staff";
 import { listAccessibleShops } from "@/server/users";
 import {
@@ -15,6 +15,7 @@ import {
   createCastLoginAction,
   resetPasswordAction,
   saveCastAction,
+  saveCastPricesAction,
   setUserActiveAction,
   transferCastAction,
 } from "@/app/admin/master-actions";
@@ -22,6 +23,9 @@ import { l10n } from "@/i18n/content";
 import { getLocale } from "@/i18n/server";
 import { adminMessages } from "@/i18n/messages/admin";
 import { masterFlashText, masterMessages } from "@/i18n/messages/master";
+import { castPriceMessages } from "@/i18n/messages/cast-prices";
+import { commonMessages } from "@/i18n/messages/common";
+import { NOMINATION_LABELS, NOMINATION_LABELS_ZH } from "@/server/pricing/engine";
 import { readFlash } from "../../flash";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -58,6 +62,18 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
   const transferTargets = shops.filter((s) => s.id !== m.homeShopId && canTransferTo(user, s.id));
   const now = new Date();
   const today = businessDateOf(now, 0);
+  const prices = await getCastPriceEditor(shop.id, m.id, now);
+  const priceText = castPriceMessages[locale];
+  const nominations = locale === "zh" ? NOMINATION_LABELS_ZH : NOMINATION_LABELS;
+  const money = (yen: number | undefined) => yen === undefined ? priceText.unpriced : commonMessages[locale].yen(yen);
+  const priceRows = [
+    { title: priceText.course, rows: prices.courses.map((course) => ({
+      ...course, key: `course_${course.id}`, label: l10n(course.name, course.name_zh, locale), min: 0,
+    })) },
+    { title: priceText.nomination, rows: prices.nominations.map((fee) => ({
+      ...fee, key: `nomination_${fee.code}`, label: nominations[fee.code], min: fee.code === "free" ? -MAX_CAST_PRICE_YEN : 0,
+    })) },
+  ];
 
   return (
     <AdminShell user={user} shop={shop} active="casts" locale={locale}>
@@ -78,6 +94,47 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
         <form action={saveCastAction} className="space-y-3">
           <Hidden values={{ ...base, anchor: "profile" }} />
           <CastProfileFields t={t} p={m.profile} />
+          <button className={btnCls}>{t.save}</button>
+        </form>
+      </Section>
+
+      <Section id="individual-prices" title={priceText.title} help={priceText.help}>
+        <form action={saveCastPricesAction} className="space-y-3">
+          <Hidden values={{ ...base, anchor: "individual-prices" }} />
+          {priceRows.map(({ title, rows }) => (
+            <table key={title} className="w-full max-w-xl text-sm">
+              <thead className="border-b text-left text-xs text-gray-600">
+                <tr>
+                  <th scope="col" className="p-1">{title}</th>
+                  <th scope="col" className="p-1">{priceText.shopPrice}</th>
+                  <th scope="col" className="p-1">{priceText.castPrice}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.key}>
+                    <th scope="row" className="p-1 text-left font-normal">{row.label}</th>
+                    <td className="p-1">{money(row.shopYen)}</td>
+                    <td className="p-1">
+                      <input
+                        type="number"
+                        name={row.key}
+                        defaultValue={row.castYen}
+                        min={row.min}
+                        max={MAX_CAST_PRICE_YEN}
+                        aria-label={`${row.label} ${priceText.castPrice}`}
+                        className="w-28 rounded border p-1"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ))}
+          <p className="text-sm">{priceText.specialCurrent}：{money(prices.specialYen)}</p>
+          <Field label={priceText.specialNew} help={priceText.specialHelp}>
+            <input type="number" name="special_fee" min={0} max={MAX_CAST_PRICE_YEN} className={inputCls} />
+          </Field>
           <button className={btnCls}>{t.save}</button>
         </form>
       </Section>

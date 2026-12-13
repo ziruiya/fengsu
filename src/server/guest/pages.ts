@@ -1,11 +1,13 @@
 import "server-only";
 import { cache } from "react";
-import { query } from "../db";
+import { getPool, query } from "../db";
 import { getCastPrimaryPhotos, type PublicCastPhoto } from "../content/submissions";
 import { getPublicShopBySlug, getShopById, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
 import { businessDateOf } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
-import { displayPriceBook, fromPriceYen, getShopCastBadges, getShopDayTimetable, type CastBadge } from "./timetable";
+import { applyCastPrices, loadCastPriceOverrides } from "../pricing/cast-prices";
+import { loadEffectivePriceBook } from "../pricing/repo";
+import { fromPriceYen, getShopCastBadges, getShopDayTimetable, type CastBadge } from "./timetable";
 import { selectHomeCards } from "@/lib/home-cards";
 
 /** 同一请求里 layout / generateMetadata / page 共用一次查询 */
@@ -72,13 +74,14 @@ export async function getShopCastCards(shop: PublicShopView, now: Date, locale: 
     shopRowById(shop.id),
     getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, fromDate ?? today, 7, { publicOnly: true, locale }),
     shopDayTimetable(shop.id, today, now),
-    displayPriceBook(shop.id, now),
+    loadEffectivePriceBook(getPool(), shop.id, now),
   ]);
   const ids = board.casts.map((c) => c.castId);
-  const [badges, extras, photos] = await Promise.all([
+  const [badges, extras, photos, overrides] = await Promise.all([
     getShopCastBadges(row!, ids, now, timetable),
     getCastExtras(ids, locale),
     getCastPrimaryPhotos(ids),
+    loadCastPriceOverrides(getPool(), shop.id, book ? ids : []),
   ]);
   const nowMs = now.getTime();
   const newcomerCutoff = nowMs - 30 * 24 * 60 * 60 * 1000;
@@ -89,7 +92,7 @@ export async function getShopCastCards(shop: PublicShopView, now: Date, locale: 
       ...c,
       extras: castExtras,
       badge: badges.get(c.castId)!,
-      fromYen: fromPriceYen(book, c.castId),
+      fromYen: fromPriceYen(book && applyCastPrices(book, overrides.get(c.castId)), c.castId),
       photo: photos.get(c.castId) ?? null,
       isNew: createdAt !== undefined && createdAt >= newcomerCutoff && createdAt <= nowMs,
     };

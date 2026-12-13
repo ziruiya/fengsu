@@ -28,6 +28,7 @@ import {
   LINE_KINDS,
   addContract,
   createCast,
+  saveCastPrices,
   transferCast,
   updateCastProfile,
   type CastProfile,
@@ -254,6 +255,10 @@ export async function createCastAction(f: FormData) {
     const id = await createCast(u, shopId, castProfile(r));
     return `/admin/shops/${shopId}/casts/${id}`;
   });
+}
+
+export async function saveCastPricesAction(f: FormData) {
+  await run(f, "cast_prices_saved", (u, r) => saveCastPrices(u, r.str("shopId"), r.str("castId"), f));
 }
 
 export async function saveCastAction(f: FormData) {

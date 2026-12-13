@@ -1,10 +1,12 @@
 import type { PoolClient } from "pg";
-import { query, withTransaction } from "../db";
+import { getPool, query, withTransaction } from "../db";
 import type { SessionUser } from "../authz";
 import { addCastContract } from "../dispatch/settlement";
-import type { LineKind } from "../pricing/engine";
+import { NOMINATION_CODES, type LineKind } from "../pricing/engine";
+import { loadCastPriceOverrides } from "../pricing/cast-prices";
+import { addCastSpecialFee, loadCastFees, loadEffectivePriceBook, type Queryable } from "../pricing/repo";
 import { isUuid } from "./ledger";
-import { MasterError, audit, diff, inRange, invalid, isHq } from "./master-common";
+import { MasterError, audit, diff, formReader, inRange, invalid, isHq } from "./master-common";
 
 /**
  * 女孩档案（计划书 §15：一人一身份，所属店只是属性）与本人合同（バック口径）。
@@ -189,6 +191,115 @@ async function lockCast(c: PoolClient, u: SessionUser, castId: string) {
 }
 
 /** 新登录女孩（所属店＝homeShopId）。返回 cast id。 */
+async function shopCourses(db: Queryable, shopId: string) {
+  const { rows } = await db.query<{ id: string; name: string; name_zh: string | null; minutes: number }>(
+    "SELECT id, name, name_zh, minutes FROM courses WHERE shop_id = $1 ORDER BY sort, minutes, id",
+    [shopId],
+  );
+  return rows;
+}
+
+/** 由所属店女孩档案读取。 */
+export async function getCastPriceEditor(shopId: string, castId: string, now: Date) {
+  const db = getPool();
+  const [book, courses, overrides] = await Promise.all([
+    loadEffectivePriceBook(db, shopId, now),
+    shopCourses(db, shopId),
+    loadCastPriceOverrides(db, shopId, [castId]),
+  ]);
+  const current = overrides.get(castId);
+  const shopAmounts = new Map(book?.courses.map((course) => [course.courseId, course.amountYen]));
+  return {
+    courses: courses.map((course) => ({
+      ...course,
+      shopYen: shopAmounts.get(course.id),
+      castYen: current?.courses[course.id],
+    })),
+    nominations: NOMINATION_CODES.map((code) => ({
+      code,
+      shopYen: book?.nominations[code],
+      castYen: current?.nominations[code],
+    })),
+    specialYen: book ? book.castFees[castId] : (await loadCastFees(db, shopId, now)).get(castId)?.amountYen,
+  };
+}
+
+export const MAX_CAST_PRICE_YEN = 10_000_000;
+
+export async function saveCastPrices(u: SessionUser, shopId: string, castId: string, form: FormData): Promise<void> {
+  const reader = formReader(form);
+  const amount = (key: string, min = 0) => {
+    const raw = reader.str(key);
+    if (raw === "") return null;
+    if (!/^-?\d{1,8}$/.test(raw)) throw invalid("cast_price");
+    const yen = Number(raw);
+    inRange(yen, min, MAX_CAST_PRICE_YEN, "cast_price");
+    return yen;
+  };
+
+  await withTransaction(async (c) => {
+    const cast = await lockCast(c, u, castId);
+    if (cast.home_shop_id !== shopId) throw new MasterError("forbidden");
+    const courses = await shopCourses(c, shopId);
+    const before = (await loadCastPriceOverrides(c, shopId, [castId])).get(castId);
+    const courseChanges: Record<string, [number | null, number | null]> = {};
+    const nominationChanges: Record<string, [number | null, number | null]> = {};
+
+    for (const { id } of courses) {
+      if (!form.has(`course_${id}`)) continue;
+      const yen = amount(`course_${id}`);
+      const previous = before?.courses[id] ?? null;
+      if (yen === previous) continue;
+      if (yen === null) {
+        await c.query("DELETE FROM cast_course_prices WHERE cast_id = $1 AND course_id = $2", [castId, id]);
+      } else {
+        await c.query(
+          `INSERT INTO cast_course_prices (cast_id, course_id, amount_yen, updated_by) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (cast_id, course_id) DO UPDATE
+             SET amount_yen = EXCLUDED.amount_yen, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [castId, id, yen, u.id],
+        );
+      }
+      courseChanges[id] = [previous, yen];
+    }
+
+    for (const code of NOMINATION_CODES) {
+      if (!form.has(`nomination_${code}`)) continue;
+      const yen = amount(`nomination_${code}`, code === "free" ? -MAX_CAST_PRICE_YEN : 0);
+      const previous = before?.nominations[code] ?? null;
+      if (yen === previous) continue;
+      if (yen === null) {
+        await c.query("DELETE FROM cast_nomination_fees WHERE cast_id = $1 AND code = $2", [castId, code]);
+      } else {
+        await c.query(
+          `INSERT INTO cast_nomination_fees (cast_id, code, amount_yen, updated_by) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (cast_id, code) DO UPDATE
+             SET amount_yen = EXCLUDED.amount_yen, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [castId, code, yen, u.id],
+        );
+      }
+      nominationChanges[code] = [previous, yen];
+    }
+
+    const specialYen = amount("special_fee");
+    const now = new Date();
+    if (specialYen !== null) {
+      await addCastSpecialFee(c, castId, specialYen, now, { createdBy: u.id });
+    }
+    await audit(c, u, {
+      shopId,
+      action: "master.cast_prices_save",
+      targetType: "cast",
+      targetId: castId,
+      detail: {
+        courses: courseChanges,
+        nominations: nominationChanges,
+        specialFee: specialYen === null ? null : { amountYen: specialYen, effectiveFrom: now.toISOString() },
+      },
+    });
+  });
+}
+
 export async function createCast(u: SessionUser, homeShopId: string, p: CastProfile): Promise<string> {
   checkProfile(p);
   if (!isUuid(homeShopId)) throw new MasterError("not_found");

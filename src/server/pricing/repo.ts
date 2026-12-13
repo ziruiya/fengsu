@@ -1,4 +1,5 @@
 import type { QueryResultRow } from "pg";
+import { applyCastPrices, loadCastPriceOverrides } from "./cast-prices";
 import { resolveCoupons, type CouponSelection } from "./coupons";
 import {
   PricingError,
@@ -33,7 +34,7 @@ export async function findEffectiveBookId(db: Queryable, shopId: string, at: Dat
 type CastFee = { feeId: string; amountYen: number };
 
 /** 某时刻生效的特別指名料（castId → 版本行），范围＝该店所在法人的全部女孩。 */
-async function loadCastFees(db: Queryable, shopId: string, at: Date): Promise<Map<string, CastFee>> {
+export async function loadCastFees(db: Queryable, shopId: string, at: Date): Promise<Map<string, CastFee>> {
   const { rows } = await db.query<{ cast_id: string; id: string; amount_yen: number }>(
     `SELECT DISTINCT ON (f.cast_id) f.cast_id, f.id, f.amount_yen
        FROM cast_special_fees f
@@ -167,9 +168,11 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
 }
 
 /** 某店某时刻生效的价格簿；没有已发布版本时返回 null（该店不可接单/不显示价格）。 */
-export async function loadEffectivePriceBook(db: Queryable, shopId: string, at: Date): Promise<PriceBook | null> {
+export async function loadEffectivePriceBook(db: Queryable, shopId: string, at: Date, castId?: string | null): Promise<PriceBook | null> {
   const id = await findEffectiveBookId(db, shopId, at);
-  return id ? loadPriceBook(db, id, at) : null;
+  if (!id) return null;
+  const book = await loadPriceBook(db, id, at);
+  return castId ? applyCastPrices(book, (await loadCastPriceOverrides(db, shopId, [castId])).get(castId)) : book;
 }
 
 export type PriceQuoteRecord = Quote & { id: string; shopId: string };
@@ -185,7 +188,7 @@ export async function createPriceQuote(
   opts: { at?: Date; createdBy?: string | null; coupons?: CouponSelection } = {},
 ): Promise<PriceQuoteRecord> {
   const at = opts.at ?? new Date();
-  const book = await loadEffectivePriceBook(client, shopId, at);
+  const book = await loadEffectivePriceBook(client, shopId, at, input.castId);
   if (!book) throw new PricingError("NO_PRICE_BOOK", `shop ${shopId} has no published price book`);
   const q = quote(book, input, await resolveCoupons(client, shopId, input, at, opts.coupons));
   const feeLine = q.lines.find((l) => l.kind === "cast_fee");

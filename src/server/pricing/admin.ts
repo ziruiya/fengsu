@@ -1,5 +1,6 @@
 import { canAccessShop, hasRole, type SessionUser } from "../authz";
 import { MAX_BUSINESS_MINUTES } from "@/lib/time/tokyo";
+import { applyCastPrices, loadCastPriceOverrides } from "./cast-prices";
 import { NOMINATION_CODES, type DayKind, type NominationCode } from "./engine";
 import { toCastPriceTable, type CastPriceTableView } from "./display";
 import {
@@ -494,7 +495,8 @@ export async function previewCastTables(
 ): Promise<CastPriceTableView[]> {
   await getHead(db, shopId, bookId);
   const book = await loadPriceBook(db, bookId, now);
-  return castIds.map((id) => toCastPriceTable(book, id));
+  const overrides = await loadCastPriceOverrides(db, shopId, castIds);
+  return castIds.map((id) => toCastPriceTable(applyCastPrices(book, overrides.get(id)), id));
 }
 
 // ───────────────────────── 特別指名料（跟人走） ─────────────────────────

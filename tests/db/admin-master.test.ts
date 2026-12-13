@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SeedResult } from "@/server/seed";
 import { authenticate, loadUserById } from "@/server/users";
-import { closePool } from "@/server/db";
+import { closePool, withTransaction } from "@/server/db";
 import type { SessionUser } from "@/server/authz";
 import { masterErrorCode } from "@/server/admin/master-common";
 import {
@@ -23,6 +23,7 @@ import {
   createCast,
   getCastMaster,
   listShopCasts,
+  saveCastPrices,
   transferCast,
   updateCastProfile,
   type CastProfile,
@@ -37,6 +38,8 @@ import {
   setUserActive,
 } from "@/server/admin/master-staff";
 import { masterFlashText, masterMessages } from "@/i18n/messages/master";
+import { previewQuote } from "@/server/admin/operations";
+import { createPriceQuote, loadEffectivePriceBook } from "@/server/pricing/repo";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
@@ -73,6 +76,52 @@ d("管理端・主数据录入", () => {
   async function profileOf(shop: string): Promise<ShopProfile> {
     return (await getShopMaster(u.hq, s.shopIds[shop]))!.profile;
   }
+
+  it("个别价格：所属店保存后立即用于台帐与快照，清空后恢复店铺价", async () => {
+    const shopId = s.shopIds.komaki;
+    const manager = u["komaki.manager"];
+    const castId = (await listShopCasts(manager, shopId))![0].id;
+    const book = (await loadEffectivePriceBook(pool, shopId, new Date()))!;
+    const courseId = book.courses[0].courseId;
+    const startsAt = new Date();
+    const draft = { castId, startsAt, courseId, nomination: "main" as const, optionIds: [], extensionMinutes: 0,
+      dispatchAreaId: null, firstVisit: false };
+    const preview = () => previewQuote(pool, shopId, draft);
+    const prices = async () => (await preview()).lines.filter((line) => ["course", "nomination"].includes(line.kind));
+    const original = await prices();
+    const courseKey = `course_${courseId}`;
+    const form = new FormData();
+    form.set(courseKey, "23456");
+    form.set("nomination_main", "3210");
+    form.set("special_fee", "4567");
+
+    expect(await code(saveCastPrices(u["nagoya.manager"], shopId, castId, form))).toBe("forbidden");
+    await saveCastPrices(manager, shopId, castId, form);
+    expect((await lastAudit("master.cast_prices_save")).detail).toMatchObject({
+      courses: { [courseId]: [null, 23456] },
+      nominations: { main: [null, 3210] },
+      specialFee: { amountYen: 4567 },
+    });
+    const pick = (lines: Awaited<ReturnType<typeof preview>>["lines"]) =>
+      lines.filter((line) => ["course", "nomination", "cast_fee"].includes(line.kind)).map((line) => line.amountYen);
+    expect(pick((await preview()).lines)).toEqual([23456, 3210, 4567]);
+    const saved = await withTransaction((client) => createPriceQuote(client, shopId, { ...draft, startAt: startsAt }));
+    expect(pick(saved.lines)).toEqual([23456, 3210, 4567]);
+    const [snapshot] = (await pool.query(
+      `SELECT f.amount_yen FROM price_quotes q JOIN cast_special_fees f ON f.id = q.cast_special_fee_id WHERE q.id = $1`,
+      [saved.id],
+    )).rows;
+    expect(snapshot.amount_yen).toBe(4567);
+
+    form.set(courseKey, "");
+    form.set("nomination_main", "");
+    form.set("special_fee", "");
+    await saveCastPrices(manager, shopId, castId, form);
+    expect(await prices()).toEqual(original);
+    expect((await pool.query("SELECT 1 FROM cast_course_prices WHERE cast_id = $1", [castId])).rows).toEqual([]);
+    expect((await pool.query("SELECT 1 FROM cast_nomination_fees WHERE cast_id = $1", [castId])).rows).toEqual([]);
+    expect((await preview()).lines.find((line) => line.kind === "cast_fee")?.amountYen).toBe(4567);
+  });
 
   it("店铺资料：本店店长可改，别店店长/店员/经理不可；改业态为無店舗型不要地址，店舗型必须有地址", async () => {
     const original = await profileOf("komaki");
