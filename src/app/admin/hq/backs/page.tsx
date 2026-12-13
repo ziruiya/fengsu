@@ -14,6 +14,9 @@ import { adminMessages } from "@/i18n/messages/admin";
 import { settlementMessages } from "@/i18n/messages/settlement";
 import { getCastBackStatement } from "@/server/dispatch/settlement";
 import { canExportBacks, canViewBacks, listCastBackSummary, validRange } from "@/server/settlement/backs";
+import { hasRole } from "@/server/authz";
+import { canReviewBacks, listBackReviews } from "@/server/settlement/back-reviews";
+import { BackReviewDetails } from "./review-details";
 import { readFlash } from "@/app/admin/shops/[shopId]/flash";
 import { recomputeBacksAction } from "./actions";
 
@@ -51,7 +54,12 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
   }
   const castId = typeof sp.cast === "string" && UUID_RE.test(sp.cast) ? sp.cast : null;
   const rows = (await listCastBackSummary(user, from, to, locale))!;
-  const detail = castId ? await getCastBackStatement(user, castId, from, to, locale) : null;
+  const canReconcile = hasRole(user, ["hq", "finance"]);
+  const [detail, reviews] = await Promise.all([
+    castId && !canReconcile ? getCastBackStatement(user, castId, from, to, locale) : null,
+    castId && canReconcile ? listBackReviews(user, castId, from, to, locale) : [],
+  ]);
+  const canReview = canReviewBacks(user);
   const detailCast = castId ? rows.find((r) => r.castId === castId) : undefined;
   const range = `from=${from}&to=${to}`;
   const total = rows.reduce(
@@ -83,9 +91,10 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
             {t.recomputed(okRecomputed)}
           </p>
         )}
+        {ok === "review" && <p role="status" className="rounded border border-green-300 bg-green-50 p-2 text-sm">{settlementMessages[locale].review.done}</p>}
         {err && (
           <p role="alert" className="rounded border border-red-300 bg-red-50 p-2 text-sm">
-            {t.recomputeErr}
+            {err === "review" ? settlementMessages[locale].review.error : t.recomputeErr}
           </p>
         )}
 
@@ -120,7 +129,9 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
                 {t.back}
               </Link>
             </div>
-            {!detail || detail.length === 0 ? (
+            {canReconcile ? (
+              <BackReviewDetails {...{ reviews, locale, castId, from, to, canReview }} />
+            ) : !detail || detail.length === 0 ? (
               <p className="text-sm text-gray-500">{t.empty}</p>
             ) : (
               <div className="overflow-x-auto">
@@ -142,7 +153,9 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
                         <td className="border p-2">
                           {d.workingShopName} {d.isOuen && <StatusBadge label={t.ouen} tone="blue" />}
                         </td>
-                        <td className="border p-2">{d.entryKind === "accrual" ? t.accrual : t.reversal}</td>
+                        <td className="border p-2">{d.entryKind === "accrual" ? t.accrual : t.reversal}{" "}
+                          <StatusBadge label={settlementMessages[locale].review.status[d.reviewStatus]} tone="gray" />
+                        </td>
                         <td className="border p-2 text-right">{money(d.revenueYen)}</td>
                         <td className="border p-2 text-right">
                           {d.backYen === null ? <span className="text-red-700">{t.notComputed}</span> : money(d.backYen)}
@@ -214,7 +227,7 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
           )}
         </section>
 
-        {total.pending > 0 && (
+        {canReview && total.pending > 0 && (
           <form action={recomputeBacksAction} className="space-y-1 text-sm">
             <input type="hidden" name="from" value={from} />
             <input type="hidden" name="to" value={to} />

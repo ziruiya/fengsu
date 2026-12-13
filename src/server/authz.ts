@@ -49,6 +49,11 @@ export function canAccessShop(
   });
 }
 
+/** 店铺角色的授权店铺，用于按所属店和勤務店同时限制报酬明细。 */
+export function backDetailShopIds(user: SessionUser): string[] {
+  return user.roles.flatMap((g) => SHOP_SCOPED_ROLES.includes(g.role) && g.shopId !== null ? [g.shopId] : []);
+}
+
 /** 登录后落地页 */
 export function homePathFor(user: SessionUser): string {
   if (canUseAdmin(user)) return "/admin";

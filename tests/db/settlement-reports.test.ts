@@ -18,6 +18,8 @@ import {
 } from "@/server/admin/operations";
 import { getCardFeeBp, getPaymentSummary, setCardFeeBp } from "@/server/settlement/payments";
 import { exportBacksCsv, listCastBackSummary, recomputePendingBacks } from "@/server/settlement/backs";
+import { correctBackAccrual, listBackReviews, transitionBackReview } from "@/server/settlement/back-reviews";
+import { addCastContract, getCastBackStatement } from "@/server/dispatch/settlement";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
@@ -167,14 +169,15 @@ d("收款汇总与バック明细", () => {
     expect(await getPaymentSummary(users["komaki.manager"], scopes.nagoya, date)).toBeNull();
   });
 
-  it("バック明细：只给本部/经理；按女孩汇总与日报计提一致；CSV 只给经理并留痕", async () => {
+  it("バック明细：店铺按范围查看；按女孩汇总与日报计提一致；CSV 只给经理并留痕", async () => {
     const date = nextDate();
     await scheduleShift("komaki", s.castIds.hinata, "komaki", date, "14:00", "26:00");
     const a = await completedOrder("komaki", s.castIds.hinata, date, "15:00");
     const b = await completedOrder("komaki", s.castIds.hinata, date, "17:00");
 
-    expect(await listCastBackSummary(users["komaki.manager"], date, date)).toBeNull();
-    expect(await listCastBackSummary(users["komaki.staff"], date, date)).toBeNull();
+    expect(await listCastBackSummary(users["komaki.manager"], date, date)).toMatchObject([{ castId: s.castIds.hinata, bookings: 2 }]);
+    expect(await listCastBackSummary(users["komaki.staff"], date, date)).toMatchObject([{ castId: s.castIds.hinata, bookings: 2 }]);
+    expect(await listCastBackSummary(users["nagoya.staff"], date, date)).toEqual([]);
     expect(await listCastBackSummary(users.hq, date, "bad")).toBeNull();
     expect(await listCastBackSummary(users.hq, date, addDays(date, 400))).toBeNull();
 
@@ -242,4 +245,129 @@ d("收款汇总与バック明细", () => {
     const audit = await sql("SELECT 1 FROM audit_logs WHERE action = 'settlement.back_recompute'");
     expect(audit).toHaveLength(1);
   });
+  async function reviewFixture(offset: number) {
+    const date = addDays(s.startDate, 120 + offset * 40);
+    const castId = s.castIds.saki;
+    await scheduleShift("nagoya", castId, "nagoya", date, "14:00", "26:00");
+    const booking = await completedOrder("nagoya", castId, date, "15:00");
+    const [review] = await listBackReviews(users.hq, castId, date, date);
+    const entry = review.entries.find((line) => line.bookingId === booking.bookingId)!;
+    return { date, castId, booking, review, entry };
+  }
+
+  it("未复核不能锁定；复核记录操作人和时间后可锁定，女孩本人状态同步", async () => {
+    const { date, castId, review } = await reviewFixture(0);
+    const cast = (await loadUserById(s.userIds["cast.saki"]))!;
+    const statement = () => getCastBackStatement(cast, castId, date, date);
+    const step = (next: "review" | "lock") =>
+      withTransaction((c) => transitionBackReview(c, users.hq, review.id, review.revision, next));
+    expect(await statement()).toMatchObject([{ reviewStatus: "pending" }]);
+    await expect(step("lock")).rejects.toThrow("invalid review state");
+    await expect(sql(
+      "UPDATE back_reviews SET reviewed_by = $2, reviewed_at = now(), locked_by = $2, locked_at = now() WHERE id = $1",
+      [review.id, users.hq.id],
+    )).rejects.toThrow("back review must be reviewed before locking");
+    await step("review");
+    const [reviewed] = await listBackReviews(users.hq, castId, date, date);
+    expect(reviewed).toMatchObject({ status: "reviewed", reviewedBy: users.hq.displayName, reviewedAt: expect.any(Date) });
+    expect(await statement()).toMatchObject([{ reviewStatus: "reviewed" }]);
+    await step("lock");
+    expect(await statement()).toMatchObject([{ reviewStatus: "settled" }]);
+    await expect(step("review")).rejects.toThrow("invalid review state");
+    expect(await sql(
+      "SELECT action, actor_user_id FROM audit_logs WHERE target_type = 'back_review' AND target_id = $1 ORDER BY id",
+      [review.id],
+    )).toEqual([
+      { action: "settlement.back_review", actor_user_id: users.hq.id },
+      { action: "settlement.back_lock", actor_user_id: users.hq.id },
+    ]);
+  });
+
+  it("已锁定单更正追加等额反向分录和更正分录，原分录与原复核单保留", async () => {
+    const { date, castId, booking, review, entry } = await reviewFixture(1);
+    const original = await sql("SELECT * FROM booking_settlements WHERE id = $1", [entry.settlementId]);
+    await withTransaction((c) => transitionBackReview(c, users.hq, review.id, review.revision, "review"));
+    await withTransaction((c) => transitionBackReview(c, users.hq, review.id, review.revision, "lock"));
+    const amount = entry.backYen! + 300;
+    await withTransaction((c) => correctBackAccrual(c, users.hq, entry.settlementId, amount, "架空テスト訂正"));
+    expect(await sql("SELECT * FROM booking_settlements WHERE id = $1", [entry.settlementId])).toEqual(original);
+    const [correction, locked] = await listBackReviews(users.hq, castId, date, date);
+    expect(locked).toMatchObject({ id: review.id, status: "settled" });
+    expect(correction).toMatchObject({
+      status: "pending",
+      entries: [
+        { entryKind: "reversal", reversesId: entry.settlementId, backYen: -entry.backYen!, contract: entry.contract, note: "架空テスト訂正" },
+        { entryKind: "accrual", backYen: amount, contract: entry.contract, note: "架空テスト訂正" },
+      ],
+    });
+    expect(correction.entries[1].lines.reduce((total, line) => total + line.backYen, 0)).toBe(amount);
+    expect(await sql(
+      "SELECT sum(revenue_yen)::int AS revenue, sum(back_yen)::int AS back FROM booking_settlements WHERE booking_id = $1",
+      [booking.bookingId],
+    )).toEqual([{ revenue: booking.totalYen, back: amount }]);
+    expect(await sql("SELECT detail FROM audit_logs WHERE action = 'settlement.back_correct' AND target_id = $1", [review.id]))
+      .toMatchObject([{ detail: { reason: "架空テスト訂正", fromYen: entry.backYen, toYen: amount } }]);
+    await expect(withTransaction((c) => correctBackAccrual(c, users.hq, entry.settlementId, amount + 3, "重複")))
+      .rejects.toThrow("invalid correction source");
+  });
+
+  it("店铺只能查看本店女孩本店明细，店铺与财务均不能复核或更正", async () => {
+    const { date, castId, review, entry } = await reviewFixture(2);
+    const staff = users["nagoya.staff"];
+    expect(await getCastBackStatement(staff, castId, date, date)).toMatchObject([{ bookingId: entry.bookingId }]);
+    expect(await getCastBackStatement(users["komaki.manager"], castId, date, date)).toBeNull();
+    expect(await listBackReviews(staff, castId, date, date)).toEqual([]);
+    for (const user of [staff, users["nagoya.manager"], users.finance]) {
+      await expect(withTransaction((c) => transitionBackReview(c, user, review.id, review.revision, "review")))
+        .rejects.toThrow("forbidden");
+      await expect(withTransaction((c) => correctBackAccrual(c, user, entry.settlementId, 100, "テスト")))
+        .rejects.toThrow("forbidden");
+    }
+  });
+
+  it("逐单实收与退款匹配计提，合同回溯登记后仍显示原版本与计算快照", async () => {
+    const { date, castId, booking, review, entry } = await reviewFixture(3);
+    const u = users["nagoya.staff"];
+    await recordPayment(u, scopes.nagoya, booking.bookingId, { kind: "receive", method: "cash", amountYen: booking.totalYen, note: null });
+    const [received] = await listBackReviews(users.hq, castId, date, date);
+    await withTransaction((c) => transitionBackReview(c, users.hq, review.id, received.revision, "review"));
+    await recordPayment(u, scopes.nagoya, booking.bookingId, { kind: "refund", method: "cash", amountYen: 1000, note: "テスト返金" });
+    const newContract = await withTransaction((c) => addCastContract(c, castId, at(date, "14:00"), [{ lineKind: "course", rateBp: 1000 }]));
+    const [after] = await listBackReviews(users.hq, castId, date, date);
+    expect(after.id).toBe(review.id);
+    expect(after.entries).toHaveLength(1);
+    expect(after.entries[0]).toMatchObject({
+      bookingId: booking.bookingId,
+      settlementId: entry.settlementId,
+      revenueYen: booking.totalYen,
+      backYen: entry.backYen,
+      contract: { version: 1 },
+      payments: [
+        { kind: "receive", method: "cash", amountYen: booking.totalYen },
+        { kind: "refund", method: "cash", amountYen: 1000 },
+      ],
+    });
+    expect(after.entries[0].contract?.id).not.toBe(newContract);
+    expect(after.entries[0].contract).toEqual(entry.contract);
+    expect(after.entries[0].lines.reduce((total, line) => total + line.backYen, 0)).toBe(entry.backYen);
+    expect(after.status).toBe("pending");
+    expect(after.revision).toBeGreaterThan(received.revision);
+    await expect(withTransaction((c) => transitionBackReview(c, users.hq, review.id, received.revision, "lock")))
+      .rejects.toThrow("invalid review state");
+  });
+
+  it("更正已复核未锁定的计提后，必须按最新版本重新复核", async () => {
+    const { date, castId, review, entry } = await reviewFixture(4);
+    await withTransaction((c) => transitionBackReview(c, users.hq, review.id, review.revision, "review"));
+    await withTransaction((c) => correctBackAccrual(c, users.hq, entry.settlementId, entry.backYen! + 300, "架空テスト訂正"));
+    const [after] = await listBackReviews(users.hq, castId, date, date);
+    expect(after).toMatchObject({ id: review.id, status: "pending", reviewedAt: null });
+    expect(after.entries).toHaveLength(3);
+    await expect(withTransaction((c) => transitionBackReview(c, users.hq, after.id, after.revision, "lock")))
+      .rejects.toThrow("invalid review state");
+    await withTransaction((c) => transitionBackReview(c, users.hq, after.id, after.revision, "review"));
+    await withTransaction((c) => transitionBackReview(c, users.hq, after.id, after.revision, "lock"));
+    expect((await listBackReviews(users.hq, castId, date, date))[0].status).toBe("settled");
+  });
+
 });

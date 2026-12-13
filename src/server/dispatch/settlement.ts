@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { query } from "../db";
-import { canAccessShop, hasRole, type SessionUser } from "../authz";
+import { backDetailShopIds, canAccessShop, hasRole, type SessionUser } from "../authz";
+import type { BackReviewStatus } from "../settlement/back-reviews";
 import type { LineKind } from "../pricing/engine";
 import { call } from "./shifts";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
@@ -10,7 +11,7 @@ import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
  *   - 订单完了时数据库自动写结算分录（booking_settlements）：营收记勤務店，所属店取订单上的快照，
  *     バック按服务开始时生效的本人合同（cast_contracts）计算，不因応援换店换公式。
  *   - 已结算的单不改写：冲正（反向分录）后可重新计提。
- *   - 读取一律带查看者：受入店只看本店的单；バック明细只有本人、本部、经理能看。
+ *   - 读取一律带查看者：受入店只看本店的单；バック明细跨店只给本人、本部、经理。
  */
 
 // ───────────────────────── 合同（バック口径） ─────────────────────────
@@ -63,18 +64,18 @@ export type BackStatementLine = {
   settlementId: number;
   entryKind: "accrual" | "reversal";
   bookingId: string;
+  reviewStatus: BackReviewStatus;
   businessDate: string;
   workingShopName: string;
   isOuen: boolean;
   revenueYen: number;
   backYen: number | null;
   /** labelZh：快照里的中文名（旧数据没有）。显示用 lineLabel(line, locale) */
-  lines: { kind: LineKind; label: string; labelZh?: string; amountYen: number; backYen: number }[];
+  lines: { kind: LineKind | "adjustment"; label: string; labelZh?: string; amountYen: number; backYen: number }[];
 };
 
 /**
- * 某女孩的バック明细（跨店合并，标勤務店）。只有她本人、本部、经理可看；
- * 店长/店员（含受入店）一律看不到——返回 null。
+ * 某女孩的バック明细。本人、本部和经理可跨店查看；店铺角色只看本店女孩在本店的分录。
  */
 export async function getCastBackStatement(
   viewer: SessionUser,
@@ -84,10 +85,12 @@ export async function getCastBackStatement(
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<BackStatementLine[] | null> {
   const self = viewer.castId === castId && hasRole(viewer, ["cast"]);
-  if (!self && !hasRole(viewer, ["hq", "finance"])) return null;
+  const shopIds = self || hasRole(viewer, ["hq", "finance"]) ? null : backDetailShopIds(viewer);
+  if (shopIds?.length === 0) return null;
   const rows = await query<{
     id: string;
     entry_kind: BackStatementLine["entryKind"];
+    review_status: BackReviewStatus;
     booking_id: string;
     business_date: string;
     shop_name: string;
@@ -97,15 +100,22 @@ export async function getCastBackStatement(
     back_lines: BackStatementLine["lines"];
   }>(
     `SELECT st.id, st.entry_kind, st.booking_id, to_char(st.business_date, 'YYYY-MM-DD') AS business_date,
-            fs_l10n(s.name, s.name_zh, $5) AS shop_name, st.is_ouen, st.revenue_yen, st.back_yen, st.back_lines
+            fs_l10n(s.name, s.name_zh, $5) AS shop_name, st.is_ouen, st.revenue_yen, st.back_yen, st.back_lines,
+            CASE WHEN r.locked_at IS NOT NULL THEN 'settled'
+                 WHEN r.reviewed_at IS NOT NULL THEN 'reviewed' ELSE 'pending' END AS review_status
        FROM booking_settlements st
        JOIN shops s ON s.id = st.working_shop_id
        JOIN casts c ON c.id = st.cast_id
+       JOIN back_review_entries e ON e.settlement_id = st.id
+       JOIN back_reviews r ON r.id = e.review_id
       WHERE st.cast_id = $1 AND c.corporation_id = $2 AND st.business_date BETWEEN $3::date AND $4::date
+        AND ($6::uuid[] IS NULL OR (c.home_shop_id = ANY($6) AND st.working_shop_id = c.home_shop_id AND st.home_shop_id = c.home_shop_id))
       ORDER BY st.business_date, st.id`,
-    [castId, viewer.corporationId, fromDate, toDate, locale],
+    [castId, viewer.corporationId, fromDate, toDate, locale, shopIds],
   );
+  if (shopIds && rows.length === 0) return null;
   return rows.map((r) => ({
+    reviewStatus: r.review_status,
     settlementId: Number(r.id),
     entryKind: r.entry_kind,
     bookingId: r.booking_id,
