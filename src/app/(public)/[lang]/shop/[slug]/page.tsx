@@ -76,7 +76,7 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
       />
       <JsonLd data={shopJsonLd(shop, prices, locale)} />
       <ShopTabs slug={shop.slug} current="top" locale={locale} />
-      <h1 className="sr-only">{t.topHeading(shop.name)}</h1>
+      <h1 className="sr-only">{t.topTitle(shop.name, shop.city, shop.genre)}</h1>
       <AvailabilityStrip
         todayCount={todays.length}
         standbyCount={todays.filter((c) => c.badge.kind === "next").length}

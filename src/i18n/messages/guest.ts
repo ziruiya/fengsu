@@ -69,6 +69,20 @@ export const guestMessages = defineMessages({
       resultCount: (n: number) => '全' + n + '件',
       byGenre: "業種で探す",
       stations: "駅から探す",
+      landing: {
+        // 地区关键词落地页（「＜地域＞ 風俗」「＜地域＞ デリヘル」）：title/H1 は両キーワードを含む
+        title: (city: string, genre: string, shops: string) => `${city}の風俗・${genre}｜${shops}`,
+        heading: (city: string, genre: string) => `${city}の風俗・${genre}`,
+        description: (pref: string, city: string, genre: string, shops: string) =>
+          `${pref}${city}の風俗・${genre}なら${shops}。本日の出勤、料金、派遣エリア、会員登録不要のネット予約。`,
+        intro: (pref: string, city: string, genre: string, name: string, areas: string, hours: string) =>
+          `${pref}${city}の${genre}「${name}」です。${areas}へ派遣いたします。営業時間 ${hours}。本日の出勤中の女の子から、そのままネット予約（会員登録不要）できます。`,
+        dispatchAreas: "派遣エリア",
+        todayHeading: "本日の出勤",
+        priceHeading: "料金",
+        shopTop: "店舗トップ",
+        reserve: "出勤情報・空き時間から予約",
+      },
     },
     station: {
       title: (name: string, place: string) => `${name}周辺の店舗（${place}）`,
@@ -401,6 +415,19 @@ export const guestMessages = defineMessages({
       resultCount: (n: number) => '共 ' + n + ' 家',
       byGenre: "按业种查找",
       stations: "按车站查找",
+      landing: {
+        title: (city: string, genre: string, shops: string) => `${city}的风俗・${genre}｜${shops}`,
+        heading: (city: string, genre: string) => `${city}的风俗・${genre}`,
+        description: (pref: string, city: string, genre: string, shops: string) =>
+          `想在${pref}${city}找风俗・${genre}，就选${shops}。今日出勤、价格、派遣地区、免注册网上预约。`,
+        intro: (pref: string, city: string, genre: string, name: string, areas: string, hours: string) =>
+          `这里是${pref}${city}的${genre}「${name}」。可派遣至${areas}。营业时间 ${hours}。可从今日出勤的女孩直接网上预约（免注册）。`,
+        dispatchAreas: "派遣地区",
+        todayHeading: "今日出勤",
+        priceHeading: "价格",
+        shopTop: "店铺首页",
+        reserve: "从出勤信息・空档预约",
+      },
     },
     station: {
       title: (name: string, place: string) => `${name}周边的店铺（${place}）`,

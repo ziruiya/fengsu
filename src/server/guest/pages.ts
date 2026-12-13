@@ -6,6 +6,7 @@ import { getPublicShopBySlug, getShopById, getShopWeekBoard, type CastWeekRow, t
 import { businessDateOf } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { displayPriceBook, fromPriceYen, getShopCastBadges, getShopDayTimetable, type CastBadge } from "./timetable";
+import { selectHomeCards } from "@/lib/home-cards";
 
 /** 同一请求里 layout / generateMetadata / page 共用一次查询 */
 export const shopBySlug = cache(getPublicShopBySlug);
@@ -101,3 +102,26 @@ export async function getShopCastCards(shop: PublicShopView, now: Date, locale: 
   });
   return { board, cards, timetable };
 }
+
+/** 首页每家店照片墙的展示定数（2026-12-13 用户亲令：每店至少 8 张） */
+export const HOME_SHOP_CAST_COUNT = 8;
+
+export type HomeShopCasts = {
+  /** 展示用卡片：本日出勤优先，不足定数时以在籍女孩兜底（见 lib/home-cards） */
+  cards: ShopCastCard[];
+  /** 本日出勤人数（badge 非 off） */
+  todayCount: number;
+  /** 今すぐ会える（次回空档あり）人数 */
+  standbyCount: number;
+};
+
+/** 首页店铺区块用：卡片选择＋真数字统计，与店铺页同源（getShopCastCards） */
+export async function getHomeShopCasts(shop: PublicShopView, now: Date, locale: Locale = "ja"): Promise<HomeShopCasts> {
+  const { cards } = await getShopCastCards(shop, now, locale);
+  return {
+    cards: selectHomeCards(cards, HOME_SHOP_CAST_COUNT),
+    todayCount: cards.filter((c) => c.badge.kind !== "off").length,
+    standbyCount: cards.filter((c) => c.badge.kind === "next").length,
+  };
+}
+

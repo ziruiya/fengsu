@@ -18,10 +18,10 @@ export const DEV_PASSWORD = "fengsu-dev-pass";
  */
 const SEED_ZH: Record<string, string> = {
   "テスト興業株式会社（架空）": "测试兴业股份公司（虚构）",
-  テスト小牧店: "测试小牧店",
-  テスト岐阜店: "测试岐阜店",
-  テスト名古屋店: "测试名古屋店",
-  "デリヘル（テスト）": "派遣型（测试）",
+  小牧店: "小牧店",
+  岐阜店: "岐阜店",
+  名古屋店: "名古屋店",
+  "デリヘル": "派遣型",
   愛知県: "爱知县",
   岐阜県: "岐阜县",
   "愛知県小牧市（架空の住所・テスト用）": "爱知县小牧市（虚构地址／测试用）",
@@ -87,8 +87,8 @@ type ShopSeed = {
 export const PILOT_SHOPS: ShopSeed[] = [
   {
     slug: "komaki",
-    name: "テスト小牧店",
-    genre: "デリヘル（テスト）",
+    name: "小牧店",
+    genre: "デリヘル",
     prefecture: "愛知県",
     city: "小牧市",
     areaLabel: "小牧",
@@ -125,8 +125,8 @@ export const PILOT_SHOPS: ShopSeed[] = [
   },
   {
     slug: "gifu",
-    name: "テスト岐阜店",
-    genre: "デリヘル（テスト）",
+    name: "岐阜店",
+    genre: "デリヘル",
     prefecture: "岐阜県",
     city: "岐阜市",
     areaLabel: "岐阜",
@@ -164,8 +164,8 @@ export const PILOT_SHOPS: ShopSeed[] = [
   },
   {
     slug: "nagoya",
-    name: "テスト名古屋店",
-    genre: "デリヘル（テスト）",
+    name: "名古屋店",
+    genre: "デリヘル",
     prefecture: "愛知県",
     city: "名古屋市",
     areaLabel: "名古屋",

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { listAreaPaths, publicShops } from "@/server/guest/area";
 import { listStationPaths } from "@/server/guest/station";
-import { getShopCastCards } from "@/server/guest/pages";
+import { getHomeShopCasts } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { businessDateOf } from "@/lib/time/tokyo";
 import { absoluteUrl, publicMetadata, SITE_NAME } from "@/lib/site";
@@ -16,7 +16,7 @@ import { DiaryList } from "@/components/guest/DiaryList";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { listLatestDiaries } from "@/server/content/diaries";
 import { getCastPrimaryPhotos } from "@/server/content/submissions";
-import { AreaShopList } from "@/components/guest/AreaShopList";
+import { HomeShopSection } from "@/components/guest/HomeShopSection";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -62,11 +62,8 @@ async function ShopList({ locale }: { locale: Locale }) {
     getCurrentMember().then((member) => listLatestDiaries(member?.id, 6)),
   ]);
   if (shops.length === 0) return <p className="g-info">{t.empty}</p>;
-  const [standbyCounts, photos] = await Promise.all([
-    Promise.all(shops.map(async (shop) => {
-      const { cards } = await getShopCastCards(shop, now, locale);
-      return [shop.id, cards.filter((c) => c.badge.kind === "next").length] as const;
-    })).then((counts) => new Map(counts)),
+  const [sections, photos] = await Promise.all([
+    Promise.all(shops.map(async (shop) => ({ shop, data: await getHomeShopCasts(shop, now, locale) }))),
     getCastPrimaryPhotos([...new Set(diaries.map((entry) => entry.castId))]),
   ]);
   return (
@@ -80,7 +77,11 @@ async function ShopList({ locale }: { locale: Locale }) {
           inLanguage: locale === "zh" ? "zh-Hans" : "ja",
         }}
       />
-      <AreaShopList shops={shops} locale={locale} standbyCounts={standbyCounts} />
+      <div className="space-y-10">
+        {sections.map(({ shop, data }) => (
+          <HomeShopSection key={shop.id} shop={shop} data={data} locale={locale} />
+        ))}
+      </div>
       <DiaryList entries={diaries} locale={locale} photos={photos} />
       {areas.length > 0 && <PathLinks heading={t.byArea} items={areas} locale={locale} />}
       {stations.length > 0 && <PathLinks heading={t.byStation} items={stations} locale={locale} />}

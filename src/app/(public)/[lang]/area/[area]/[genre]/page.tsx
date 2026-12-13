@@ -1,17 +1,26 @@
 import type { Metadata } from "next";
 import { Suspense, cache } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { getAreaPage } from "@/server/guest/area";
+import { getAreaPage, type AreaShopItem } from "@/server/guest/area";
+import { getHomeShopCasts } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { publicMetadata } from "@/lib/site";
 import type { Locale } from "@/i18n/config";
+import { localizedPath } from "@/i18n/routing";
+import { formatBusinessHours } from "@/lib/time/tokyo";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, Loading } from "@/components/guest/ui";
+import { Breadcrumbs, CastCard, CastGrid, Loading } from "@/components/guest/ui";
 import { LandingLinks } from "@/components/guest/LandingLinks";
-import { AreaShopList } from "@/components/guest/AreaShopList";
 
+/**
+ * 地区关键词落地页（「＜地域＞ 風俗」「＜地域＞ デリヘル」）。
+ * 与店铺页的分工（canonical 互不稀释）：本页各自 canonical、自指地域关键词意图
+ * （地域＋風俗/業種で探す客），店铺页自指店名意图；本页是「紹介＋本日出勤＋料金要点＋予約導線」，
+ * 完整机能（7 日出勤表・料金全表・店舗情報）は店铺页に置く。
+ */
 const pageOf = cache((area: string, genre: string, locale: Locale) => getAreaPage(area, genre, new Date(), locale));
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/area/[area]/[genre]">): Promise<Metadata> {
@@ -20,10 +29,11 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/area/[area
   const { area, genre } = await params;
   const page = await pageOf(area, genre, locale);
   if (!page) return {};
-  const t = guestMessages[locale].area;
+  const t = guestMessages[locale].area.landing;
+  const shops = page.shops.map((s) => s.name).join(commonMessages[locale].listSep);
   return publicMetadata({
-    title: `${t.genreTitle(page.city, page.genre!)}（${page.prefecture}）`,
-    description: t.genreDescription(page.prefecture, page.city, page.genre!, page.shops.map((s) => s.name).join(commonMessages[locale].listSep)),
+    title: t.title(page.city, page.genre!, shops),
+    description: t.description(page.prefecture, page.city, page.genre!, shops),
     path: `/area/${page.areaSlug}/${genre}`,
     locale,
   });
@@ -45,9 +55,12 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
   const page = await pageOf(area, genre, locale);
   if (!page) notFound();
   const m = guestMessages[locale];
-  const heading = m.area.genreTitle(page.city, page.genre!);
+  const heading = m.area.landing.heading(page.city, page.genre!);
+  const sections = await Promise.all(
+    page.shops.map(async (shop) => ({ shop, data: await getHomeShopCasts(shop, new Date(), locale) })),
+  );
   return (
-    <article className="space-y-6">
+    <article className="space-y-8">
       <Breadcrumbs
         locale={locale}
         items={[
@@ -58,9 +71,101 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
       />
       <h1 className="pt-1 text-2xl font-bold">{heading}</h1>
       <p className="g-note">{m.area.resultCount(page.shops.length)}</p>
-      <AreaShopList shops={page.shops} locale={locale} />
+      {sections.map(({ shop, data }) => (
+        <LandingShopSection key={shop.id} shop={shop} data={data} locale={locale} page={page} />
+      ))}
       <LandingLinks title={m.area.byGenre} links={page.genreLinks} locale={locale} />
       <LandingLinks title={m.area.stations} links={page.stations} locale={locale} />
     </article>
+  );
+}
+
+function LandingShopSection({
+  shop,
+  data,
+  locale,
+  page,
+}: {
+  shop: AreaShopItem;
+  data: Awaited<ReturnType<typeof getHomeShopCasts>>;
+  locale: Locale;
+  page: { prefecture: string; city: string; genre: string | null };
+}) {
+  const m = guestMessages[locale];
+  const t = m.area.landing;
+  const href = (p: string) => localizedPath(p, locale);
+  const areas =
+    shop.location.mode === "dispatch"
+      ? shop.location.areas.join(commonMessages[locale].listSep)
+      : shop.location.address;
+  return (
+    <section aria-label={shop.name} className="space-y-4">
+      <h2 className="g-h2">
+        <Link href={href(`/shop/${shop.slug}`)} className="hover:text-accent">
+          {shop.name}
+        </Link>
+      </h2>
+      <p className="text-sm leading-relaxed">
+        {t.intro(
+          page.prefecture,
+          page.city,
+          page.genre!,
+          shop.name,
+          areas,
+          formatBusinessHours(shop.openMinute, shop.closeMinute),
+        )}
+      </p>
+      {shop.location.mode === "dispatch" && shop.location.areas.length > 0 && (
+        <p className="text-sm">
+          <span className="font-bold">{t.dispatchAreas}：</span>
+          {shop.location.areas.join(commonMessages[locale].listSep)}
+        </p>
+      )}
+      <div>
+        <h3 className="mb-2 text-sm font-bold">
+          {t.todayHeading}
+          {data.todayCount > 0 && <span className="ml-2 text-accent">{m.shopList.standby(data.standbyCount)}</span>}
+        </h3>
+        {data.cards.length === 0 ? (
+          <p className="g-info">{m.shop.girlsEmpty}</p>
+        ) : (
+          <CastGrid>
+            {data.cards.map((c) => (
+              <CastCard
+                key={c.castId}
+                card={c}
+                shopName={shop.name}
+                cutoffHour={shop.dayCutoffHour}
+                showOuenBadge={shop.showOuenBadge}
+                locale={locale}
+              />
+            ))}
+          </CastGrid>
+        )}
+      </div>
+      <dl className="g-dl">
+        <dt>{t.priceHeading}</dt>
+        <dd className="tabular-nums">
+          {shop.minCourseYen != null
+            ? `${commonMessages[locale].yen(shop.minCourseYen)}〜`
+            : m.shop.pricePreparing}
+          {shop.areaFeeYen != null &&
+            ` ・ ${m.shopList.areaFee(page.city)} ${
+              shop.areaFeeYen === 0 ? m.price.free : commonMessages[locale].yen(shop.areaFeeYen)
+            }`}
+        </dd>
+      </dl>
+      <p className="flex flex-wrap gap-2 text-sm">
+        <Link href={href(`/shop/${shop.slug}/schedule`)} className="inline-flex min-h-11 items-center rounded-full bg-accent px-4 py-2 font-bold text-white hover:opacity-90">
+          {t.reserve}
+        </Link>
+        <Link href={href(`/shop/${shop.slug}`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
+          {t.shopTop}
+        </Link>
+        <Link href={href(`/shop/${shop.slug}/price`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
+          {m.shopList.links.price}
+        </Link>
+      </p>
+    </section>
   );
 }

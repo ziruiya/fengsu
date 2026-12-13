@@ -69,14 +69,13 @@ export async function seedGuestSite(
 }
 
 /**
- * 业种（测试设定）：客户尚未确定各店届出种别与业种，这里只为让駅×業種／エリア×業種着陆页有内容可验。
- * 业种名带「テスト設定」，客户确定后改数据即可（genre / genre_zh / genre_slug），不改代码。
- * 两店同业种、一店不同业种：验证组合页只聚合同业种的店。
+ * 业种：三店统一デリヘル（2026-12-13 定版）。エリア×業種着陆页按 genre_slug 聚合。
+ * 2026-12-13 用户定版：三店统一デリヘル（客户三店全デリヘル），改数据即可（genre / genre_zh / genre_slug），不改代码。
  */
 const GENRES: Record<string, { slug: string; ja: string; zh: string }> = {
-  komaki: { slug: "delihel", ja: "デリヘル（テスト設定）", zh: "派遣型（测试设定）" },
-  gifu: { slug: "delihel", ja: "デリヘル（テスト設定）", zh: "派遣型（测试设定）" },
-  nagoya: { slug: "menesthe", ja: "メンズエステ（テスト設定）", zh: "男士美容（测试设定）" },
+  komaki: { slug: "delihel", ja: "デリヘル", zh: "派遣型" },
+  gifu: { slug: "delihel", ja: "デリヘル", zh: "派遣型" },
+  nagoya: { slug: "delihel", ja: "デリヘル", zh: "派遣型" },
 };
 
 /** 虚构车站（占位）：名称带「テスト駅（仮）」，客户提供真实最寄り駅/派遣可能駅后替换 */
