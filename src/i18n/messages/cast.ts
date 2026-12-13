@@ -9,7 +9,7 @@ export const castMessages = defineMessages({
   ja: {
     area: "キャスト画面",
     titles: { home: "キャスト画面", schedule: "出勤表", earnings: "報酬明細", profile: "プロフィール・写真" },
-    tabs: { today: "今日", schedule: "出勤", earnings: "報酬", profile: "プロフ" },
+    tabs: { today: "今日", schedule: "出勤", earnings: "報酬", profile: "プロフ", diary: "日記" },
     ok: {
       paused: "予約受付を一時停止しました。新しい予約は入りません（入っている予約はそのままです）。",
       resumed: "予約受付を再開しました。",
@@ -20,6 +20,7 @@ export const castMessages = defineMessages({
       responded: "応援出勤への回答を送りました。",
       declined: "辞退を店舗に伝えました。お客様への連絡はスタッフが行います。",
       profile_submitted: "プロフィールの変更を申請しました。店長の確認後に反映されます。",
+      diary_submitted: "日記を投稿しました。審査後に掲載されます。",
       photo_submitted: "写真を投稿しました。店長の確認後に掲載されます。",
       photo_submitted_gps: "写真を投稿しました。写真に入っていた位置情報などの撮影データは削除してあります。店長の確認後に掲載されます。",
       submission_withdrawn: "申請を取り下げました。",
@@ -55,6 +56,7 @@ export const castMessages = defineMessages({
       not_withdrawable: "この申請は取り下げできません。",
       consent_required: "掲載への同意にチェックを入れてください。",
       no_changes: "変更された項目がありません。",
+      invalid_diary: "日記のタイトルと本文を確認してください。",
       invalid_profile: "入力内容を確認してください（年齢は18歳以上、身長は120〜200cm、ひとことは60文字まで）。",
       stage_name_taken: "この源氏名はすでに使われています。",
       too_many_pending: "確認待ちの写真が多すぎます（20枚まで）。確認をお待ちください。",
@@ -259,7 +261,7 @@ export const castMessages = defineMessages({
   zh: {
     area: "女孩端",
     titles: { home: "女孩端", schedule: "出勤表", earnings: "报酬明细", profile: "资料与照片" },
-    tabs: { today: "今天", schedule: "出勤", earnings: "报酬", profile: "资料" },
+    tabs: { today: "今天", schedule: "出勤", earnings: "报酬", profile: "资料", diary: "日记" },
     ok: {
       paused: "已暂停接单。新的预约不会再进来（已有的预约保持不变）。",
       resumed: "已恢复接单。",
@@ -270,6 +272,7 @@ export const castMessages = defineMessages({
       responded: "已提交对应援出勤的回复。",
       declined: "已通知店铺你辞退这一单。联系客人由店员负责。",
       profile_submitted: "资料修改已提交，店长确认后生效。",
+      diary_submitted: "日记已提交，审核通过后会刊登。",
       photo_submitted: "照片已提交，店长确认后会刊登。",
       photo_submitted_gps: "照片已提交。照片里的位置信息等拍摄数据已删除。店长确认后会刊登。",
       submission_withdrawn: "申请已撤回。",
@@ -305,6 +308,7 @@ export const castMessages = defineMessages({
       not_withdrawable: "该申请无法撤回。",
       consent_required: "请勾选同意刊登。",
       no_changes: "没有修改任何项目。",
+      invalid_diary: "请检查日记标题和正文。",
       invalid_profile: "请检查输入内容（年龄 18 岁以上，身高 120 至 200 厘米，一句话介绍 60 字以内）。",
       stage_name_taken: "这个艺名已经有人在用了。",
       too_many_pending: "待审核的照片太多了（最多 20 张），请等待审核。",

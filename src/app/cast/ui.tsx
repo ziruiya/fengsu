@@ -16,7 +16,7 @@ export function CastFrame({
 }: {
   user: SessionUser;
   locale: Locale;
-  current: "today" | "schedule" | "earnings" | "profile";
+  current: "today" | "schedule" | "earnings" | "profile" | "diary";
   result?: { ok?: string; err?: string };
   children: ReactNode;
 }) {
@@ -26,6 +26,7 @@ export function CastFrame({
     { key: "schedule", href: "/cast/schedule" },
     { key: "earnings", href: "/cast/earnings" },
     { key: "profile", href: "/cast/profile" },
+    { key: "diary", href: "/cast/diary" },
   ] as const;
   return (
     <div lang={HTML_LANG[locale]} className="flex flex-1 flex-col">

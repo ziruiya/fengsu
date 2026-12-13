@@ -3,13 +3,14 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { query, withTransaction } from "../db";
 import { canAccessShop, type Role, type SessionUser } from "../authz";
+import { diaryAudienceSql, diarySchema, type DiaryPayload } from "./diary-policy";
 import { getMediaStorage } from "../media/storage";
 import { ImageRejected, makeDerivatives, makeMaster, type DerivativeVariant, type ImageError } from "../media/image";
 
 /**
- * 资料/照片的投稿与审核（计划书 §9；docs/media.md）。表是 0007 的 content_submissions，文件行是 0011 的 media_objects。
+ * 资料、照片与日记的投稿与审核（计划书 §9；docs/media.md）。表是 0007 的 content_submissions，文件行是 0011 的 media_objects。
  *
- *   女孩（本人）：submitProfileChange / submitPhoto / withdrawSubmission / listMySubmissions
+ *   女孩（本人）：submitProfileChange / submitPhoto / submitDiary / withdrawSubmission / listMySubmissions
  *   审核人（所属店＝review_shop_id 的店长，或本部）：listReviewQueue / listPublishedPhotos /
  *            approveSubmission / rejectSubmission / takeDownSubmission
  *   媒体路由：getPublicMedia（只给 approved 的派生图）/ getPrivateMedia（母版，只给本人与审核人）
@@ -30,6 +31,7 @@ export type ContentErrorCode =
   | "consent_required"
   | "no_changes"
   | "invalid_profile"
+  | "invalid_diary"
   | "stage_name_taken"
   | "too_many_pending"
   | "reason_required"
@@ -48,6 +50,7 @@ export const CONTENT_ERROR_MESSAGES: Record<ContentErrorCode, string> = {
   not_withdrawable: "この投稿は取り下げできません。",
   consent_required: "掲載への同意が必要です。",
   no_changes: "変更内容がありません。",
+  invalid_diary: "日記の入力内容を確認してください。",
   invalid_profile: "プロフィールの入力内容を確認してください。",
   stage_name_taken: "この源氏名はすでに使われています。",
   too_many_pending: `審査待ちの写真が多すぎます（${MAX_PENDING_PHOTOS} 枚まで）。審査をお待ちください。`,
@@ -123,48 +126,71 @@ export async function submitPhoto(
   viewer: CastViewer,
   input: { bytes: Buffer; caption?: string | null; consent: boolean },
 ): Promise<{ submissionId: string; hadExif: boolean; hadGps: boolean }> {
-  if (!input.consent) throw new ContentError("consent_required");
   const caption = (input.caption ?? "").trim().slice(0, 60);
+  return submitIllustratedContent(viewer, "photo", caption ? { caption } : {}, input.consent, input.bytes);
+}
+
+export async function submitDiary(
+  viewer: CastViewer,
+  input: DiaryPayload & { bytes?: Buffer; consent: boolean },
+): Promise<{ submissionId: string }> {
+  const { bytes, consent, ...payload } = input;
+  const parsed = diarySchema.safeParse(payload);
+  if (!parsed.success) throw new ContentError("invalid_diary");
+  return submitIllustratedContent(viewer, "diary", parsed.data, consent, bytes);
+}
+
+async function submitIllustratedContent(
+  viewer: CastViewer,
+  kind: "photo" | "diary",
+  payload: Record<string, unknown>,
+  consent: boolean,
+  bytes?: Buffer,
+) {
+  if (!consent) throw new ContentError("consent_required");
   let master;
   try {
-    master = await makeMaster(input.bytes);
+    master = bytes ? await makeMaster(bytes) : null;
   } catch (err) {
     if (err instanceof ImageRejected) throw new ContentError(err.code);
     throw err;
   }
   const storage = getMediaStorage();
-  const key = `private/${randomUUID()}.jpg`;
-  await storage.put(key, master.bytes);
+  const key = master ? `private/${randomUUID()}.jpg` : null;
+  if (key && master) await storage.put(key, master.bytes);
   try {
     const submissionId = await withTransaction(async (c) => {
       const cast = await lockCast(c, viewer.castId);
-      const { rows: n } = await c.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM content_submissions WHERE cast_id = $1 AND kind = 'photo' AND status = 'pending'`,
-        [viewer.castId],
-      );
-      if (n[0].n >= MAX_PENDING_PHOTOS) throw new ContentError("too_many_pending");
+      if (master) {
+        const { rows: [pending] } = await c.query<{ count: number }>(
+          `SELECT count(*)::int AS count FROM content_submissions
+            WHERE cast_id = $1 AND kind = $2 AND original_key IS NOT NULL AND status = 'pending'`,
+          [viewer.castId, kind],
+        );
+        if (pending.count >= MAX_PENDING_PHOTOS) throw new ContentError("too_many_pending");
+      }
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO content_submissions (cast_id, review_shop_id, kind, payload, original_key, submitted_by, consent_at)
-         VALUES ($1, $2, 'photo', $3, $4, $5, clock_timestamp()) RETURNING id`,
-        [viewer.castId, cast.home_shop_id, JSON.stringify(caption ? { caption } : {}), key, viewer.id],
+         VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp()) RETURNING id`,
+        [viewer.castId, cast.home_shop_id, kind, JSON.stringify(payload), key, viewer.id],
       );
-      await c.query(
+      if (master) await c.query(
         `INSERT INTO media_objects (submission_id, role, variant, storage_key, visibility, mime, bytes, width, height, sha256, had_exif, had_gps)
          VALUES ($1, 'original', 'master', $2, 'private', 'image/jpeg', $3, $4, $5, $6, $7, $8)`,
         [rows[0].id, key, master.bytes.length, master.width, master.height, master.sha256, master.hadExif, master.hadGps],
       );
       return rows[0].id;
     });
-    return { submissionId, hadExif: master.hadExif, hadGps: master.hadGps };
+    return { submissionId, hadExif: master?.hadExif ?? false, hadGps: master?.hadGps ?? false };
   } catch (err) {
-    await storage.delete(key).catch(() => {});
+    if (key) await storage.delete(key).catch(() => {});
     throw err;
   }
 }
 
 // ───────────────────────── 本人：撤回 / 列表 ─────────────────────────
 
-/** 待审 → 撤回（母版作废）；已公开的照片 → 本人撤回掲載同意＝下架（文件全部作废） */
+/** 待审 → 撤回（母版作废）；已刊登的照片和日记 → 本人撤回掲載同意＝下架（文件全部作废） */
 export async function withdrawSubmission(
   viewer: CastViewer,
   submissionId: string,
@@ -176,7 +202,7 @@ export async function withdrawSubmission(
       await c.query(`UPDATE content_submissions SET status = 'withdrawn' WHERE id = $1`, [s.id]);
       return { status: "withdrawn" as const, s };
     }
-    if (s.status === "approved" && s.kind === "photo") {
+    if (s.status === "approved" && s.kind !== "profile") {
       await c.query(
         `UPDATE content_submissions
             SET status = 'taken_down', public_key = NULL, taken_down_by = $2, taken_down_at = clock_timestamp(),
@@ -195,9 +221,11 @@ export async function withdrawSubmission(
 
 export type SubmissionStatus = "pending" | "approved" | "rejected" | "withdrawn" | "taken_down";
 
+type SubmissionKind = "profile" | "photo" | "diary";
+
 export type MySubmission = {
   id: string;
-  kind: "profile" | "photo";
+  kind: SubmissionKind;
   status: SubmissionStatus;
   submittedAt: Date;
   reviewedAt: Date | null;
@@ -206,16 +234,18 @@ export type MySubmission = {
   /** profile：申请修改的字段新值 */
   profile: ProfileChange | null;
   caption: string | null;
+  diary: DiaryPayload | null;
   /** photo：本人可看的预览（鉴权路由；待审与公开中才有） */
   previewUrl: string | null;
   /** photo：公开中的派生图 */
   publicUrl: string | null;
 };
 
-export async function listMySubmissions(viewer: CastViewer, limit = 50): Promise<MySubmission[]> {
+export async function listMySubmissions(viewer: CastViewer, limit = 50, diaryOnly = false, offset = 0): Promise<MySubmission[]> {
   const rows = await query<SubmissionRow>(
-    `SELECT ${SUBMISSION_COLS} FROM content_submissions s WHERE s.cast_id = $1 ORDER BY s.submitted_at DESC LIMIT $2`,
-    [viewer.castId, limit],
+    `SELECT ${SUBMISSION_COLS} FROM content_submissions s WHERE s.cast_id = $1
+      AND (s.kind = 'diary') = $3 ORDER BY s.submitted_at DESC, s.id DESC LIMIT $2 OFFSET $4`,
+    [viewer.castId, limit, diaryOnly, offset],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -227,7 +257,8 @@ export async function listMySubmissions(viewer: CastViewer, limit = 50): Promise
     takenDownReason: r.taken_down_reason,
     profile: r.kind === "profile" ? (r.payload as ProfileChange) : null,
     caption: r.kind === "photo" ? ((r.payload.caption as string | undefined) ?? null) : null,
-    previewUrl: r.kind === "photo" && (r.status === "pending" || r.status === "approved") ? privateMediaUrl(r.id) : null,
+    diary: r.kind === "diary" ? diarySchema.parse(r.payload) : null,
+    previewUrl: r.original_key && (r.status === "pending" || r.status === "approved") ? privateMediaUrl(r.id) : null,
     publicUrl: r.public_key ? publicMediaUrl(r.public_key, "w640") : null,
   }));
 }
@@ -244,9 +275,10 @@ export type ReviewItem = {
   id: string;
   castId: string;
   stageName: string;
-  kind: "profile" | "photo";
+  kind: SubmissionKind;
   submittedAt: Date;
   consentAt: Date;
+  diary: DiaryPayload | null;
   /** profile：字段 → 现值 / 新值 */
   profileDiff: { field: ProfileField; from: string | number | null; to: string | number }[] | null;
   photo: {
@@ -290,6 +322,7 @@ export async function listReviewQueue(viewer: SessionUser, shop: ShopScope): Pro
     kind: r.kind,
     submittedAt: r.submitted_at,
     consentAt: r.consent_at,
+    diary: r.kind === "diary" ? diarySchema.parse(r.payload) : null,
     profileDiff:
       r.kind === "profile"
         ? PROFILE_FIELDS.filter((f) => f in r.payload).map((f) => ({
@@ -299,7 +332,7 @@ export async function listReviewQueue(viewer: SessionUser, shop: ShopScope): Pro
           }))
         : null,
     photo:
-      r.kind === "photo"
+      r.width !== null
         ? {
             previewUrl: privateMediaUrl(r.id),
             width: r.width ?? 0,
@@ -340,6 +373,17 @@ export async function listPublishedPhotos(viewer: SessionUser, shop: ShopScope):
   }));
 }
 
+export async function listPublishedDiaries(viewer: SessionUser, shop: ShopScope) {
+  if (!canReview(viewer, shop)) return null;
+  return query<{ id: string; stageName: string; title: string; reviewedAt: Date }>(
+    `SELECT s.id, c.stage_name AS "stageName", s.payload ->> 'title' AS title, s.reviewed_at AS "reviewedAt"
+       FROM content_submissions s JOIN casts c ON c.id = s.cast_id
+      WHERE s.review_shop_id = $1 AND s.kind = 'diary' AND s.status = 'approved'
+      ORDER BY s.reviewed_at DESC, s.id DESC`,
+    [shop.id],
+  );
+}
+
 /**
  * 通过。profile：把 payload 的白名单字段写进 casts（同一事务），资料转为公开；
  * photo：由母版生成派生图（webp，无元数据）并公开在随机 token 下。
@@ -370,7 +414,16 @@ export async function approveSubmission(viewer: SessionUser, submissionId: strin
     return;
   }
 
-  // photo：先在事务外生成并写入派生图，再在事务里转 approved 并登记；失败则删掉刚写的文件
+  if (head.kind === "diary" && !head.original_key) {
+    await withTransaction(async (c) => {
+      const s = await lockPending(c, submissionId);
+      await markReviewed(c, s.id, viewer.id, "approved");
+      await audit(c, viewer.id, s.review_shop_id, "content.approve", s.id);
+    });
+    return;
+  }
+
+  // photo / diary：先在事务外生成并写入派生图，再在事务里转 approved 并登记；失败则删掉刚写的文件
   const storage = getMediaStorage();
   const [master] = await query<{ storage_key: string }>(
     `SELECT storage_key FROM media_objects WHERE submission_id = $1 AND role = 'original' AND deleted_at IS NULL`,
@@ -429,7 +482,7 @@ export async function takeDownSubmission(viewer: SessionUser, submissionId: stri
   await withTransaction(async (c) => {
     const s = await lockSubmission(c, submissionId);
     if (!s) throw new ContentError("not_found");
-    if (s.status !== "approved" || s.kind !== "photo") throw new ContentError("not_withdrawable");
+    if (s.status !== "approved" || s.kind === "profile") throw new ContentError("not_withdrawable");
     await c.query(
       `UPDATE content_submissions
           SET status = 'taken_down', public_key = NULL, taken_down_by = $2, taken_down_at = clock_timestamp(), taken_down_reason = $3
@@ -454,17 +507,21 @@ export function privateMediaUrl(submissionId: string): string {
 }
 
 /** 公开派生图：每次查库，只给「投稿 approved + 文件未作废」的 */
-export async function getPublicMedia(token: string, variant: string): Promise<{ bytes: Buffer; mime: string } | null> {
+export async function getPublicMedia(token: string, variant: string, memberId?: string): Promise<{ bytes: Buffer; mime: string; isDiary: boolean } | null> {
   if (!/^[A-Za-z0-9_-]{22}$/.test(token) || !(PUBLIC_VARIANTS as readonly string[]).includes(variant)) return null;
-  const [row] = await query<{ storage_key: string; mime: string }>(
-    `SELECT m.storage_key, m.mime FROM content_submissions s
+  const [row] = await query<{ storage_key: string; mime: string; is_diary: boolean }>(
+    `SELECT m.storage_key, m.mime, s.kind = 'diary' AS is_diary FROM content_submissions s
        JOIN media_objects m ON m.submission_id = s.id AND m.role = 'derivative' AND m.deleted_at IS NULL AND m.variant = $2
-      WHERE s.public_key = $1 AND s.status = 'approved'`,
-    [token, variant],
+       JOIN casts c ON c.id = s.cast_id
+       JOIN shops sh ON sh.id = c.home_shop_id
+      WHERE s.public_key = $1 AND s.status = 'approved'
+        AND (s.kind = 'photo' OR (s.kind = 'diary' AND c.status = 'active' AND c.profile_public
+             AND sh.is_public AND ${diaryAudienceSql("$3")}))`,
+    [token, variant, memberId ?? null],
   );
   if (!row) return null;
   const bytes = await getMediaStorage().get(row.storage_key);
-  return bytes ? { bytes, mime: row.mime } : null;
+  return bytes ? { bytes, mime: row.mime, isDiary: row.is_diary } : null;
 }
 
 /** 私有母版：只给本人（待审/公开中）与该投稿的审核人 */
@@ -563,10 +620,11 @@ type SubmissionRow = {
   id: string;
   cast_id: string;
   review_shop_id: string;
-  kind: "profile" | "photo";
+  kind: SubmissionKind;
   payload: Record<string, unknown>;
   status: SubmissionStatus;
   public_key: string | null;
+  original_key: string | null;
   submitted_at: Date;
   consent_at: Date;
   reviewed_at: Date | null;
@@ -574,7 +632,7 @@ type SubmissionRow = {
   taken_down_reason: string | null;
 };
 
-const SUBMISSION_COLS = `s.id, s.cast_id, s.review_shop_id, s.kind, s.payload, s.status, s.public_key, s.submitted_at,
+const SUBMISSION_COLS = `s.id, s.cast_id, s.review_shop_id, s.kind, s.payload, s.status, s.public_key, s.original_key, s.submitted_at,
   s.consent_at, s.reviewed_at, s.reject_reason, s.taken_down_reason`;
 
 async function lockSubmission(c: PoolClient, id: string): Promise<SubmissionRow | null> {
@@ -591,17 +649,17 @@ async function lockPending(c: PoolClient, id: string): Promise<SubmissionRow> {
 }
 
 /** 审核人校验：对方店不可审时一律当作不存在 */
-async function reviewableHead(viewer: SessionUser, id: string): Promise<{ kind: "profile" | "photo" }> {
+async function reviewableHead(viewer: SessionUser, id: string): Promise<{ kind: SubmissionKind; original_key: string | null }> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ContentError("not_found");
-  const [row] = await query<{ kind: "profile" | "photo"; review_shop_id: string; corporation_id: string }>(
-    `SELECT s.kind, s.review_shop_id, sh.corporation_id FROM content_submissions s JOIN shops sh ON sh.id = s.review_shop_id
+  const [row] = await query<{ kind: SubmissionKind; original_key: string | null; review_shop_id: string; corporation_id: string }>(
+    `SELECT s.kind, s.original_key, s.review_shop_id, sh.corporation_id FROM content_submissions s JOIN shops sh ON sh.id = s.review_shop_id
       WHERE s.id = $1`,
     [id],
   );
   if (!row || !canReview(viewer, { id: row.review_shop_id, corporationId: row.corporation_id })) {
     throw new ContentError("not_found");
   }
-  return { kind: row.kind };
+  return row;
 }
 
 async function markReviewed(
