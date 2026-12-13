@@ -1,3 +1,6 @@
+import { DiaryList } from "@/components/guest/DiaryList";
+import { getCurrentMember } from "@/lib/auth/member-session";
+import { listDiaries } from "@/server/content/diaries";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -43,6 +46,8 @@ async function ShopTop({ params }: { params: PageProps<"/[lang]/shop/[slug]">["p
   if (!shop) notFound();
   const now = new Date();
   const [{ cards }, prices] = await Promise.all([getShopCastCards(shop, now, locale), getShopPriceList(shop.id, now, locale)]);
+  const member = await getCurrentMember();
+  const diaries = await listDiaries(cards.map((c) => c.castId), member?.id, 5);
   const todays = cards.filter((c) => c.badge.kind !== "off");
   const m = guestMessages[locale];
   const t = m.shop;
@@ -59,6 +64,7 @@ async function ShopTop({ params }: { params: PageProps<"/[lang]/shop/[slug]">["p
         ]}
       />
       <JsonLd data={shopJsonLd(shop, prices, locale)} />
+      <DiaryList entries={diaries} locale={locale} />
       <ShopTabs slug={shop.slug} current="top" locale={locale} />
       <h1 className="sr-only">{t.topHeading(shop.name)}</h1>
 

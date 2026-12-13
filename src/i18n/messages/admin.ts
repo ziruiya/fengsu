@@ -425,7 +425,7 @@ export const adminMessages = defineMessages({
 
     review: {
       heading: "掲載審査",
-      help: "当店所属キャストのプロフィール変更・写真の投稿です。承認するまで公開されません。却下・取り下げの理由はキャスト本人に表示されます。",
+      help: "当店所属キャストのプロフィール変更・写真・日記の投稿です。承認するまで公開されません。却下・取り下げの理由はキャスト本人に表示されます。",
       queue: (n: number) => `審査待ち（${n}）`,
       queueNone: "審査待ちの投稿はありません。",
       profile: "プロフィール変更",
@@ -930,7 +930,7 @@ export const adminMessages = defineMessages({
 
     review: {
       heading: "上架审核",
-      help: "本店所属女孩提交的资料修改和照片。通过之前不会公开。驳回或下架的理由女孩本人能看到。",
+      help: "本店所属女孩提交的资料修改、照片和日记。通过之前不会公开。驳回或下架的理由女孩本人能看到。",
       queue: (n: number) => `待审核（${n}）`,
       queueNone: "没有待审核的投稿。",
       profile: "资料修改",

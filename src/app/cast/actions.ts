@@ -16,7 +16,7 @@ import {
   resumeAccepting,
   withdrawMyShift,
 } from "@/server/cast/portal";
-import { ContentError, submitPhoto, submitProfileChange, withdrawSubmission } from "@/server/content/submissions";
+import { ContentError, submitDiary, submitPhoto, submitProfileChange, withdrawSubmission } from "@/server/content/submissions";
 import { fromBusinessMinutes, parseHourLabel, businessDateOf, addDays } from "@/lib/time/tokyo";
 
 /**
@@ -225,5 +225,32 @@ export async function withdrawSubmissionAction(formData: FormData) {
       const id = uuid.parse(formData.get("submissionId"));
       return withdrawSubmission(user, id);
     },
+  );
+}
+
+const DIARY_PATH = "/cast/diary";
+
+export async function submitDiaryAction(formData: FormData) {
+  const user = await requireCast();
+  const file = formData.get("photo");
+  if (file instanceof File && file.size > 12 * 1024 * 1024) {
+    redirect(withResult(DIARY_PATH, "err", "too_large"));
+  }
+  await run(DIARY_PATH, "diary_submitted", async () => {
+    const audience = z.enum(["public", "favorites"]).parse(formData.get("audience"));
+    return submitDiary(user, {
+      title: z.string().parse(formData.get("title")),
+      body: z.string().parse(formData.get("body")),
+      audience,
+      consent: formData.get("consent") === "1",
+      bytes: file instanceof File && file.size ? Buffer.from(await file.arrayBuffer()) : undefined,
+    });
+  });
+}
+
+export async function withdrawDiaryAction(formData: FormData) {
+  const user = await requireCast();
+  await run(DIARY_PATH, (r) => r.status === "taken_down" ? "consent_withdrawn" : "submission_withdrawn",
+    () => withdrawSubmission(user, z.uuid().parse(formData.get("submissionId"))),
   );
 }

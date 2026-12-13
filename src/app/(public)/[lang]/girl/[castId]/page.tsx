@@ -1,3 +1,5 @@
+import { DiaryList } from "@/components/guest/DiaryList";
+import { DIARY_PAGE_SIZE, diaryPageIndex, listDiaries } from "@/server/content/diaries";
 import type { Metadata } from "next";
 import { Suspense, cache } from "react";
 import { notFound } from "next/navigation";
@@ -104,6 +106,14 @@ async function GirlContent({ params, searchParams }: Props) {
     "SELECT 1 FROM member_favorites WHERE member_id = $1 AND cast_id = $2", [member.id, cast.castId],
   )).length > 0;
   const favorites = memberMessages[locale];
+  const diaryPage = diaryPageIndex(sp.diaryPage);
+  const diaries = await listDiaries([cast.castId], member?.id, DIARY_PAGE_SIZE + 1, diaryPage * DIARY_PAGE_SIZE);
+  const diaryPageHref = (index: number) => {
+    const params = new URLSearchParams();
+    if (typeof sp.d === "string") params.set("d", sp.d);
+    params.set("diaryPage", String(index + 1));
+    return `${localizedPath(`/girl/${cast.castId}`, locale)}?${params}#diaries`;
+  };
   const phoneMap = Object.fromEntries(phones.map((p) => [p.id, p.phone]));
 
   // 今日的徽章（全连锁）：工作中 > 次回 HH:MM～（店名）> 受付終了
@@ -263,6 +273,15 @@ async function GirlContent({ params, searchParams }: Props) {
           <p className="g-card p-4 text-sm leading-relaxed whitespace-pre-line">{extras.appealComment}</p>
         </section>
       )}
+
+      <DiaryList
+        locale={locale}
+        entries={diaries.slice(0, DIARY_PAGE_SIZE)}
+        pagination={{
+          previous: diaryPage > 0 ? diaryPageHref(diaryPage - 1) : undefined,
+          next: diaries.length > DIARY_PAGE_SIZE ? diaryPageHref(diaryPage + 1) : undefined,
+        }}
+      />
 
       <section className="space-y-5">
         <h2 className="g-h2 mb-0">{t.price}</h2>

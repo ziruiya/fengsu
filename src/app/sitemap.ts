@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
+import { diaryPath, listSitemapDiaries } from "@/server/content/diaries";
 import { query } from "@/server/db";
 import { listAreaPaths } from "@/server/guest/area";
 import { listStationPaths } from "@/server/guest/station";
@@ -14,7 +15,7 @@ import { localizedPath, publicAlternates } from "@/i18n/routing";
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
-  const [shops, casts, areas, stations] = await Promise.all([
+  const [shops, casts, areas, stations, diaries] = await Promise.all([
     query<{ slug: string }>(`SELECT slug FROM shops WHERE is_public ORDER BY slug`),
     query<{ id: string }>(
       `SELECT c.id FROM casts c JOIN shops s ON s.id = c.home_shop_id
@@ -22,6 +23,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ),
     listAreaPaths(),
     listStationPaths(),
+    listSitemapDiaries(),
   ]);
   const entry = (path: string, changeFrequency: "hourly" | "daily" | "weekly", priority: number) =>
     LOCALES.map((locale) => ({
@@ -45,6 +47,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...entry(`/shop/${s.slug}/price`, "weekly", 0.7),
       ...entry(`/shop/${s.slug}/info`, "weekly", 0.6),
     ]),
+    ...diaries.flatMap((d) => entry(diaryPath(d.castId, d.id), "weekly", 0.6).map((item) => ({
+      ...item,
+      lastModified: d.publishedAt,
+    }))),
     ...casts.flatMap((c) => entry(`/girl/${c.id}`, "daily", 0.7)),
   ];
 }
