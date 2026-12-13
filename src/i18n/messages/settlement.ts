@@ -3,6 +3,25 @@ import { defineMessages } from "../config";
 /** 收款方式汇总・卡手续费・バック明细（本部/经理）画面的文案 */
 export const settlementMessages = defineMessages({
   ja: {
+    review: {
+      status: { pending: "未確認", reviewed: "確認済", settled: "精算済" },
+      monthly: "確認・精算は営業月単位です。明細には対象月の全件を表示します。",
+      order: "予約番号",
+      payments: "入金・返金明細",
+      noPayments: "入金記録なし",
+      contract: "適用契約・計算内訳",
+      version: (n: number) => `第${n}版`,
+      effectiveFrom: "適用開始",
+      reviewedBy: "確認者",
+      approve: "確認済にする",
+      lock: "精算を確定する",
+      correct: "金額を訂正",
+      amount: "訂正後のバック額（円）",
+      reason: "訂正理由",
+      done: "変更を記録しました。",
+      error: "変更できませんでした。現在の状態・金額・理由を確認してください。",
+      missingContract: "未計算の明細は契約登録後に再計算してください。",
+    },
     payments: {
       title: "支払方法別（この営業日の予約分）",
       method: { cash: "現金", card: "カード", other: "その他" } as Record<string, string>,
@@ -22,7 +41,7 @@ export const settlementMessages = defineMessages({
     },
     backs: {
       title: "バック明細（キャスト別）",
-      help: "対応完了時に本人の契約で自動計上されたバックの集計です（営業日・勤務店基準、取消は相殺済み）。店長・店舗スタッフには表示されません。",
+      help: "対応完了時に本人の契約で自動計上されたバックの集計です（営業日・勤務店基準、取消は相殺済み）。",
       from: "開始",
       to: "終了",
       show: "表示",
@@ -58,6 +77,25 @@ export const settlementMessages = defineMessages({
     },
   },
   zh: {
+    review: {
+      status: { pending: "未复核", reviewed: "复核済", settled: "已结算" },
+      monthly: "复核和结算以营业月份为单位。明细显示所选月份的整月分录。",
+      order: "订单编号",
+      payments: "实收与退款分录",
+      noPayments: "暂无收款记录",
+      contract: "适用合同与计算明细",
+      version: (n: number) => `第 ${n} 版`,
+      effectiveFrom: "生效时间",
+      reviewedBy: "复核人",
+      approve: "标记为复核済",
+      lock: "确认并锁定结算",
+      correct: "更正金额",
+      amount: "更正后的报酬金额（日元）",
+      reason: "更正理由",
+      done: "已记录变更。",
+      error: "操作失败，请检查当前状态、金额和理由。",
+      missingContract: "请先补登合同并重算未计算的明细。",
+    },
     payments: {
       title: "按收款方式（本营业日的预约）",
       method: { cash: "现金", card: "银行卡", other: "其他" },
@@ -77,7 +115,7 @@ export const settlementMessages = defineMessages({
     },
     backs: {
       title: "提成明细（按女孩）",
-      help: "对应完成时按本人合同自动计提的提成汇总（按营业日、勤务店口径，取消已抵消）。店长和店员看不到此页。",
+      help: "对应完成时按本人合同自动计提的提成汇总（按营业日、勤务店口径，取消已抵消）。",
       from: "开始",
       to: "结束",
       show: "显示",

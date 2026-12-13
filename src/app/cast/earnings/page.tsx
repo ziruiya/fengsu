@@ -9,6 +9,7 @@ import { Badge, CastFrame } from "../ui";
 import type { Metadata } from "next";
 import { getLocale } from "@/i18n/server";
 import { castMessages, type CastMessages } from "@/i18n/messages/cast";
+import { settlementMessages } from "@/i18n/messages/settlement";
 import { commonMessages } from "@/i18n/messages/common";
 import { lineLabel } from "@/i18n/content";
 import type { Locale } from "@/i18n/config";
@@ -158,11 +159,12 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
 }
 
 function StatementItem({ t, locale, yen, line: l }: { t: CastMessages; locale: Locale; yen: (n: number) => string; line: BackStatementLine }) {
+  const status = settlementMessages[locale].review.status[l.reviewStatus];
   if (l.entryKind === "reversal") {
     return (
       <li className="flex justify-between px-3 py-2 text-sm text-gray-600">
         <span>
-          {t.earnings.reversal} {l.workingShopName}
+          {t.earnings.reversal} {l.workingShopName} <Badge tone={l.reviewStatus === "pending" ? "muted" : "ok"}>{status}</Badge>
           {l.isOuen && <Badge tone="ouen">{t.badge.ouen}</Badge>}
         </span>
         <span>{l.backYen === null ? "—" : yen(l.backYen)}</span>
@@ -174,7 +176,7 @@ function StatementItem({ t, locale, yen, line: l }: { t: CastMessages; locale: L
     <li className="px-3 py-2 text-sm">
       <div className="flex justify-between">
         <span>
-          {l.workingShopName}
+          {l.workingShopName} <Badge tone={l.reviewStatus === "pending" ? "muted" : "ok"}>{status}</Badge>
           {l.isOuen && <Badge tone="ouen">{t.badge.ouen}</Badge>}
           <span className="ml-2 text-xs text-gray-500">{t.earnings.price(yen(l.revenueYen))}</span>
         </span>
@@ -185,7 +187,7 @@ function StatementItem({ t, locale, yen, line: l }: { t: CastMessages; locale: L
           {backLines.map((x, i) => (
             <li key={i} className="flex justify-between">
               <span>
-                {t.earnings.kinds[x.kind] ?? x.kind}：{lineLabel(x, locale)}（{yen(x.amountYen)}）
+                {x.kind === "adjustment" ? lineLabel(x, locale) : `${t.earnings.kinds[x.kind] ?? x.kind}：${lineLabel(x, locale)}（${yen(x.amountYen)}）`}
               </span>
               <span>{yen(x.backYen)}</span>
             </li>
