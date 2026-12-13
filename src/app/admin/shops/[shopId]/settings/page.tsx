@@ -68,6 +68,7 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
         <form action={saveBookingSettingsAction} className="space-y-3">
           <Hidden values={{ ...base, anchor: "booking" }} />
           <div className="grid gap-2 sm:grid-cols-3">
+            <Num label={locale === "ja" ? "予約可能日数（今日を含む）" : "可约天数（含今天）"} name="advance_booking_days" value={s.advance_booking_days} min={1} max={365} required />
             <Num label={b.hold} name="hold_minutes" value={s.hold_minutes} min={1} max={180} required />
             <Num label={b.firstCall} name="first_call_minutes" value={s.first_call_minutes} min={1} max={60} required />
             <Num label={b.secondCall} name="second_call_minutes" value={s.second_call_minutes} min={1} max={180} required />

@@ -92,6 +92,7 @@ export const priceMessages = defineMessages({
     } as Record<string, string>,
     problem: {
       "invalid.admission": "入会金",
+      "invalid.party_rates": "人数倍率（2～20名、1～10倍）",
       "invalid.duplicate_course": "コースの重複",
       "invalid.course_amount": "コース金額",
       "invalid.duplicate_nomination": "指名の重複",
@@ -206,6 +207,7 @@ export const priceMessages = defineMessages({
     },
     problem: {
       "invalid.admission": "入会费",
+      "invalid.party_rates": "人数倍率（2～20人，1～10倍）",
       "invalid.duplicate_course": "套餐重复",
       "invalid.course_amount": "套餐金额",
       "invalid.duplicate_nomination": "指名重复",

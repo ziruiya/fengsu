@@ -1,4 +1,5 @@
 import type { QueryResultRow } from "pg";
+import { resolveCoupons, type CouponSelection } from "./coupons";
 import {
   PricingError,
   quote,
@@ -115,6 +116,9 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
       WHERE p.price_book_id = $1 ORDER BY a.sort, a.name`,
     [priceBookId],
   );
+  const rates = await db.query<{ party_size: number; multiplier_bp: number }>(
+    "SELECT party_size, multiplier_bp FROM price_book_party_rates WHERE price_book_id = $1", [priceBookId],
+  );
   const holidays = await db.query<{ d: string }>(`SELECT to_char(date, 'YYYY-MM-DD') AS d FROM public_holidays`);
 
   return {
@@ -126,6 +130,7 @@ export async function loadPriceBook(db: Queryable, priceBookId: string, at: Date
     admissionFeeYen: head.admission_fee_yen,
     extraCostNote: head.extra_cost_note,
     extraCostNoteZh: head.extra_cost_note_zh,
+    partyRates: Object.fromEntries(rates.rows.map((r) => [r.party_size, r.multiplier_bp])),
     courses: courses.rows.map((r) => ({
       courseId: r.course_id,
       name: r.name,
@@ -177,19 +182,19 @@ export async function createPriceQuote(
   client: Queryable,
   shopId: string,
   input: QuoteInput,
-  opts: { at?: Date; createdBy?: string | null } = {},
+  opts: { at?: Date; createdBy?: string | null; coupons?: CouponSelection } = {},
 ): Promise<PriceQuoteRecord> {
   const at = opts.at ?? new Date();
   const book = await loadEffectivePriceBook(client, shopId, at);
   if (!book) throw new PricingError("NO_PRICE_BOOK", `shop ${shopId} has no published price book`);
-  const q = quote(book, input);
+  const q = quote(book, input, await resolveCoupons(client, shopId, input, at, opts.coupons));
   const feeLine = q.lines.find((l) => l.kind === "cast_fee");
   const feeId = feeLine && input.castId ? (await loadCastFees(client, shopId, at)).get(input.castId)?.feeId : null;
   const { rows } = await client.query<{ id: string }>(
     `INSERT INTO price_quotes (shop_id, price_book_id, price_book_version, engine_version, start_at, course_id,
        course_minutes, nomination_code, cast_id, cast_special_fee_id, option_ids, extension_minutes, dispatch_area_id,
-       first_visit, lines, total_yen, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+       first_visit, lines, total_yen, created_by, party_size, party_multiplier_bp)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
     [
       shopId,
       q.priceBookId,
@@ -208,6 +213,8 @@ export async function createPriceQuote(
       JSON.stringify(q.lines),
       q.totalYen,
       opts.createdBy ?? null,
+      q.partySize,
+      q.partyMultiplierBp,
     ],
   );
   return { ...q, id: rows[0].id, shopId };
@@ -221,10 +228,12 @@ export async function getPriceQuote(db: Queryable, id: string): Promise<PriceQuo
     price_book_version: number;
     engine_version: string;
     course_minutes: number;
+    party_size: number;
+    party_multiplier_bp: number;
     lines: Quote["lines"];
     total_yen: number;
   }>(
-    `SELECT id, shop_id, price_book_id, price_book_version, engine_version, course_minutes, lines, total_yen
+    `SELECT id, shop_id, price_book_id, price_book_version, engine_version, course_minutes, lines, total_yen, party_size, party_multiplier_bp
        FROM price_quotes WHERE id = $1`,
     [id],
   );
@@ -237,6 +246,8 @@ export async function getPriceQuote(db: Queryable, id: string): Promise<PriceQuo
     priceBookVersion: r.price_book_version,
     engineVersion: r.engine_version,
     courseMinutes: r.course_minutes,
+    partySize: r.party_size,
+    partyMultiplierBp: r.party_multiplier_bp,
     lines: r.lines,
     totalYen: r.total_yen,
   };
@@ -277,6 +288,11 @@ export async function createDraftFrom(
       [baseBookId, draftId],
     );
   }
+  await client.query(
+    `INSERT INTO price_book_party_rates (price_book_id, party_size, multiplier_bp)
+     SELECT $2, party_size, multiplier_bp FROM price_book_party_rates WHERE price_book_id = $1`,
+    [baseBookId, draftId],
+  );
   return draftId;
 }
 

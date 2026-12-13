@@ -15,6 +15,7 @@ import type { Locale } from "@/i18n/config";
 
 export type BookingSettings = {
   holdMinutes: number;
+  advanceBookingDays: number;
   minPrepMinutes: number;
   minCallbackWindowMinutes: number;
   preBufferMinutes: number;
@@ -39,6 +40,7 @@ type TimetableShop = Pick<
 export const loadBookingSettings = cache(async function loadBookingSettings(shopId: string): Promise<BookingSettings> {
   const [r] = await query<{
     hold_minutes: number;
+    advance_booking_days: number;
     min_prep_minutes: number;
     min_callback_window_minutes: number;
     pre_buffer_minutes: number;
@@ -50,6 +52,7 @@ export const loadBookingSettings = cache(async function loadBookingSettings(shop
   if (!r) throw new Error(`booking settings missing for shop ${shopId}`);
   return {
     holdMinutes: r.hold_minutes,
+    advanceBookingDays: r.advance_booking_days,
     minPrepMinutes: r.min_prep_minutes,
     minCallbackWindowMinutes: r.min_callback_window_minutes,
     preBufferMinutes: r.pre_buffer_minutes,
@@ -68,6 +71,7 @@ export function webWindowFor(shop: TimetableShop, st: BookingSettings, now: Date
   const staffed = shop.accepting_reservations && hasPriceBook && now >= from && now < to;
   return {
     now,
+    advanceUntil: fromBusinessMinutes(addDays(day, st.advanceBookingDays), shop.day_cutoff_hour * 60),
     minPrepMinutes: st.minPrepMinutes,
     holdMinutes: st.holdMinutes,
     minCallbackWindowMinutes: st.minCallbackWindowMinutes,
@@ -216,7 +220,7 @@ export async function getCastDaySegments(castId: string, date: string, now: Date
       const input: SlotInput = { ...ranges, preBufferMinutes: st.preBufferMinutes, postBufferMinutes: st.postBufferMinutes, web };
       const cells = businessSlots(sh.open_minute, sh.close_minute, sh.slot_minutes)
         .map((m) => fromBusinessMinutes(date, m))
-        .filter((start) => start >= sh.lo && start < sh.hi)
+        .filter((start) => start >= sh.lo && start < sh.hi && (!web.advanceUntil || start < web.advanceUntil))
         .map((start) => ({ start, mark: minutes === null ? ("none" as const) : markFor(start, minutes, input) }));
       return {
         shop: { id: sh.shop_id, slug: sh.slug, name: sh.name, isOuen: sh.is_ouen },
@@ -225,13 +229,13 @@ export async function getCastDaySegments(castId: string, date: string, now: Date
         cells,
       };
     }),
-  );
+  ).then((segments) => segments.filter((s) => s.cells.length > 0));
 }
 
 /** 客人端状态徽章：由班表＋预约推导，不人工维护（§1.1 即ヒメ、§6.6） */
 export type CastBadge =
   | { kind: "working" }
-  | { kind: "next"; at: Date }
+  | { kind: "next"; at: Date; immediate?: boolean }
   | { kind: "tel" }
   | { kind: "closed" }
   | { kind: "off"; nextDate: string | null };
@@ -271,6 +275,16 @@ export async function getShopCastBadges(
         ),
   ]);
   for (const r of rows) nextDates.set(r.cast_id, r.d);
+  const open = castIds.flatMap((id) => {
+    if (working.has(id)) return [];
+    const cell = today.byCast.get(id)?.find((c) => c.mark === "open");
+    return cell ? [{ id, at: cell.start }] : [];
+  });
+  const immediate = new Set((open.length ? await query<{ cast_id: string }>(
+    `SELECT cast_id FROM unnest($2::uuid[], $3::timestamptz[]) AS candidate(cast_id, starts_at)
+      WHERE fs_coupon_immediate($1, cast_id, starts_at, $4)`,
+    [shop.id, open.map((c) => c.id), open.map((c) => c.at), now],
+  ) : []).map((r) => r.cast_id));
   const out = new Map<string, CastBadge>();
   for (const id of castIds) {
     const cells = today.byCast.get(id);
@@ -278,7 +292,7 @@ export async function getShopCastBadges(
     else if (!cells) out.set(id, { kind: "off", nextDate: nextDates.get(id) ?? null });
     else {
       const open = cells.find((c) => c.mark === "open");
-      if (open) out.set(id, { kind: "next", at: open.start });
+      if (open) out.set(id, { kind: "next", at: open.start, immediate: immediate.has(id) });
       else if (cells.some((c) => c.mark === "tel")) out.set(id, { kind: "tel" });
       else out.set(id, { kind: "closed" });
     }

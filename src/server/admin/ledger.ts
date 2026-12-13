@@ -226,6 +226,8 @@ export type BookingDetail = LedgerRow & {
     priceBookVersion: number;
     courseId: string;
     courseMinutes: number;
+    partySize: number;
+    partyMultiplierBp: number;
     nomination: string;
     optionIds: string[];
     extensionMinutes: number;
@@ -290,6 +292,8 @@ export async function getBookingDetail(
       price_book_version: number;
       course_id: string;
       course_minutes: number;
+      party_size: number;
+      party_multiplier_bp: number;
       nomination_code: string;
       option_ids: string[];
       extension_minutes: number;
@@ -303,7 +307,7 @@ export async function getBookingDetail(
     `SELECT x.*, fs_l10n(hs.name, hs.name_zh, $3) AS home_shop_name, b.customer_note, b.hold_expires_at, b.claimed_by, b.shop_id,
             cb.display_name AS confirmed_by_name, b.confirmed_at, db.display_name AS dispatched_by_name, b.dispatched_at,
             b.actual_end_at, fs_l10n(da.name, da.name_zh, $3) AS area_name,
-            q.id AS quote_id, q.price_book_version, q.course_id, q.course_minutes, q.nomination_code, q.option_ids,
+            q.id AS quote_id, q.price_book_version, q.course_id, q.course_minutes, q.party_size, q.party_multiplier_bp, q.nomination_code, q.option_ids,
             q.extension_minutes, q.dispatch_area_id, q.first_visit, q.lines, ps.net_yen,
             EXISTS (SELECT 1 FROM booking_alert_acks k WHERE k.booking_id = b.id) AS acked
        FROM (${LEDGER_SELECT} WHERE b.id = $2 AND b.shop_id = $1) x
@@ -386,6 +390,8 @@ export async function getBookingDetail(
       priceBookVersion: raw.price_book_version,
       courseId: raw.course_id,
       courseMinutes: raw.course_minutes,
+      partySize: raw.party_size,
+      partyMultiplierBp: raw.party_multiplier_bp,
       nomination: raw.nomination_code,
       optionIds: raw.option_ids,
       extensionMinutes: raw.extension_minutes,

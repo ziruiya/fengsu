@@ -55,6 +55,8 @@ export const BOOKING_ERRORS = {
   FS032: "bad_terminal_status",
   FS040: "consent_required",
   FS041: "cannot_reschedule",
+  FS051: "too_far",
+  FS052: "coupon_unavailable",
   FS050: "quote_mismatch",
   FS100: "cast_paused",
   FS902: "actor_missing",

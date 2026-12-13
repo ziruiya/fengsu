@@ -162,6 +162,7 @@ async function BookingContent({ params, searchParams }: PageProps<"/admin/shops/
         </Card>
 
         <Card title={T.price(b.quote.priceBookVersion)}>
+          {b.quote.partySize > 1 && <p className="mb-2 text-sm">人数 {b.quote.partySize} ×{b.quote.partyMultiplierBp / 10_000}</p>}
           <table className="w-full text-sm">
             <tbody>
               {b.quote.lines.map((l, i) => (

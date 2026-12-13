@@ -6,6 +6,7 @@ import { countOpenWebHolds, MAX_OPEN_WEB_HOLDS_PER_PHONE } from "../security/rat
 import { BookingError, createHold, hashGuestToken, setActor, terminate, type BookingErrorCode, type BookingStatus } from "../booking/kernel";
 import { quote, PricingError, NOMINATION_LABELS, NOMINATION_LABELS_ZH, type NominationCode, type PriceBook, type QuoteLine } from "../pricing/engine";
 import { createPriceQuote, loadEffectivePriceBook } from "../pricing/repo";
+import { resolveCoupons, type CouponHolder } from "../pricing/coupons";
 import { toPriceListView } from "../pricing/display";
 import { getPublicShopBySlug, getShopById, type PublicShopView } from "../shops";
 import { loadBookingSettings, loadCastRanges, webWindowFor, type BookingSettings } from "./timetable";
@@ -42,6 +43,7 @@ export type DraftContext = {
   cancelRule: string;
   holdMinutes: number;
   priceBookVersion: number;
+  partyRates: Record<number, number>;
 };
 
 type Loaded = {
@@ -54,7 +56,7 @@ type Loaded = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type DraftError = "shop_not_found" | "cast_not_found" | "bad_start" | "no_price" | "slot_unavailable";
+export type DraftError = "too_far" | "shop_not_found" | "cast_not_found" | "bad_start" | "no_price" | "slot_unavailable";
 
 async function loadDraft(
   ref: DraftRef,
@@ -69,6 +71,8 @@ async function loadDraft(
   }
   const row = (await getShopById(shop.id))!;
   const [settings, book] = await Promise.all([loadBookingSettings(shop.id), loadEffectivePriceBook(getPool(), shop.id, now)]);
+  const web = webWindowFor(row, settings, now, true);
+  if (web.advanceUntil && start >= web.advanceUntil) return { ok: false, error: "too_far" };
   if (!book || book.courses.length === 0) return { ok: false, error: "no_price" };
 
   let cast: DraftContext["cast"] = null;
@@ -94,7 +98,6 @@ async function loadDraft(
     castIds = [c.id];
   }
 
-  const web = webWindowFor(row, settings, now, true);
   const longest =
     Math.max(...book.courses.map((c) => c.minutes)) + Math.max(0, ...book.extensions.map((e) => e.minutes));
   const ranges = await loadCastRanges(shop.id, castIds, start, new Date(start.getTime() + longest * 60_000), settings.postBufferMinutes);
@@ -157,6 +160,7 @@ async function loadDraft(
         cancelRule: guestMessages[locale].cancelRule(settings.guestCancelCutoffMinutes),
         holdMinutes: settings.holdMinutes,
         priceBookVersion: book.version,
+        partyRates: { 1: 10_000, ...book.partyRates },
       },
     },
   };
@@ -175,6 +179,10 @@ export type Selection = {
   dispatchAreaId: string | null;
   firstVisit: boolean;
   points?: number;
+  partySize?: number;
+  couponCodes?: string[];
+  couponDeclared?: boolean;
+  couponProof?: { ref: string; last4: string };
 };
 
 export type PreviewResult =
@@ -207,8 +215,17 @@ function toQuoteInput(l: Loaded, s: Selection) {
     extensionMinutes: s.extensionMinutes,
     dispatchAreaId: s.dispatchAreaId,
     firstVisit: s.firstVisit,
+    partySize: s.partySize,
   };
 }
+
+const couponSelection = (s: Selection, castId: string, holder: CouponHolder | null) => ({
+  codes: s.couponCodes ?? [], declared: s.couponDeclared ?? false, castId, holder, channel: "web" as const,
+});
+
+const couponMessage = (locale: Locale, stackable: boolean) => locale === "ja"
+  ? stackable ? "このクーポンは他のクーポンやポイントと併用できません。" : "このクーポンは利用できません。"
+  : stackable ? "此券不能与其他券或积分并用。" : "此券当前不可用。";
 
 class PointsUnavailable extends Error {}
 
@@ -221,7 +238,7 @@ function pointsDiscount(points: number, rules: Redemption | null): number {
 }
 
 /** 顶部合计：与下单同一个引擎、同一版本价格簿（不写快照） */
-export async function previewBooking(ref: DraftRef, s: Selection, now = new Date(), locale: Locale = "ja", member: Member | null = null): Promise<PreviewResult> {
+export async function previewBooking(ref: DraftRef, s: Selection, now = new Date(), locale: Locale = "ja", member: Member | null = null, holder: CouponHolder | null = null): Promise<PreviewResult> {
   const m = guestMessages[locale].errors;
   const r = await loadDraft(ref, now, locale);
   if (!r.ok) return { ok: false, message: m.draft[r.error] };
@@ -230,12 +247,29 @@ export async function previewBooking(ref: DraftRef, s: Selection, now = new Date
   try {
     const points = s.points ?? 0;
     const discount = pointsDiscount(points, points ? await memberRedemption(member, r.loaded.ctx.shop.id) : null);
-    const q = quote(r.loaded.book, { ...toQuoteInput(r.loaded, s), pointsDiscountYen: discount });
+    const input = { ...toQuoteInput(r.loaded, s), pointsDiscountYen: discount };
+    const course = r.loaded.ctx.courses.find((c) => c.courseId === s.courseId)!;
+    const candidates = r.loaded.candidates(course.minutes + s.extensionMinutes);
+    let q;
+    for (const castId of candidates) {
+      try {
+        const coupons = await resolveCoupons(getPool(), r.loaded.ctx.shop.id, input, now,
+          couponSelection(s, castId, holder ?? (member && { memberId: member.id })));
+        q = quote(r.loaded.book, input, coupons);
+        break;
+      } catch (error) {
+        if (!(error instanceof PricingError && error.code === "COUPON_UNAVAILABLE") || castId === candidates.at(-1)) throw error;
+      }
+    }
+    if (!q) return { ok: false, message: m.courseTooLong };
     const lines = q.lines.map((l) => ({ ...l, label: lineLabel(l, locale) }));
     return { ok: true, lines, totalYen: q.totalYen, priceBookVersion: q.priceBookVersion };
   } catch (e) {
     if (e instanceof PointsUnavailable || ((s.points ?? 0) > 0 && e instanceof PricingError && e.code === "NEGATIVE_TOTAL")) {
       return { ok: false, message: memberMessages[locale].pointsUnavailable };
+    }
+    if (e instanceof PricingError && (e.code === "COUPON_UNAVAILABLE" || e.code === "COUPON_NOT_STACKABLE")) {
+      return { ok: false, message: couponMessage(locale, e.code === "COUPON_NOT_STACKABLE") };
     }
     if (e instanceof PricingError) return { ok: false, message: m.pricing };
     throw e;
@@ -267,6 +301,7 @@ function bookingErrorMessage(code: BookingErrorCode, locale: Locale): string {
     case "cast_paused":
     case "web_closed":
     case "too_soon":
+    case "too_far":
     case "no_callback_window":
     case "no_staff_on_duty":
     case "area_not_in_shop":
@@ -295,11 +330,12 @@ export async function submitBooking(
   now = new Date(),
   locale: Locale = "ja",
   member: Member | null = null,
+  holder: CouponHolder | null = null,
 ): Promise<SubmitResult> {
   const m = guestMessages[locale].errors;
   const scopedKey = member ? `member:${member.id}:${idempotencyKey}` : idempotencyKey;
   // 连点/重发：同一幂等键已建过单 → 原样返回（此时这一格已被自己占用，不能再走空档判定）
-  const [dup] = await query<{
+  const findDuplicate = async (db: Pick<PoolClient, "query">) => (await db.query<{
     booking_no: string;
     guest_pin: string;
     hold_expires_at: Date;
@@ -316,9 +352,8 @@ export async function submitBooking(
        JOIN price_quotes q ON q.id = b.price_quote_id
       WHERE s.slug = $1 AND b.idempotency_key = $2`,
     [ref.shopSlug, scopedKey, locale],
-  );
-  if (dup) {
-    return {
+  )).rows[0];
+  const duplicateResult = (dup: NonNullable<Awaited<ReturnType<typeof findDuplicate>>>): SubmitResult => ({
       ok: true,
       bookingRef: formatBookingRef(Number(dup.booking_no), dup.guest_pin),
       holdExpiresAt: dup.hold_expires_at,
@@ -328,8 +363,9 @@ export async function submitBooking(
       castName: dup.nomination_code === "free" ? null : dup.stage_name,
       startsAt: dup.starts_at,
       totalYen: dup.total_yen,
-    };
-  }
+  });
+  const dup = await findDuplicate(getPool());
+  if (dup) return duplicateResult(dup);
   // 同一号码同时挂着的网上仮予約有上限，防止用一个号码把时间表占满
   if ((await countOpenWebHolds(contact.phone)) >= MAX_OPEN_WEB_HOLDS_PER_PHONE) {
     return { ok: false, message: m.tooManyHolds };
@@ -346,15 +382,22 @@ export async function submitBooking(
 
   try {
     return await withTransaction(async (c) => {
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended('fengsu.web_booking:' || $1, 0))", [scopedKey]);
+      const prior = await findDuplicate(c);
+      if (prior) return duplicateResult(prior);
       await setActor(c, { id: null, role: "guest", source: "web" });
       const points = s.points ?? 0;
       const rules = await memberRedemption(member, l.ctx.shop.id, c);
       const discount = pointsDiscount(points, rules);
-      const q = await createPriceQuote(c, l.ctx.shop.id, { ...toQuoteInput(l, s), pointsDiscountYen: discount }, { at: now });
-      let lastError: BookingError | null = null;
+      let lastError: BookingError | PricingError | null = null;
       for (const castId of candidates) {
         await c.query("SAVEPOINT try_cast");
         try {
+          if (s.couponCodes?.length) await c.query("SELECT fs_lock_cast($1)", [castId]);
+          const q = await createPriceQuote(c, l.ctx.shop.id, { ...toQuoteInput(l, s), pointsDiscountYen: discount }, {
+            at: now,
+            coupons: couponSelection(s, castId, holder ?? (member && { memberId: member.id })),
+          });
           const hold = await createHold(c, {
             shopId: l.ctx.shop.id,
             castId,
@@ -398,7 +441,8 @@ export async function submitBooking(
           };
         } catch (e) {
           await c.query("ROLLBACK TO SAVEPOINT try_cast");
-          if (e instanceof BookingError && RETRYABLE.includes(e.code) && !l.ctx.cast) {
+          if (!l.ctx.cast && ((e instanceof BookingError && RETRYABLE.includes(e.code)) ||
+              (e instanceof PricingError && e.code === "COUPON_UNAVAILABLE"))) {
             lastError = e;
             continue;
           }
@@ -409,10 +453,13 @@ export async function submitBooking(
     });
   } catch (e) {
     if (e instanceof BookingError) {
-      return { ok: false, message: bookingErrorMessage(e.code, locale) };
+      return { ok: false, message: e.code === "coupon_unavailable" ? couponMessage(locale, false) : bookingErrorMessage(e.code, locale) };
     }
     if (e instanceof PointsUnavailable || ((s.points ?? 0) > 0 && e instanceof PricingError && e.code === "NEGATIVE_TOTAL")) {
       return { ok: false, message: memberMessages[locale].pointsUnavailable };
+    }
+    if (e instanceof PricingError && (e.code === "COUPON_UNAVAILABLE" || e.code === "COUPON_NOT_STACKABLE")) {
+      return { ok: false, message: couponMessage(locale, e.code === "COUPON_NOT_STACKABLE") };
     }
     if (e instanceof PricingError) return { ok: false, message: m.pricing };
     throw e;
@@ -620,5 +667,14 @@ export async function claimMemberBooking(member: Member, cred: Extract<Credentia
       [claimed.shop_id, claimed.id, member.id],
     );
     return true;
+  });
+}
+
+/** 券领取与核销沿用原预约凭证和失败限流。只返回供服务端核验的订单 ID。 */
+export async function verifyCouponBooking(cred: Extract<Credential, { kind: "ref" }>): Promise<string | null> {
+  return withTransaction(async (c) => {
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended('fengsu.member_claim:' || $1::text, 0))", [cred.bookingNo]);
+    const found = await findByCredential(c, cred, false, "ja");
+    return found.ok ? found.id ?? null : null;
   });
 }

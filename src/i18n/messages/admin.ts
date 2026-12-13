@@ -83,6 +83,7 @@ export const adminMessages = defineMessages({
       area_fee: "交通費",
       admission_fee: "入会金",
       points_discount: "ポイント利用",
+      coupon_discount: "クーポン割引",
     } as Record<LineKind, string>,
     businessType: { store: "店舗型", dispatch: "無店舗型（派遣）" } as Record<string, string>,
 
@@ -150,6 +151,8 @@ export const adminMessages = defineMessages({
         no_shift_at_shop: "その時間は当店での出勤がありません。",
         cast_absent: "キャストが休み・停止中です。",
         too_soon: "開始まで準備時間が足りません。",
+        too_far: "店舗の先行予約受付期間を超えています。",
+        coupon_unavailable: "このクーポンは利用できません。",
         cannot_claim: "この予約は担当にできません（他の担当者が対応中か、状態が変わりました）。",
         readback_required: "復唱が完了していません。",
         hold_expired: "仮予約の期限が切れました。最新の空きで新しく受け付けてください。",
@@ -588,6 +591,7 @@ export const adminMessages = defineMessages({
       area_fee: "交通费",
       admission_fee: "入会费",
       points_discount: "积分抵扣",
+      coupon_discount: "优惠券抵扣",
     },
     businessType: { store: "店铺型", dispatch: "无店铺型（派遣）" },
 
@@ -655,6 +659,8 @@ export const adminMessages = defineMessages({
         no_shift_at_shop: "该时段她在本店没有出勤。",
         cast_absent: "该女孩在休假或停工中。",
         too_soon: "距开始的准备时间不够。",
+        too_far: "超过该店的可预约日期范围。",
+        coupon_unavailable: "此券当前不可用。",
         cannot_claim: "这单不能由你负责（他人正在处理或状态已变）。",
         readback_required: "复述尚未完成。",
         hold_expired: "临时预约已过期，请按最新空档重新受理。",

@@ -91,6 +91,9 @@ async function PricesContent({ params, searchParams }: Props) {
 
   return (
     <AdminShell user={user} shop={shop} active="prices" locale={locale}>
+      {canEdit && <Link href={`/admin/shops/${shop.id}/coupons`} className="text-accent underline">
+        {locale === "ja" ? "クーポン管理" : "优惠券管理"}
+      </Link>}
       <div lang={HTML_LANG[locale]} className="space-y-6">
         <header className="space-y-1">
           <h1 className="text-xl font-bold">{m.title}</h1>
@@ -311,6 +314,23 @@ function DraftForm({ shopId, data, editable, locale }: { shopId: string; data: E
     <form action={saveDraftAction} className="space-y-5 text-sm">
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="bookId" value={data.id} />
+      <fieldset disabled={!editable} className="space-y-2 rounded border p-3">
+        <legend className="font-bold">{locale === "ja" ? "コースの人数倍率" : "套餐人数倍率"}</legend>
+        <input type="hidden" name="party_rates" value="1" />
+        <p>1 {locale === "ja" ? "名" : "人"} ×1</p>
+        <p>{locale === "ja" ? "空欄の人数は予約できません。" : "留空的人数不可预约。"}</p>
+        <div className="flex flex-wrap gap-2">
+          {Array.from({ length: 19 }, (_, i) => i + 2)
+            .filter((size) => editable || data.partyRates.some((rate) => rate.partySize === size))
+            .map((size) => {
+              const rate = data.partyRates.find((r) => r.partySize === size);
+              return <label key={size}>{size} {locale === "ja" ? "名" : "人"} ×{" "}
+                <input name={`party_${size}`} type="number" min="1" max="10" step="0.0001"
+                  defaultValue={rate ? rate.multiplierBp / 10_000 : ""} className={inputCls} />
+              </label>;
+            })}
+        </div>
+      </fieldset>
       <fieldset disabled={!editable} className="space-y-5">
         <div className="grid gap-2 sm:grid-cols-3">
           <label className="block">

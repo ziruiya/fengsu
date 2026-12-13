@@ -22,8 +22,10 @@ export function badgeText(b: CastBadge, cutoffHour: number, locale: Locale): str
   switch (b.kind) {
     case "working":
       return t.working;
-    case "next":
-      return t.next(displayHourLabel(b.at, businessDateOf(b.at, cutoffHour)));
+    case "next": {
+      const at = displayHourLabel(b.at, businessDateOf(b.at, cutoffHour));
+      return b.immediate ? `${locale === "ja" ? "即ヒメ" : "可立即接待"} ${at}〜` : t.next(at);
+    }
     case "tel":
       return t.tel;
     case "closed":
@@ -137,6 +139,7 @@ export function ShopTabs({ slug, current, locale }: { slug: string; current: str
     { href: `/shop/${slug}/girls`, key: "girls", label: t.girls },
     { href: `/shop/${slug}/schedule`, key: "schedule", label: t.schedule },
     { href: `/shop/${slug}/price`, key: "price", label: t.price },
+    { href: `/shop/${slug}/coupons`, key: "coupons", label: locale === "ja" ? "クーポン" : "优惠券" },
     { href: `/shop/${slug}/info`, key: "info", label: t.info },
   ];
   return (

@@ -24,6 +24,7 @@ export function BookingWizard({
   locale,
   initialContact,
   redemption,
+  heldCoupons,
 }: {
   draftRef: DraftRef;
   ctx: DraftContext;
@@ -31,6 +32,7 @@ export function BookingWizard({
   locale: Locale;
   initialContact?: { phone: string; name: string };
   redemption: Redemption | null;
+  heldCoupons: { code: string; title: string; declaration_required: boolean }[];
 }) {
   const m = guestMessages[locale];
   const t = m.reserve;
@@ -46,6 +48,8 @@ export function BookingWizard({
     dispatchAreaId: null,
     firstVisit: false,
   });
+  const [couponCode, setCouponCode] = useState("");
+  const [couponProof, setCouponProof] = useState({ ref: "", last4: "" });
   const [contact, setContact] = useState({ phone: initialContact?.phone ?? "", name: initialContact?.name ?? "", note: "" });
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [result, setResult] = useState<Extract<SubmitResult, { ok: false }> | null>(null);
@@ -277,6 +281,15 @@ export function BookingWizard({
               )}
             </label>
           )}
+          {Object.keys(ctx.partyRates).length > 1 && (
+            <label className="block text-sm font-bold">
+              人数
+              <select className="g-field" value={sel.partySize ?? 1}
+                onChange={(e) => setSel((s) => ({ ...s, partySize: Number(e.target.value) }))}>
+                {Object.entries(ctx.partyRates).map(([size, bp]) => <option key={size} value={size}>{size} ×{bp / 10_000}</option>)}
+              </select>
+            </label>
+          )}
           {ctx.admissionFeeYen > 0 && (
             <label className={`${choice} justify-start text-sm`}>
               <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={sel.firstVisit} onChange={(e) => setSel((s) => ({ ...s, firstVisit: e.target.checked }))} />
@@ -289,6 +302,48 @@ export function BookingWizard({
       {step === 4 && (
         <section className="space-y-3">
           <h2 ref={headingRef} tabIndex={-1} className="g-h2 mb-0 outline-none">{t.step4}</h2>
+          <fieldset className="space-y-2">
+            <legend className="font-bold">{locale === "ja" ? "クーポン" : "优惠券"}</legend>
+            {heldCoupons.map((coupon) => (
+              <label key={coupon.code} className="block text-sm">
+                <input type="checkbox" checked={sel.couponCodes?.includes(coupon.code) ?? false}
+                  onChange={(e) => setSel((s) => ({ ...s, couponCodes: e.target.checked
+                    ? [...new Set([...(s.couponCodes ?? []), coupon.code])].slice(0, 10)
+                    : (s.couponCodes ?? []).filter((code) => code !== coupon.code) }))} /> {coupon.title}
+                {coupon.declaration_required && (locale === "ja" ? "（申告制）" : "（需申报）")}
+              </label>
+            ))}
+            <div className="flex items-end gap-2">
+              <label className="grow text-sm">{locale === "ja" ? "クーポンコード" : "优惠券码"}
+                <input className="g-field" value={couponCode} maxLength={24} onChange={(e) => setCouponCode(e.target.value)} />
+              </label>
+              <button type="button" className="g-btn g-btn-primary" disabled={!/^[A-Za-z0-9_-]{24}$/.test(couponCode.trim()) || (sel.couponCodes?.length ?? 0) >= 10}
+                onClick={() => {
+                  setSel((s) => ({ ...s, couponProof, couponCodes: [...new Set([...(s.couponCodes ?? []), couponCode.trim()])] }));
+                  setCouponCode("");
+                }}>{locale === "ja" ? "追加" : "添加"}</button>
+            </div>
+            <details className="text-sm">
+              <summary>{locale === "ja" ? "別の端末で受け取ったクーポン" : "在其他设备领到的券"}</summary>
+              <label>{locale === "ja" ? "予約番号・PIN" : "预约编号及 PIN"}
+                <input className="g-field" value={couponProof.ref} maxLength={80} onChange={(e) => setCouponProof({ ...couponProof, ref: e.target.value })} />
+              </label>
+              <label>{locale === "ja" ? "電話番号の下4桁" : "电话号码末四位"}
+                <input className="g-field" value={couponProof.last4} inputMode="numeric" maxLength={8} onChange={(e) => setCouponProof({ ...couponProof, last4: e.target.value })} />
+              </label>
+            </details>
+            {(sel.couponCodes ?? []).filter((code) => !heldCoupons.some((c) => c.code === code)).map((code) => (
+              <button type="button" key={code} className="g-link block text-sm"
+                onClick={() => setSel((s) => ({ ...s, couponCodes: (s.couponCodes ?? []).filter((c) => c !== code) }))}>
+                {locale === "ja" ? "削除" : "移除"} {code}
+              </button>
+            ))}
+            <label className="block text-sm">
+              <input type="checkbox" checked={sel.couponDeclared ?? false}
+                onChange={(e) => setSel((s) => ({ ...s, couponDeclared: e.target.checked }))} />{" "}
+              {locale === "ja" ? "申告制クーポンの利用を申告する" : "申报使用所选的申告制优惠券"}
+            </label>
+          </fieldset>
           {redemption && redemption.balance > 0 && (
             <label className="block text-sm font-bold">
               {pointsText.usePoints}
@@ -360,6 +415,7 @@ export function BookingWizard({
             </dd>
             <dt>{t.shop}</dt>
             <dd>{ctx.shop.name}</dd>
+            {sel.partySize && sel.partySize > 1 ? <><dt>人数</dt><dd>{sel.partySize} ×{ctx.partyRates[sel.partySize] / 10_000}</dd></> : null}
             <dt>{t.girl}</dt>
             <dd>{ctx.cast ? ctx.cast.stageName : t.freeShort}</dd>
             {ctx.dispatchAreas && (

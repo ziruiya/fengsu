@@ -3,11 +3,11 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getShopWeekBoard } from "@/server/shops";
-import { weekDates } from "@/server/guest/timetable";
+import { loadBookingSettings, weekDates } from "@/server/guest/timetable";
 import { shopBySlug, shopDayTimetable } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { publicMetadata } from "@/lib/site";
-import { formatBusinessDateShort } from "@/lib/time/tokyo";
+import { addDays, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, DateTabs, Loading, ShopTabs } from "@/components/guest/ui";
@@ -46,11 +46,18 @@ async function Schedule({ params, searchParams }: Pick<Props, "params" | "search
   const shop = await shopBySlug(slug, locale);
   if (!shop) notFound();
   const now = new Date();
-  const dates = weekDates(now, shop.dayCutoffHour);
-  const date = typeof sp.d === "string" && dates.includes(sp.d) ? sp.d : dates[0];
+  const settings = await loadBookingSettings(shop.id);
+  const [today] = weekDates(now, shop.dayCutoffHour);
+  const last = addDays(today, settings.advanceBookingDays - 1);
+  const date = typeof sp.d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.d) &&
+    sp.d >= today && sp.d <= last && Number.isFinite(Date.parse(sp.d)) &&
+    new Date(sp.d).toISOString().slice(0, 10) === sp.d ? sp.d : today;
+  const days = Math.min(7, settings.advanceBookingDays);
+  const first = addDays(date, -((Date.parse(date) - Date.parse(today)) / 86_400_000 % 7));
+  const dates = Array.from({ length: days }, (_, i) => addDays(first, i)).filter((d) => d <= last);
   const [timetable, board] = await Promise.all([
     shopDayTimetable(shop.id, date, now),
-    getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, dates[0], 7, { publicOnly: true, locale }),
+    getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, dates[0], dates.length, { publicOnly: true, locale }),
   ]);
   const m = guestMessages[locale];
 
@@ -69,6 +76,11 @@ async function Schedule({ params, searchParams }: Pick<Props, "params" | "search
 
       <section className="space-y-3">
         <h2 className="g-h2 mb-0">{m.shop.dayAvailability(formatBusinessDateShort(date, locale))}</h2>
+        <form className="flex flex-wrap items-center gap-2">
+          <input aria-label={locale === "ja" ? "予約日" : "预约日期"} type="date" name="d"
+            min={today} max={last} defaultValue={date} required />
+          <button className="g-btn g-btn-primary">{locale === "ja" ? "日付を表示" : "查看日期"}</button>
+        </form>
         <DateTabs dates={dates} current={date} hrefFor={(d) => `/shop/${shop.slug}/schedule?d=${d}`} locale={locale} />
         {!timetable.webOpenNow && <p className="g-info">{m.shop.webClosedNow}</p>}
         <ShopTimetable slug={shop.slug} date={date} slots={timetable.slots} phone={shop.phone} locale={locale} />

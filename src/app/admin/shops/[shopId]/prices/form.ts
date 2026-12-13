@@ -81,6 +81,12 @@ export function parseDraftForm(f: FormData): { input: DraftInput; problems: stri
     note: str("note") || null,
     admissionFeeYen: str("admission") === "" ? 0 : num(str("admission")),
     extraCostNote: str("extra") || null,
+    ...(f.has("party_rates") ? {
+      partyRates: [...f.keys()].filter((k) => /^party_\d+$/.test(k) && str(k)).map((k) => {
+        const raw = str(k);
+        return { partySize: Number(k.slice(6)), multiplierBp: /^\d+(\.\d{1,4})?$/.test(raw) ? Math.round(Number(raw) * 10_000) : NaN };
+      }),
+    } : {}),
     courses,
     nominations,
     options,

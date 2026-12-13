@@ -57,11 +57,11 @@ const BADGE_ORDER: Record<CastBadge["kind"], number> = { next: 0, working: 1, te
  * 店铺的女孩卡片（女の子一覧/トップ）：本店所属 + 本周在本店有班的応援女孩。
  * 排序：今日还有空档者置顶（按次回时刻），其次工作中、TEL、受付終了、休み（§5.1）。
  */
-export async function getShopCastCards(shop: PublicShopView, now: Date, locale: Locale = "ja") {
+export async function getShopCastCards(shop: PublicShopView, now: Date, locale: Locale = "ja", fromDate?: string) {
   const today = businessDateOf(now, shop.dayCutoffHour);
   const [row, board, timetable, book] = await Promise.all([
     shopRowById(shop.id),
-    getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, today, 7, { publicOnly: true, locale }),
+    getShopWeekBoard({ id: shop.id, day_cutoff_hour: shop.dayCutoffHour }, fromDate ?? today, 7, { publicOnly: true, locale }),
     shopDayTimetable(shop.id, today, now),
     displayPriceBook(shop.id, now),
   ]);

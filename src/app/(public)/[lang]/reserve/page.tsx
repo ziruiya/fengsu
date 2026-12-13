@@ -3,6 +3,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
+import { guestCouponHolder } from "@/server/guest/coupon-credential";
+import { listHeldCoupons } from "@/server/pricing/coupons";
+import { getPool } from "@/server/db";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { memberRedemption } from "@/server/members";
 import { getDraftContext } from "@/server/guest/booking";
@@ -60,7 +63,10 @@ async function Reserve({ searchParams, locale }: { searchParams: Props["searchPa
       </div>
     );
   }
-  const redemption = await memberRedemption(member, r.ctx.shop.id);
-  return <BookingWizard draftRef={ref} ctx={r.ctx} idempotencyKey={randomUUID()} locale={locale}
+  const [redemption, heldCoupons] = await Promise.all([
+    memberRedemption(member, r.ctx.shop.id),
+    guestCouponHolder(r.ctx.shop.id, member).then((holder) => listHeldCoupons(getPool(), r.ctx.shop.id, holder, new Date())),
+  ]);
+  return <BookingWizard draftRef={ref} ctx={r.ctx} idempotencyKey={randomUUID()} locale={locale} heldCoupons={heldCoupons}
     initialContact={member ? { phone: member.phone, name: member.name } : undefined} redemption={redemption} />;
 }

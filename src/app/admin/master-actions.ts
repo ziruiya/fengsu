@@ -137,6 +137,7 @@ export async function saveBookingSettingsAction(f: FormData) {
       post_buffer_minutes: r.reqInt("post_buffer_minutes", "buffer"),
       staffed_from_minute: optHm(r, "staffed_from"),
       staffed_to_minute: optHm(r, "staffed_to"),
+      advance_booking_days: r.reqInt("advance_booking_days", "advance_days"),
       guest_cancel_cutoff_minutes: r.reqInt("guest_cancel_cutoff_minutes", "guest_cancel"),
     };
     return updateBookingSettings(u, r.str("shopId"), s);

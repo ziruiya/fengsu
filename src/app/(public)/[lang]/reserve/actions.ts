@@ -1,5 +1,7 @@
 "use server";
 
+import { guestCouponHolder } from "@/server/guest/coupon-credential";
+import { getPublicShopBySlug } from "@/server/shops";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -26,6 +28,10 @@ const SelectionSchema = z.object({
   optionIds: z.array(z.uuid()).max(50),
   dispatchAreaId: z.uuid().nullable(),
   firstVisit: z.boolean(),
+  partySize: z.number().int().min(1).max(20).optional(),
+  couponCodes: z.array(z.string().regex(/^[A-Za-z0-9_-]{24}$/)).max(10).optional(),
+  couponDeclared: z.boolean().optional(),
+  couponProof: z.object({ ref: z.string().max(80), last4: z.string().max(8) }).optional(),
   points: z.number().int().min(0).max(2_147_483_647).optional(),
 });
 const ContactSchema = z.object({
@@ -42,7 +48,10 @@ export async function previewAction(ref: unknown, selection: unknown, lang: unkn
   const r = RefSchema.safeParse(ref);
   const s = SelectionSchema.safeParse(selection);
   if (!r.success || !s.success) return invalid(locale);
-  return previewBooking(r.data, s.data, new Date(), locale, await getCurrentMember());
+  const member = await getCurrentMember();
+  const shop = s.data.couponCodes?.length ? await getPublicShopBySlug(r.data.shopSlug, locale) : null;
+  const holder = shop ? await guestCouponHolder(shop.id, member, s.data.couponProof) : null;
+  return previewBooking(r.data, s.data, new Date(), locale, member, holder);
 }
 
 export async function submitAction(
@@ -63,7 +72,10 @@ export async function submitAction(
   const ip = await clientIp();
   if (await isLimited(RATE_LIMITS.bookingPerClient, ip)) return { ok: false, message: guestMessages[locale].errors.tooManySubmits };
   const contactData = { phone, name: c.data.name || null, note: c.data.note || null };
-  const result = await submitBooking(r.data, s.data, contactData, key.data, new Date(), locale, await getCurrentMember());
+  const member = await getCurrentMember();
+  const shop = s.data.couponCodes?.length ? await getPublicShopBySlug(r.data.shopSlug, locale) : null;
+  const holder = shop ? await guestCouponHolder(shop.id, member, s.data.couponProof) : null;
+  const result = await submitBooking(r.data, s.data, contactData, key.data, new Date(), locale, member, holder);
   if (!result.ok) return result;
   await recordHit(RATE_LIMITS.bookingPerClient, ip);
   // 令牌只进 httpOnly cookie，不回传给浏览器脚本；完成页凭它显示（URL 里不带任何预约信息）

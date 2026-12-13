@@ -10,10 +10,10 @@ import { businessMinutesOf } from "@/lib/time/tokyo";
  * 输入是同一个版本的 PriceBook。展示＝{コース, 指名, 特別指名} 这几行之和；计价＝这几行再加上
  * 时间带、オプション、延長、交通費、入会金。任何一处想「自己算」都是违规。
  *
- * 金额全部为税込整数円，只做整数加法，不存在舍入；总额为负直接报错（フリー割引不能大于コース价）。
+ * 金额全部为税込整数円。人数倍率乘算后按整数円舍入；总额为负直接报错。
  */
 
-export const ENGINE_VERSION = "pricing-1";
+export const ENGINE_VERSION = "pricing-2";
 
 export const NOMINATION_CODES = ["free", "photo", "net", "main"] as const;
 export type NominationCode = (typeof NOMINATION_CODES)[number];
@@ -44,6 +44,7 @@ export type PriceBook = {
   /** 店铺营业日切换时刻（判定时间带用） */
   dayCutoffHour: number;
   admissionFeeYen: number;
+  partyRates?: Record<number, number>;
   extraCostNote: string | null;
   extraCostNoteZh?: string | null;
   /** nameZh 等 *Zh 字段：中文名，未录入为 null（显示时回退日文） */
@@ -74,6 +75,7 @@ export type QuoteInput = {
   dispatchAreaId?: string | null;
   firstVisit?: boolean;
   pointsDiscountYen?: number;
+  partySize?: number;
 };
 
 export type LineKind =
@@ -85,7 +87,8 @@ export type LineKind =
   | "extension"
   | "area_fee"
   | "admission_fee"
-  | "points_discount";
+  | "points_discount"
+  | "coupon_discount";
 
 /** labelZh：中文名（引擎总会填；本字段加入前的旧快照没有，显示时回退 label） */
 export type QuoteLine = { kind: LineKind; label: string; labelZh?: string; refId: string | null; amountYen: number };
@@ -95,6 +98,8 @@ export type Quote = {
   priceBookVersion: number;
   engineVersion: string;
   courseMinutes: number;
+  partySize: number;
+  partyMultiplierBp: number;
   lines: QuoteLine[];
   totalYen: number;
 };
@@ -108,7 +113,10 @@ export type PricingErrorCode =
   | "EXTENSION_NOT_PRICED"
   | "AREA_NOT_PRICED"
   | "NEGATIVE_TOTAL"
-  | "NO_PRICE_BOOK";
+  | "NO_PRICE_BOOK"
+  | "PARTY_SIZE_NOT_PRICED"
+  | "COUPON_UNAVAILABLE"
+  | "COUPON_NOT_STACKABLE";
 
 export class PricingError extends Error {
   constructor(
@@ -195,9 +203,18 @@ export function surchargeLines(book: PriceBook, startAt: Date): QuoteLine[] {
 }
 
 /** 下单计价：服务端用它重算价并写快照（客人端传来的金额一律不信）。 */
-export function quote(book: PriceBook, input: QuoteInput): Quote {
+export type AppliedCoupon = { id: string; title: string; discountYen: number; stackable: boolean };
+
+export function quote(book: PriceBook, input: QuoteInput, coupons: readonly AppliedCoupon[] = []): Quote {
   const course = findCourse(book, input.courseId);
   const lines: QuoteLine[] = [...baseLines(book, input), ...surchargeLines(book, input.startAt)];
+
+  const partySize = input.partySize ?? 1;
+  const partyMultiplierBp = partySize === 1 ? 10_000 : book.partyRates?.[partySize];
+  if (!Number.isInteger(partySize) || partyMultiplierBp === undefined) {
+    throw new PricingError("PARTY_SIZE_NOT_PRICED", "party size is not priced");
+  }
+  lines[0].amountYen = Math.round(course.amountYen * partyMultiplierBp / 10_000);
 
   const optionIds = input.optionIds ?? [];
   if (new Set(optionIds).size !== optionIds.length) {
@@ -234,6 +251,12 @@ export function quote(book: PriceBook, input: QuoteInput): Quote {
   }
 
   const discount = input.pointsDiscountYen ?? 0;
+  if (coupons.some((c) => !c.stackable) && (coupons.length > 1 || discount > 0)) {
+    throw new PricingError("COUPON_NOT_STACKABLE", "coupon cannot be combined");
+  }
+  for (const coupon of coupons) {
+    lines.push({ kind: "coupon_discount", label: coupon.title, refId: coupon.id, amountYen: -coupon.discountYen });
+  }
   if (discount > 0) {
     lines.push({ kind: "points_discount", label: "ポイント利用", labelZh: "积分抵扣", refId: null, amountYen: -discount });
   }
@@ -246,6 +269,8 @@ export function quote(book: PriceBook, input: QuoteInput): Quote {
     priceBookVersion: book.version,
     engineVersion: ENGINE_VERSION,
     courseMinutes: course.minutes,
+    partySize,
+    partyMultiplierBp,
     lines,
     totalYen,
   };

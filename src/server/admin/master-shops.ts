@@ -81,6 +81,7 @@ export type BookingSettings = {
   staffed_from_minute: number | null;
   staffed_to_minute: number | null;
   guest_cancel_cutoff_minutes: number;
+  advance_booking_days: number;
 };
 const SETTING_COLS = [
   "hold_minutes",
@@ -93,6 +94,7 @@ const SETTING_COLS = [
   "staffed_from_minute",
   "staffed_to_minute",
   "guest_cancel_cutoff_minutes",
+  "advance_booking_days",
 ] as const satisfies readonly (keyof BookingSettings)[];
 
 export type AreaRow = { id: string; name: string; name_zh: string | null; travel_buffer_minutes: number; sort: number };
@@ -200,6 +202,7 @@ function checkSettings(s: BookingSettings): void {
   inRange(s.min_callback_window_minutes, 1, 180, "callback");
   inRange(s.pre_buffer_minutes, 0, 180, "buffer");
   inRange(s.post_buffer_minutes, 0, 180, "buffer");
+  inRange(s.advance_booking_days, 1, 365, "advance_days");
   inRange(s.guest_cancel_cutoff_minutes, 0, 2880, "guest_cancel");
   if ((s.staffed_from_minute === null) !== (s.staffed_to_minute === null)) throw invalid("staffed");
   inRange(s.staffed_from_minute, 0, 1800, "staffed");

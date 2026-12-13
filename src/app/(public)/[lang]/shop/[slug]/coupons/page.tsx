@@ -1,0 +1,67 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { notFound } from "next/navigation";
+import { Loading, ShopTabs } from "@/components/guest/ui";
+import { CouponForm } from "@/components/CouponForm";
+import { localeOf } from "@/server/guest/locale";
+import { shopBySlug } from "@/server/guest/pages";
+import { guestCouponHolder } from "@/server/guest/coupon-credential";
+import { getCurrentMember } from "@/lib/auth/member-session";
+import { listPublicCoupons, listHeldCoupons, COUPON_EXCLUSIONS } from "@/server/pricing/coupons";
+import { getPool } from "@/server/db";
+import { formatTokyo } from "@/lib/time/tokyo";
+import { couponMessages } from "@/i18n/messages/coupons";
+import { commonMessages } from "@/i18n/messages/common";
+import { localizedPath } from "@/i18n/routing";
+import { claimCoupon } from "./actions";
+
+type Props = PageProps<"/[lang]/shop/[slug]/coupons">;
+
+export default function CouponPage({ params }: Props) {
+  return <Suspense fallback={<Loading />}><Coupons params={params} /></Suspense>;
+}
+
+async function Coupons({ params }: Pick<Props, "params">) {
+  await connection();
+  const locale = await localeOf(params);
+  const shop = await shopBySlug((await params).slug, locale);
+  if (!shop) notFound();
+  const t = couponMessages[locale];
+  const now = new Date();
+  const db = getPool();
+  const [campaigns, holder] = await Promise.all([
+    listPublicCoupons(db, shop.id, now),
+    getCurrentMember().then((member) => guestCouponHolder(shop.id, member)),
+  ]);
+  const held = await listHeldCoupons(db, shop.id, holder, now);
+  return <article className="space-y-4">
+    <ShopTabs slug={shop.slug} current="coupons" locale={locale} />
+    <h1 className="text-xl font-bold">{t.title}</h1>
+    {held.length > 0 && <section className="space-y-2">
+      <h2 className="g-h2">{t.held}</h2>
+      <ul>{held.map((coupon) => <li key={coupon.code}>
+        {coupon.title} · <code className="select-all">{coupon.code}</code>
+      </li>)}</ul>
+    </section>}
+    {!campaigns.length && <p className="g-info">{t.empty}</p>}
+    {!holder && campaigns.length > 0 && <p className="g-info">{t.loginHelp}</p>}
+    {campaigns.map((campaign) => <section key={campaign.id} className="g-card space-y-2 p-3">
+      <h2 className="font-bold">{campaign.title} · −{commonMessages[locale].yen(campaign.discount_yen)}</h2>
+      <p>{t.types[campaign.kind]} · {t.expiry} {formatTokyo(campaign.expires_at)}</p>
+      <p>{[
+        campaign.stackable ? t.stack : t.cannotStack,
+        campaign.declaration_required ? t.declare : null,
+        ...COUPON_EXCLUSIONS.filter((rule) => campaign.exclusions.includes(rule)).map((rule) => t.exclusions[rule]),
+      ].filter(Boolean).join(" · ")}</p>
+      <CouponForm action={claimCoupon.bind(null, locale, shop.slug, campaign.id)} submit={t.claim}>
+        <details open={!holder}>
+          <summary>{t.credentials}</summary>
+          <label className="block">{t.proof}<input name="ref" maxLength={80} className="g-field" /></label>
+          <label className="block">{t.last4}<input name="last4" maxLength={8} inputMode="numeric" className="g-field" /></label>
+        </details>
+      </CouponForm>
+    </section>)}
+    <Link href={localizedPath(`/shop/${shop.slug}/schedule`, locale)} className="g-btn g-btn-primary">{t.schedule}</Link>
+  </article>;
+}

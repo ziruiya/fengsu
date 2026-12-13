@@ -45,7 +45,7 @@ async function Available({ params, searchParams }: Props) {
   if (Number.isNaN(start.getTime())) notFound();
   const now = new Date();
   const date = businessDateOf(start, shop.dayCutoffHour);
-  const [timetable, { cards }] = await Promise.all([shopDayTimetable(shop.id, date, now), getShopCastCards(shop, now, locale)]);
+  const [timetable, { cards }] = await Promise.all([shopDayTimetable(shop.id, date, now), getShopCastCards(shop, now, locale, date)]);
   const openIds = new Set(
     [...timetable.byCast].filter(([, cells]) => cells.some((c) => c.start.getTime() === start.getTime() && c.mark === "open")).map(([id]) => id),
   );

@@ -14,6 +14,7 @@ export type SlotMark = "open" | "tel" | "none";
 
 export type WebWindow = {
   now: Date;
+  advanceUntil?: Date;
   minPrepMinutes: number;
   holdMinutes: number;
   minCallbackWindowMinutes: number;
@@ -35,6 +36,7 @@ const overlaps = (a: Range, b: Range) => a.from < b.to && b.from < a.to;
 
 /** 网页能否为这个开始时刻建仮予約（与内核 booking_create_hold 的 web 分支同口径） */
 export function webAccepts(start: Date, web: WebWindow): boolean {
+  if (web.advanceUntil && start >= web.advanceUntil) return false;
   if (!web.staffedTo) return false;
   const deadline = Math.min(
     plus(web.now, web.holdMinutes).getTime(),
@@ -47,6 +49,7 @@ export function webAccepts(start: Date, web: WebWindow): boolean {
 /** 某开始时刻、某服务时长的判定 */
 export function markFor(start: Date, minutes: number, input: SlotInput): SlotMark {
   const { web } = input;
+  if (web.advanceUntil && start >= web.advanceUntil) return "none";
   if (start.getTime() < plus(web.now, web.minPrepMinutes).getTime()) return "none";
   const end = plus(start, minutes);
   if (!input.free.some((f) => f.from <= start && end <= f.to)) return "none";

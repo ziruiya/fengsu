@@ -142,6 +142,7 @@ export type EditorData = {
   note: string | null;
   admissionFeeYen: number;
   extraCostNote: string | null;
+  partyRates: { partySize: number; multiplierBp: number }[];
   /** 本店全部コース（含停用），amountYen = null 表示本版未定价（不出售） */
   courses: { courseId: string; name: string; minutes: number; active: boolean; amountYen: number | null }[];
   nominations: Record<NominationCode, number | null>;
@@ -192,8 +193,12 @@ export async function getEditorData(db: Queryable, shopId: string, bookId: strin
   );
   const nominations = Object.fromEntries(NOMINATION_CODES.map((c) => [c, null])) as Record<NominationCode, number | null>;
   for (const n of noms.rows) nominations[n.code] = n.amount_yen;
+  const rates = await db.query<{ party_size: number; multiplier_bp: number }>(
+    "SELECT party_size, multiplier_bp FROM price_book_party_rates WHERE price_book_id = $1 ORDER BY party_size", [bookId],
+  );
   return {
     id: head.id,
+    partyRates: rates.rows.map((r) => ({ partySize: r.party_size, multiplierBp: r.multiplier_bp })),
     version: head.version,
     status: head.status,
     effectiveFrom: head.effective_from,
@@ -265,6 +270,7 @@ export type DraftInput = {
   note: string | null;
   admissionFeeYen: number;
   extraCostNote: string | null;
+  partyRates?: EditorData["partyRates"];
   courses: { courseId: string; amountYen: number }[];
   nominations: { code: NominationCode; amountYen: number }[];
   options: { optionId: string; amountYen: number; includedFromCourseMinutes: number | null }[];
@@ -279,6 +285,12 @@ const isYen = (n: number) => Number.isInteger(n) && n >= 0 && n <= MAX_YEN;
 /** 输入校验（纯函数）。返回问题列表，空数组＝通过。问题文案为 key，由画面翻译。 */
 export function validateDraftInput(input: DraftInput): string[] {
   const problems: string[] = [];
+  const rates = input.partyRates ?? [];
+  if (new Set(rates.map((r) => r.partySize)).size !== rates.length || rates.some((r) =>
+    !Number.isInteger(r.partySize) || r.partySize < 2 || r.partySize > 20 ||
+    !Number.isInteger(r.multiplierBp) || r.multiplierBp < 10_000 || r.multiplierBp > 100_000)) {
+    problems.push("invalid.party_rates");
+  }
   if (!isYen(input.admissionFeeYen)) problems.push("invalid.admission");
   const dup = <T>(xs: T[]) => new Set(xs).size !== xs.length;
   if (dup(input.courses.map((c) => c.courseId))) problems.push("invalid.duplicate_course");
@@ -377,6 +389,13 @@ export async function saveDraft(client: Queryable, actorId: string, shopId: stri
     const code = (err as { code?: string }).code;
     if (code === "23503" || code === "22P02") throw new PriceAdminError("INVALID", ["invalid.foreign_item"]);
     throw err;
+  }
+  if (input.partyRates) {
+    await client.query("DELETE FROM price_book_party_rates WHERE price_book_id = $1", [bookId]);
+    for (const rate of input.partyRates) {
+      await client.query("INSERT INTO price_book_party_rates (price_book_id, party_size, multiplier_bp) VALUES ($1,$2,$3)",
+        [bookId, rate.partySize, rate.multiplierBp]);
+    }
   }
   await audit(client, actorId, shopId, "price_book.draft_save", bookId, { version: head.version });
 }

@@ -285,6 +285,7 @@ export const guestMessages = defineMessages({
       `仮予約はお店からの確認前ならいつでもキャンセルできます。予約確定後は、ご予約開始の${min}分前までこのサイトからキャンセルできます。それ以降のキャンセル・変更はお電話でご連絡ください。`,
     errors: {
       draft: {
+        too_far: "店舗の先行予約受付期間を超えています。",
         shop_not_found: "店舗が見つかりません。",
         cast_not_found: "女の子が見つかりません。",
         bad_start: "ご予約の日時が正しくありません。時間表から選び直してください。",
@@ -297,6 +298,7 @@ export const guestMessages = defineMessages({
         cast_paused: "ただいまこの女の子はご予約を受け付けていません。別の女の子・時間をお選びください。",
         web_closed: "現在ネット予約の受付を停止しています。お電話でお問い合わせください。",
         too_soon: "開始時刻が近いためネット予約できません。お電話でお問い合わせください。",
+        too_far: "店舗の先行予約受付期間を超えています。",
         no_callback_window: "確認のお電話をする時間が取れないため、ネット予約できません。お電話でお問い合わせください。",
         no_staff_on_duty: "ただいまネット予約の受付時間外です。お電話でお問い合わせください。",
         area_not_in_shop: "派遣エリアを選び直してください。",
@@ -593,6 +595,7 @@ export const guestMessages = defineMessages({
       `暂定预约在店方确认前可随时取消。预约确定后，可在开始前 ${min} 分钟之前通过本站取消；此后的取消或变更请致电店铺。`,
     errors: {
       draft: {
+        too_far: "超过该店的可预约日期范围。",
         shop_not_found: "找不到该店铺。",
         cast_not_found: "找不到该女孩。",
         bad_start: "预约时间不正确，请从时间表重新选择。",
@@ -605,6 +608,7 @@ export const guestMessages = defineMessages({
         cast_paused: "该女孩目前暂停接受预约，请选择其他女孩或时间。",
         web_closed: "目前暂停网上预约，请致电咨询。",
         too_soon: "距开始时间太近，无法网上预约，请致电咨询。",
+        too_far: "超过该店的可预约日期范围。",
         no_callback_window: "来不及安排确认电话，无法网上预约，请致电咨询。",
         no_staff_on_duty: "当前不在网上预约受理时间内，请致电咨询。",
         area_not_in_shop: "请重新选择派遣地区。",
