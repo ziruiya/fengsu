@@ -1,3 +1,4 @@
+import { PhoneOrderCustomer } from "./PhoneOrderCustomer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -331,16 +332,7 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                           <option value="walk_in">{t.channel.walk_in}</option>
                         </select>
                       </label>
-                      <label className="text-sm">
-                        {N.phone}
-                        <input
-                          name="phone"
-                          inputMode="tel"
-                          autoComplete="off"
-                          required
-                          className="mt-1 block w-full rounded border p-1"
-                        />
-                      </label>
+                      <PhoneOrderCustomer shopId={shop.id} locale={locale} />
                       <label className="text-sm">
                         {N.customerName}
                         <input name="customerName" autoComplete="off" className="mt-1 block w-full rounded border p-1" />

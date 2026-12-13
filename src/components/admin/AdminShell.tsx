@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SignedInBar } from "@/components/SignedInBar";
-import { canAccessShop, type Role, type SessionUser } from "@/server/authz";
+import { canAccessShop, CUSTOMER_ROLES, type Role, type SessionUser } from "@/server/authz";
 import type { BookingStatus } from "@/server/booking/kernel";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { HTML_LANG, type Locale } from "@/i18n/config";
@@ -12,6 +12,7 @@ export type AdminTab =
   | "home"
   | "ledger"
   | "new"
+  | "customers"
   | "dispatch"
   | "shifts"
   | "reports"
@@ -29,6 +30,7 @@ const TABS: { key: AdminTab; path: string; roles?: readonly Role[] }[] = [
   { key: "home", path: "" },
   { key: "ledger", path: "/ledger" },
   { key: "new", path: "/bookings/new" },
+  { key: "customers", path: "/customers", roles: CUSTOMER_ROLES },
   { key: "dispatch", path: "/dispatch" },
   { key: "shifts", path: "/shifts" },
   { key: "reports", path: "/reports/daily" },

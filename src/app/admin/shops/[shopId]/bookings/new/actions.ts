@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import { requireShopAccess } from "@/lib/auth/session";
 import { fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
+import { normalizeStaffPhone } from "@/lib/staff-phone";
+import { getCustomerStrip } from "@/server/admin/customers";
 import { shopScope } from "@/server/admin/ledger";
 import { createPhoneOrder, adminErrorCode, rescheduleBooking, type QuoteDraft } from "@/server/admin/operations";
 import { NOMINATION_CODES, type NominationCode } from "@/server/pricing/engine";
@@ -49,10 +51,10 @@ export async function submitPhoneOrder(f: FormData): Promise<void> {
   const shopId = s(f, "shopId");
   const { user, shop } = await requireShopAccess(shopId, ["staff", "manager"]);
   const draft = draftFrom(f);
-  const phone = s(f, "phone").replace(/[^\d+]/g, "");
+  const phone = normalizeStaffPhone(s(f, "phone"));
   const channel = s(f, "channel") === "walk_in" ? "walk_in" : "phone";
   if (!draft) redirect(withFlash(backTo(shop.id, f), "err", "invalid.input"));
-  if (!/^[0-9+]{6,20}$/.test(phone)) redirect(withFlash(backTo(shop.id, f), "err", "invalid.phone"));
+  if (!phone) redirect(withFlash(backTo(shop.id, f), "err", "invalid.phone"));
 
   const kind = s(f, "venueKind");
   let target: string;
@@ -98,4 +100,9 @@ export async function submitReschedule(f: FormData): Promise<void> {
     target = withFlash(backTo(shop.id, f, { reschedule: bookingId }), "err", adminErrorCode(err));
   }
   redirect(target);
+}
+
+export async function lookupPhoneOrderCustomer(shopId: string, phone: string) {
+  const { user, shop } = await requireShopAccess(shopId, ["staff", "manager"]);
+  return getCustomerStrip(user, shopScope(shop), phone);
 }

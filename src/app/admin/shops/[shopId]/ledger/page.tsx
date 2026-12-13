@@ -1,3 +1,4 @@
+import { customerMessages } from "@/i18n/messages/customers";
 import { WaitlistTask } from "./WaitlistTask";
 import { listWaitlistTasks, waitlistTaskVersion } from "@/server/guest/waitlist";
 import { reviewMessages } from "@/i18n/messages/reviews";
@@ -203,7 +204,8 @@ function Column({
                   </td>
                   <td className="border p-2">
                     <StatusBadge label={t.status[r.status]} tone={statusTone(r.status)} />{" "}
-                    <StatusBadge label={t.channel[r.channel]} tone="gray" />
+                    <StatusBadge label={t.channel[r.channel]} tone="gray" />{" "}
+                    {r.isBlacklistedWebBooking && <StatusBadge label={customerMessages[locale].blacklist} tone="red" />}
                   </td>
                   <td className="border p-2 whitespace-nowrap">
                     <TimeRange from={r.startsAt} to={r.endsAt} today={today} cutoff={cutoff} locale={locale} />

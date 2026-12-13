@@ -6,6 +6,7 @@ import type { QuoteLine } from "../pricing/engine";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { lineLabel } from "@/i18n/content";
 import { addDays, fromBusinessMinutes } from "@/lib/time/tokyo";
+import { getCustomerStrip, type CustomerStripData } from "./customers";
 
 /**
  * 管理端台账的读取（计划书 §5.2）。
@@ -41,6 +42,7 @@ export type LedgerRow = {
   summary: string;
   phoneMasked: string;
   customerName: string | null;
+  isBlacklistedWebBooking: boolean;
   claimedByName: string | null;
   callDeadlineAt: Date | null;
   firstCallDueAt: Date | null;
@@ -73,6 +75,8 @@ type RawLedgerRow = {
   total_yen: number;
   summary_lines: QuoteLine[];
   customer_phone: string;
+  pii_anonymized_at: Date | null;
+  is_blacklisted_web_booking: boolean;
   customer_name: string | null;
   claimed_by_name: string | null;
   deadline_at: Date | null;
@@ -87,16 +91,20 @@ const LEDGER_SELECT = `
   SELECT b.id, b.booking_no, b.status, b.channel, b.cast_id, c.stage_name, b.is_ouen, b.starts_at, b.ends_at,
          q.total_yen,
          q.lines AS summary_lines,
-         b.customer_phone, b.customer_name, cu.display_name AS claimed_by_name,
+         b.customer_phone, b.pii_anonymized_at, b.customer_name, cu.display_name AS claimed_by_name,
+         coalesce(cf.is_blacklisted, false) AS is_blacklisted_web_booking,
          t.deadline_at, t.first_call_due_at, t.second_call_due_at,
          (SELECT count(*)::int FROM booking_call_attempts a WHERE a.booking_id = b.id) AS attempts,
          ps.state AS payment_state, b.updated_at
     FROM bookings b
+    JOIN shops s ON s.id = b.shop_id
     JOIN casts c ON c.id = b.cast_id
     JOIN price_quotes q ON q.id = b.price_quote_id
     JOIN booking_payment_summary ps ON ps.booking_id = b.id
     LEFT JOIN users cu ON cu.id = b.claimed_by
-    LEFT JOIN booking_call_tasks t ON t.booking_id = b.id`;
+    LEFT JOIN booking_call_tasks t ON t.booking_id = b.id
+    LEFT JOIN customer_flags cf ON cf.corporation_id = s.corporation_id
+      AND cf.phone = b.customer_phone AND b.channel = 'web' AND b.pii_anonymized_at IS NULL`;
 
 const SUMMARY_KINDS = new Set(["course", "nomination", "option", "extension"]);
 
@@ -123,6 +131,7 @@ function toRow(r: RawLedgerRow, locale: Locale): LedgerRow {
     summary: summarize(r.summary_lines ?? [], locale),
     phoneMasked: maskPhone(r.customer_phone),
     customerName: r.customer_name,
+    isBlacklistedWebBooking: r.is_blacklisted_web_booking,
     claimedByName: r.claimed_by_name,
     callDeadlineAt: r.deadline_at,
     firstCallDueAt: r.first_call_due_at,
@@ -210,6 +219,7 @@ export async function getLedger(
 // ───────────────────────── 单据详情 ─────────────────────────
 
 export type BookingDetail = LedgerRow & {
+  customer: CustomerStripData | null;
   shopId: string;
   homeShopName: string;
   customerNote: string | null;
@@ -327,7 +337,7 @@ export async function getBookingDetail(
     [shop.id, bookingId, locale],
   );
   if (!raw) return null;
-  const [attempts, events, payments, reveals] = await Promise.all([
+  const [attempts, events, payments, reveals, customer] = await Promise.all([
     query<{
       id: string;
       called_at: Date;
@@ -377,9 +387,11 @@ export async function getBookingDetail(
         ORDER BY l.at DESC LIMIT 20`,
       [bookingId],
     ),
+    raw.pii_anonymized_at ? null : getCustomerStrip(viewer, shop, raw.customer_phone),
   ]);
   return {
     ...toRow(raw, locale),
+    customer,
     shopId: raw.shop_id,
     homeShopName: raw.home_shop_name,
     customerNote: raw.customer_note,

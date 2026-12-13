@@ -15,6 +15,7 @@ export type SessionUser = {
   roles: RoleGrant[];
 };
 
+export const CUSTOMER_ROLES: readonly Role[] = ["staff", "manager", "hq"];
 export const ADMIN_ROLES: readonly Role[] = ["staff", "manager", "hq", "finance"];
 export const SHOP_SCOPED_ROLES: readonly Role[] = ["staff", "manager"];
 export const CORP_SCOPED_ROLES: readonly Role[] = ["hq", "finance"];

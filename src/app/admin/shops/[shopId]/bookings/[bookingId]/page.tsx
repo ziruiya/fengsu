@@ -1,3 +1,4 @@
+import { CustomerStrip } from "@/components/admin/CustomerStrip";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -77,6 +78,8 @@ async function BookingContent({ params, searchParams }: PageProps<"/admin/shops/
         <StatusBadge label={t.channel[b.channel]} tone="gray" />
         {b.isOuen && <StatusBadge label={T.ouenFrom(b.homeShopName)} tone="blue" />}
       </header>
+
+      {b.customer && <CustomerStrip customer={b.customer} locale={locale} />}
 
       {b.status === "expired_store_unhandled" && isManager && !b.alertAcked && (
         <form action={ackAlertAction} className="rounded border border-red-300 bg-red-50 p-3 text-sm">
