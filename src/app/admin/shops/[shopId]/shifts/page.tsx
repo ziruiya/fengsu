@@ -136,9 +136,6 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
           <Link className="underline" href={`${base}/shifts?week=${addDays(week, -7)}`}>
             {T.prevWeek}
           </Link>
-          <Link className="underline" href={`${base}/shifts`}>
-            {T.thisWeek}
-          </Link>
           <Link className="underline" href={`${base}/shifts?week=${weekEnd}`}>
             {T.nextWeek}
           </Link>

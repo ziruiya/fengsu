@@ -47,14 +47,9 @@ async function LedgerContent({ params, searchParams }: PageProps<"/admin/shops/[
     <AdminShell user={user} shop={shop} active="ledger" locale={locale}>
       <LedgerAlarm feedUrl={`${base}/ledger/feed`} initialCursor={feed.cursor} initialAwaiting={feed.awaiting} initialWaitlistVersion={waitlistTaskVersion(waitlist)} labels={t.alarm} />
       <Flash ok={ok} err={err} locale={locale} />
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-bold">
-          {L.heading} {formatBusinessDateShort(today, locale)}
-        </h1>
-        <Link href={`${base}/bookings/new`} className="rounded bg-accent px-3 py-1.5 text-sm text-white">
-          {L.newBooking}
-        </Link>
-      </div>
+      <h1 className="text-xl font-bold">
+        {L.heading} {formatBusinessDateShort(today, locale)}
+      </h1>
 
       {waitlist.length > 0 && (
         <section className="space-y-2">
