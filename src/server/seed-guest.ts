@@ -74,9 +74,9 @@ export async function seedGuestSite(
  * 两店同业种、一店不同业种：验证组合页只聚合同业种的店。
  */
 const GENRES: Record<string, { slug: string; ja: string; zh: string }> = {
-  komaki: { slug: "health", ja: "ファッションヘルス（テスト設定）", zh: "时尚保健（测试设定）" },
-  gifu: { slug: "health", ja: "ファッションヘルス（テスト設定）", zh: "时尚保健（测试设定）" },
-  nagoya: { slug: "esthe", ja: "性感エステ（テスト設定）", zh: "性感美容（测试设定）" },
+  komaki: { slug: "delihel", ja: "デリヘル（テスト設定）", zh: "派遣型（测试设定）" },
+  gifu: { slug: "delihel", ja: "デリヘル（テスト設定）", zh: "派遣型（测试设定）" },
+  nagoya: { slug: "menesthe", ja: "メンズエステ（テスト設定）", zh: "男士美容（测试设定）" },
 };
 
 /** 虚构车站（占位）：名称带「テスト駅（仮）」，客户提供真实最寄り駅/派遣可能駅后替换 */
