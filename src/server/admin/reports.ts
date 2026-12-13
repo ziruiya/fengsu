@@ -4,7 +4,7 @@ import type { BookingChannel, BookingStatus } from "../booking/kernel";
 import type { LineKind, NominationCode, QuoteLine } from "../pricing/engine";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { lineLabel } from "@/i18n/content";
-import { summarize, TERMINAL_STATUSES, type ShopScope } from "./ledger";
+import { summarize, TERMINAL_STATUSES, type BookingDetail, type ShopScope } from "./ledger";
 
 /**
  * 基础日报（计划书 §5.2 财务报表一期部分、§15.4 营收记勤務店）。
@@ -173,17 +173,22 @@ export type DispatchBoardRow = {
   startsAt: Date;
   endsAt: Date;
   summary: string;
+  areaName: string | null;
+  venueKind: BookingDetail["venueKind"];
+  venueName: string | null;
+  confirmedAt: Date | null;
   dispatchedAt: Date | null;
+  serviceStartedAt: Date | null;
   /** 同一女孩在本店的下一单（预计结束≠已结束：超时会影响它） */
   nextBooking: { id: string; bookingNo: number; startsAt: Date } | null;
 };
+
+const BOARD_KINDS = new Set(["course", "option", "extension"]);
 
 /**
  * 派单与在途看板：本营业日（及之前未结束的）確定待派、派遣中、対応中。
  * 只看本店的单；下一单也只找本店的（她在他店的单不暴露，§15.5）。
  */
-const BOARD_KINDS = new Set(["course", "option", "extension"]);
-
 export async function getDispatchBoard(
   viewer: SessionUser,
   shop: ShopScope,
@@ -201,17 +206,30 @@ export async function getDispatchBoard(
     starts_at: Date;
     ends_at: Date;
     summary_lines: QuoteLine[];
+    area_name: string | null;
+    venue_kind: BookingDetail["venueKind"];
+    venue_name: string | null;
+    confirmed_at: Date | null;
     dispatched_at: Date | null;
+    service_started_at: Date | null;
     next_id: string | null;
     next_no: string | null;
     next_starts_at: Date | null;
   }>(
-    `SELECT b.id, b.booking_no, b.status, b.cast_id, c.stage_name, b.is_ouen, b.starts_at, b.ends_at, b.dispatched_at,
-            q.lines AS summary_lines,
+    `SELECT b.id, b.booking_no, b.status, b.cast_id, c.stage_name, b.is_ouen, b.starts_at, b.ends_at, b.confirmed_at, b.dispatched_at,
+            fs_l10n(da.name, da.name_zh, $4) AS area_name, b.venue_kind, b.venue_name,
+            q.lines AS summary_lines, service.at AS service_started_at,
             n.id AS next_id, n.booking_no AS next_no, n.starts_at AS next_starts_at
        FROM bookings b
        JOIN casts c ON c.id = b.cast_id
        JOIN price_quotes q ON q.id = b.price_quote_id
+       -- The quote constraint keeps its area ID equal to the booking's area ID.
+       LEFT JOIN shop_dispatch_areas da ON da.id = b.dispatch_area_id AND da.shop_id = b.shop_id
+       LEFT JOIN LATERAL (
+         SELECT e.at FROM booking_events e
+          WHERE b.status = 'in_service' AND e.booking_id = b.id
+            AND e.kind = 'status' AND e.to_status = 'in_service'
+          ORDER BY e.id DESC LIMIT 1) service ON true
        LEFT JOIN LATERAL (
          SELECT n.id, n.booking_no, n.starts_at FROM bookings n
           WHERE n.shop_id = b.shop_id AND n.cast_id = b.cast_id AND n.starts_at >= b.ends_at
@@ -221,7 +239,7 @@ export async function getDispatchBoard(
         AND (b.status IN ('dispatched', 'in_service')
              OR (b.status = 'confirmed' AND b.starts_at < ($2::date + 1 + make_interval(hours => $3)) AT TIME ZONE 'Asia/Tokyo'))
       ORDER BY b.starts_at, b.booking_no`,
-    [shop.id, businessDate, shop.dayCutoffHour],
+    [shop.id, businessDate, shop.dayCutoffHour, locale],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -233,7 +251,30 @@ export async function getDispatchBoard(
     startsAt: r.starts_at,
     endsAt: r.ends_at,
     summary: summarize(r.summary_lines ?? [], locale, BOARD_KINDS),
+    areaName: r.area_name,
+    venueKind: r.venue_kind,
+    venueName: r.venue_name,
+    confirmedAt: r.confirmed_at,
     dispatchedAt: r.dispatched_at,
+    serviceStartedAt: r.service_started_at,
     nextBooking: r.next_id ? { id: r.next_id, bookingNo: Number(r.next_no), startsAt: r.next_starts_at as Date } : null,
   }));
+}
+
+
+/** 按开始时刻归属营业日，已完成的订单也计入当日派遣总数。 */
+export async function countTodayDispatches(
+  viewer: SessionUser,
+  shop: ShopScope,
+  businessDate: string,
+): Promise<number | null> {
+  if (!canAccessShop(viewer, shop)) return null;
+  const [row] = await query<{ total: number }>(
+    `SELECT count(*)::int AS total FROM bookings
+      WHERE shop_id = $1 AND status IN ('confirmed', 'dispatched', 'in_service', 'completed')
+        AND starts_at >= ($2::date + make_interval(hours => $3)) AT TIME ZONE 'Asia/Tokyo'
+        AND starts_at < ($2::date + 1 + make_interval(hours => $3)) AT TIME ZONE 'Asia/Tokyo'`,
+    [shop.id, businessDate, shop.dayCutoffHour],
+  );
+  return row.total;
 }
