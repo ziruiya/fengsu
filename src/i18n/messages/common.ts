@@ -11,12 +11,4 @@ export const commonMessages = defineMessages({
     yen: (n: number) => `${n.toLocaleString("ja-JP")}円`,
     listSep: "・",
   },
-  zh: {
-    logout: "退出登录",
-    loading: "加载中…",
-    language: "语言",
-    roles: { cast: "女孩", staff: "店员", manager: "店长", hq: "总部", finance: "财务" },
-    yen: (n: number) => `${n.toLocaleString("zh-CN")}日元`,
-    listSep: "、",
-  },
 });

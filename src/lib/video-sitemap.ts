@@ -24,10 +24,7 @@ export function buildCastVideoEntries(
     const entry: SitemapVideoEntry = {
       title: `${v.stageName}（${v.shopName}）`,
       thumbnail_loc: abs(thumb),
-      description:
-        locale === "zh"
-          ? `${v.stageName} 的个人资料视频（${v.shopName}）`
-          : `${v.stageName}のプロフィール動画（${v.shopName}）`,
+      description: `${v.stageName}のプロフィール動画（${v.shopName}）`,
       content_loc: abs(`/media/p/${v.publicKey}/video`),
       ...(v.durationMs ? { duration: Math.max(1, Math.round(v.durationMs / 1000)) } : {}),
       ...(v.reviewedAt ? { publication_date: v.reviewedAt.toISOString() } : {}),

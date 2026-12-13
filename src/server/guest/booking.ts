@@ -4,7 +4,7 @@ import type { PoolClient } from "pg";
 import { getPool, query, withTransaction } from "../db";
 import { countOpenWebHolds, MAX_OPEN_WEB_HOLDS_PER_PHONE } from "../security/rate-limit";
 import { BookingError, createHold, hashGuestToken, setActor, terminate, type BookingErrorCode, type BookingStatus } from "../booking/kernel";
-import { quote, PricingError, NOMINATION_LABELS, NOMINATION_LABELS_ZH, type NominationCode, type PriceBook, type QuoteLine } from "../pricing/engine";
+import { quote, PricingError, NOMINATION_LABELS, type NominationCode, type PriceBook, type QuoteLine } from "../pricing/engine";
 import { applyCastPrices } from "../pricing/cast-prices";
 import { createPriceQuote, loadEffectivePriceBook } from "../pricing/repo";
 import { resolveCoupons, type CouponHolder } from "../pricing/coupons";
@@ -127,7 +127,7 @@ async function loadDraft(
   const nominations = cast
     ? view.nominations.map((n) => ({ ...n, amountYen: n.amountYen + (book.castFees[cast.id] ?? 0) }))
     : book.nominations.free !== undefined
-      ? [{ code: "free" as const, label: (locale === "zh" ? NOMINATION_LABELS_ZH : NOMINATION_LABELS).free, amountYen: book.nominations.free }]
+      ? [{ code: "free" as const, label: NOMINATION_LABELS.free, amountYen: book.nominations.free }]
       : [];
   if (nominations.length === 0) return { ok: false, error: "no_price" };
 

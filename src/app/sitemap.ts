@@ -15,7 +15,7 @@ import { publicCastSql, publicShopSql } from "@/server/site-shop";
  * sitemap.xml（14.1.4）：每次请求按当前数据生成——新店、新女孩、新着陆页自动入图。
  * 只含公开内容页（预约流程/查询/筛选结果页不入图）。
  * 女孩页条目带视频扩展（公开中视频，family_friendly=no；无公开写真的女孩不入图，见 lib/video-sitemap）。
- * 中日两种语言的 URL 都列出，每条带 hreflang 互指（日文无前缀为 x-default，docs/i18n.md §4）。
+ * 只列日语 URL（无前缀），每条带 hreflang（x-default＝日语，2026-12-13 单语言定版）。
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();

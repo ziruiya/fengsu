@@ -4,7 +4,6 @@ import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 
 const LABELS: Record<Locale, { caption: string; name: string; ouen: string; requested: string; frozen: string }> = {
   ja: { caption: "7日間の出勤表", name: "名前", ouen: "応援", requested: "（申請中）", frozen: "（休業で凍結）" },
-  zh: { caption: "7 天出勤表", name: "姓名", ouen: "应援", requested: "（申请中）", frozen: "（休假冻结）" },
 };
 
 /**

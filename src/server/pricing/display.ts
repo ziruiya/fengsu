@@ -1,5 +1,5 @@
 import { getPool } from "../db";
-import { basePrice, NOMINATION_CODES, NOMINATION_LABELS, NOMINATION_LABELS_ZH, type NominationCode, type PriceBook } from "./engine";
+import { basePrice, NOMINATION_CODES, NOMINATION_LABELS, type NominationCode, type PriceBook } from "./engine";
 import type { Locale } from "@/i18n/config";
 import { l10n } from "@/i18n/content";
 import { loadEffectivePriceBook } from "./repo";
@@ -25,7 +25,7 @@ export type PriceListView = {
 
 /** locale：コース・オプション・エリア・時間帯名と注記を按语言取（中文为空回退日文） */
 export function toPriceListView(book: PriceBook, locale: Locale = "ja"): PriceListView {
-  const nomLabels = locale === "zh" ? NOMINATION_LABELS_ZH : NOMINATION_LABELS;
+  const nomLabels = NOMINATION_LABELS;
   return {
     version: book.version,
     priceBookId: book.id,
@@ -61,7 +61,7 @@ export type CastPriceTableView = {
 
 /** 女孩页：逐コース×指名种类的总额（コース＋指名料＋特別指名料），用 engine.basePrice 计算。 */
 export function toCastPriceTable(book: PriceBook, castId: string, locale: Locale = "ja"): CastPriceTableView {
-  const nomLabels = locale === "zh" ? NOMINATION_LABELS_ZH : NOMINATION_LABELS;
+  const nomLabels = NOMINATION_LABELS;
   const codes = NOMINATION_CODES.filter((c) => c !== "free" && book.nominations[c] !== undefined);
   return {
     version: book.version,

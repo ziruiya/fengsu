@@ -73,7 +73,6 @@ export const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
   store: "店舗型",
   dispatch: "無店舗型（派遣）",
 };
-const BUSINESS_TYPE_LABELS_ZH: Record<BusinessType, string> = { store: "店铺型", dispatch: "无店铺型（派遣）" };
 
 /**
  * 业态开关的唯一实现点：
@@ -95,7 +94,7 @@ export function toPublicShopView(shop: ShopRow, dispatchAreas: string[], locale:
     areaLabel: l10n(shop.area_label, shop.area_label_zh, locale),
     phone: shop.phone,
     businessType: shop.business_type,
-    businessTypeLabel: (locale === "zh" ? BUSINESS_TYPE_LABELS_ZH : BUSINESS_TYPE_LABELS)[shop.business_type],
+    businessTypeLabel: BUSINESS_TYPE_LABELS[shop.business_type],
     location,
     openMinute: shop.open_minute,
     closeMinute: shop.close_minute,

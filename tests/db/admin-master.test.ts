@@ -474,8 +474,8 @@ d("管理端・主数据录入", () => {
     expect(JSON.stringify(audit.detail)).not.toContain("kasou");
   });
 
-  it("结果码都有两种语言的文案", () => {
-    for (const locale of ["ja", "zh"] as const) {
+  it("结果码都有文案", () => {
+    for (const locale of ["ja"] as const) {
       const t = masterMessages[locale];
       for (const c of ["invalid.hours_cutoff", "dup.slug", "forbidden", "in_use", "self_lock", "invalid.contract_past"]) {
         expect(masterFlashText(t, undefined, c).err).not.toBe(t.err.unknown);

@@ -35,12 +35,12 @@ describe("buildCastVideoEntries：sitemap 视频扩展组装", () => {
     expect(out.size).toBe(0);
   });
 
-  it("中文条目用中文描述；无时长/审核时间时省略可选字段；多条视频按女孩聚合", () => {
+  it("无时长/审核时间时省略可选字段；多条视频按女孩聚合", () => {
     const rows = [row({ durationMs: null, reviewedAt: null }), row({ publicKey: "B".repeat(22) })];
-    const out = buildCastVideoEntries(rows, photos, "zh", abs);
+    const out = buildCastVideoEntries(rows, photos, "ja", abs);
     const entries = out.get("cast-1")!;
     expect(entries).toHaveLength(2);
-    expect(entries[0].description).toContain("个人资料视频");
+    expect(entries[0].description).toContain("プロフィール動画");
     expect(entries[0].duration).toBeUndefined();
     expect(entries[0].publication_date).toBeUndefined();
     expect(entries[1].content_loc).toContain("B".repeat(22));
