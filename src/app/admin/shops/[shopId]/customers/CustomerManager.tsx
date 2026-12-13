@@ -1,19 +1,24 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { CustomerNotes, CustomerStrip } from "@/components/admin/CustomerStrip";
 import type { Locale } from "@/i18n/config";
 import { l10n } from "@/i18n/content";
 import { adminMessages } from "@/i18n/messages/admin";
 import { customerMessages } from "@/i18n/messages/customers";
 import { formatTokyo } from "@/lib/time/tokyo";
+import type { CustomerProfile } from "@/server/admin/customers";
 import { manageCustomer } from "./actions";
 
 const button = "rounded border px-3 py-1 text-sm disabled:opacity-50";
 
-export function CustomerManager({ shopId, locale }: { shopId: string; locale: Locale }) {
-  const [{ profile, error }, action, pending] = useActionState(manageCustomer.bind(null, shopId), { profile: null, error: null });
-  const [input, setInput] = useState("");
+export function CustomerManager({ shopId, locale, initialProfile }: {
+  shopId: string; locale: Locale; initialProfile: CustomerProfile;
+}) {
+  const [{ profile, error }, action, pending] = useActionState(manageCustomer.bind(null, shopId), {
+    profile: initialProfile,
+    error: null,
+  });
   const t = customerMessages[locale];
   const counts = profile?.counts;
 
@@ -26,14 +31,6 @@ export function CustomerManager({ shopId, locale }: { shopId: string; locale: Lo
 
   return (
     <div className="space-y-5">
-      <form action={action} className="flex flex-wrap items-end gap-2">
-        <label className="text-sm">
-          {t.phone}
-          <input name="phone" type="tel" autoComplete="off" value={input} onChange={(event) => setInput(event.target.value)}
-            required className="mt-1 block rounded border p-1" />
-        </label>
-        <button disabled={pending} className={button}>{t.search}</button>
-      </form>
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900">{t[error]}</p>}
       {profile && counts && (
         <>
