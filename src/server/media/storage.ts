@@ -2,25 +2,11 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/p
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
-/**
- * 媒体存储抽象（docs/media.md）。键只有两种形态：
- *   private/<uuid>.jpg            私有母版（绝不直出；只经鉴权路由给审核人/本人看）
- *   public/<token>/<variant>.webp 公开派生图（token 随机不可猜；删了即 404）
- * 一期实现为本地目录（MEDIA_ROOT）；部署时换 S3 兼容实现，接口不变。
- */
-export interface MediaStorage {
-  put(key: string, bytes: Buffer): Promise<void>;
-  get(key: string): Promise<Buffer | null>;
-  delete(key: string): Promise<void>;
-  /** 列出全部键与写入时刻（sweep 用） */
-  list(): Promise<{ key: string; modifiedAt: Date }[]>;
-}
+import { assertMediaKey, type MediaStorage } from "./keys";
+import { s3StorageFromEnv } from "./s3-storage";
 
-const KEY_RE = /^(private\/[0-9a-f-]{36}\.jpg|public\/[A-Za-z0-9_-]{22}\/w(320|640|1280)\.webp)$/;
-
-export function assertMediaKey(key: string): void {
-  if (!KEY_RE.test(key)) throw new Error("invalid media key");
-}
+export type { MediaStorage } from "./keys";
+export { assertMediaKey } from "./keys";
 
 export class LocalMediaStorage implements MediaStorage {
   constructor(readonly root: string) {}
@@ -87,7 +73,9 @@ const globalForStorage = globalThis as unknown as { __fengsuMedia?: MediaStorage
 
 export function getMediaStorage(): MediaStorage {
   if (!globalForStorage.__fengsuMedia) {
-    globalForStorage.__fengsuMedia = new LocalMediaStorage(path.resolve(/*turbopackIgnore: true*/ process.env.MEDIA_ROOT || "media"));
+    // STORAGE_BUCKET 设了就用 S3（生产/预发），否则本地目录（开发、单机）
+    globalForStorage.__fengsuMedia =
+      s3StorageFromEnv() ?? new LocalMediaStorage(path.resolve(/*turbopackIgnore: true*/ process.env.MEDIA_ROOT || "media"));
   }
   return globalForStorage.__fengsuMedia;
 }

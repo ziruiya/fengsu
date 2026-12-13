@@ -75,8 +75,20 @@
 
 ## 5. 存储
 
-`MediaStorage` 接口（put/get/delete/list）。一期 `LocalMediaStorage`，根目录 `MEDIA_ROOT`（默认 `./media`，已在 `.gitignore`）。
-部署时换成 S3 兼容实现：私有母版放不公开的桶/前缀；派生图可直接由对象存储/CDN 出，但「下架即失效」要靠删除对象 + 清缓存。
+`MediaStorage` 接口（`src/server/media/keys.ts`：put/get/delete/list）。存储层只接受两种键（`private/<uuid>.jpg`、`public/<token>/w320|640|1280.webp`），防路径穿越；两种实现共用同一套契约测试（`tests/db/media-s3.test.ts`）。
+
+| 实现 | 何时用 | 说明 |
+|---|---|---|
+| `LocalMediaStorage` | 没设 `STORAGE_BUCKET`（开发、测试默认） | 根目录 `MEDIA_ROOT`（默认 `./media`，已在 `.gitignore`） |
+| `S3MediaStorage` | 设了 `STORAGE_BUCKET`（预发、生产） | `private/` → `STORAGE_BUCKET`，`public/` → `STORAGE_PUBLIC_BUCKET`（不设就同一个桶） |
+
+- **AWS 上**：`STORAGE_ENDPOINT` 和访问密钥都留空，凭证走 ECS 任务角色（默认凭证链）；预发/生产若设了 `STORAGE_ACCESS_KEY` 启动校验会报错。区域默认 `ap-northeast-1`。
+- **加密与公开**：两个桶都开 Block Public Access、默认加密（SSE-S3）、版本管理，由 `infra/` 建（docs/infrastructure.md）。私有母版写入时 `Cache-Control: private, no-store`。
+- **出图方式不变**：一期派生图也不开匿名读，`/media/p/<token>/<file>` 每次查库确认仍公开再从 S3 取，所以「下架即 404」不依赖缓存失效。将来要 CDN 再加 CloudFront＋OAC，并在下架时发失效请求。
+- **清扫**：`npm run media:sweep` 对 S3 同样有效（ListObjectsV2 分页）。
+- **备份**：S3 上的照片不进 `ops:backup` 的 tar 包，靠桶的版本管理＋生命周期（旧版本保留 30 天）恢复；`MEDIA_ROOT` 模式下照旧打包。
+- **本地跑 S3 路径**：`docker compose up -d s3`（SeaweedFS，凭证见 `deploy/local/s3.json`，仅本地用的假值），再设 `STORAGE_ENDPOINT=http://localhost:8333`、`STORAGE_BUCKET=fengsu-dev-private`、`STORAGE_ACCESS_KEY=fengsu-dev`、`STORAGE_SECRET_KEY=fengsu-dev-secret`（SeaweedFS 首次写入时自动建桶，AWS 不会）。
+- **测试**：`S3_TEST_ENDPOINT=http://localhost:8333 npm test` 会多跑 S3 契约与「投稿→审核→公开→清扫→下架」全流程；不设就跳过。CI 用同一镜像起服务并跑这组测试。不连真实 AWS。
 
 ## 6. 一期不做
 

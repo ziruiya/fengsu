@@ -32,13 +32,22 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Start S3-compatible storage (SeaweedFS)
+        run: >-
+          docker run -d --name s3 -p 8333:8333
+          -v "$PWD/deploy/local/s3.json:/etc/seaweedfs/s3.json:ro"
+          chrislusf/seaweedfs:4.57 server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data -volume.max=0 -master.volumeSizeLimitMB=64
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
       - name: Migrate + seed (smoke)
         run: npm run db:migrate && npm run db:seed
-      - name: Tests (unit + DB integration)
+      - name: Wait for S3
+        run: for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8333/ && exit 0; sleep 1; done; docker logs s3; exit 1
+      - name: Tests (unit + DB integration + S3 storage contract)
         run: npm test
+        env:
+          S3_TEST_ENDPOINT: http://localhost:8333
       - run: npm run build
 
   e2e:
@@ -85,3 +94,20 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  infra:
+    # CDK draft: typecheck + synth both environments with cdk-nag. No AWS credentials, nothing is deployed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      - run: npm ci
+      - run: npm run check

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // infra/ is a separate CDK package with its own tsconfig (npm --prefix infra run check)
+    "infra/**",
   ]),
 ]);
 

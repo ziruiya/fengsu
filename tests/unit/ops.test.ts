@@ -45,7 +45,14 @@ describe("环境变量校验", () => {
       APP_BASE_URL: "http://x",
       TEST_DATABASE_URL: "postgres://x/fengsu_test",
     }).issues.map((i) => i.key);
-    expect(keys).toEqual(expect.arrayContaining(["APP_BASE_URL", "DATABASE_URL", "MEDIA_ROOT", "TEST_DATABASE_URL"]));
+    expect(keys).toEqual(expect.arrayContaining(["APP_BASE_URL", "DATABASE_URL", "STORAGE_BUCKET", "TEST_DATABASE_URL"]));
+  });
+  it("S3：只设 STORAGE_BUCKET 即可（任务角色）；AWS 上不许放静态访问密钥", () => {
+    const noVolume = { ...prod, MEDIA_ROOT: undefined };
+    expect(checkEnv({ ...noVolume, STORAGE_BUCKET: "fengsu-prod-media-private" }).issues).toEqual([]);
+    expect(
+      checkEnv({ ...noVolume, STORAGE_BUCKET: "b", STORAGE_ACCESS_KEY: "AKIA..." }).issues.map((i) => i.key),
+    ).toContain("STORAGE_ACCESS_KEY");
   });
   it("预发不许开放收录；测试环境库名必须含 test；错误 webhook 必须 https", () => {
     expect(checkEnv({ ...prod, APP_ENV: "staging", SITE_INDEXABLE: "true" }).issues.map((i) => i.key)).toContain("SITE_INDEXABLE");

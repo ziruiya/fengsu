@@ -53,9 +53,10 @@ npm run db:migrate && npm run db:seed
 npm run dev                     # http://localhost:3000
 ```
 
-测试账号见 [docs/pilot-shops.md](docs/pilot-shops.md)。照片文件存于 `MEDIA_ROOT`（默认 `./media`），残留清扫：`npm run media:sweep`。常用命令：`npm run lint` / `npm run typecheck` / `npm test` / `npm run build`。CI（`.github/workflows/ci.yml`）在 PostgreSQL 16 服务容器上依次跑这些。
+测试账号见 [docs/pilot-shops.md](docs/pilot-shops.md)。照片文件存于 `MEDIA_ROOT`（默认 `./media`）；设了 `STORAGE_BUCKET` 就改存 S3（本地可 `docker compose up -d s3` 起 S3 兼容服务，见 [docs/media.md](docs/media.md) §5）。残留清扫：`npm run media:sweep`。常用命令：`npm run lint` / `npm run typecheck` / `npm test` / `npm run build`。CI（`.github/workflows/ci.yml`）在 PostgreSQL 16 服务容器上依次跑这些。
 
 运维（定时任务、个人信息保存期限、审计日志、日志与监控、备份/恢复演练、四套环境）见 [docs/operations.md](docs/operations.md)。
+AWS 东京的基础设施代码（CDK 草案，未部署）在 `infra/`，容器镜像 `Dockerfile`，见 [docs/infrastructure.md](docs/infrastructure.md)；校验：`npm --prefix infra ci && npm --prefix infra run check`。
 
 演示/压测数据（三店几十名女孩、数周的班次・预约・完成・收款，只灌开发库）：`npm run db:demo`；负载测试：`npm run loadtest`。见 [docs/demo-and-loadtest.md](docs/demo-and-loadtest.md)。
 

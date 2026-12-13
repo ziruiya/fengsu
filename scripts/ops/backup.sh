@@ -87,7 +87,9 @@ if [[ -n "${BACKUP_S3_URI:-}" ]]; then
       aws s3 cp --only-show-errors "$f" "${BACKUP_S3_URI%/}/$(basename "$f")"
     done
   else
-    echo "warning: BACKUP_S3_URI set but aws CLI not installed; skipped off-site copy" >&2
+    # off-site copy is the only copy on ECS (BACKUP_DIR is ephemeral): never report success without it
+    echo "BACKUP_S3_URI set but aws CLI not installed" >&2
+    exit 1
   fi
 fi
 

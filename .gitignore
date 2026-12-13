@@ -39,3 +39,6 @@ coverage/
 e2e/.state.json
 playwright-report/
 test-results/
+
+# CDK synth output
+cdk.out/

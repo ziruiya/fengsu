@@ -1,0 +1,16 @@
+.git
+node_modules
+.next
+.env
+.env.*
+!.env.example
+/media
+/data
+/uploads
+infra
+tests
+*.log
+cdk.out
+e2e
+playwright-report
+test-results

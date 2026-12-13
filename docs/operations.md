@@ -2,7 +2,7 @@
 
 本文管「上线后每天要跑什么、出事了怎么查、数据留多久、怎么备份恢复」。托管选型与部署步骤以 [deployment.md](deployment.md) 为准，
 两边一致的前提是：**AWS 东京区域；ECS Fargate 跑 Node 22 的 Next.js 容器（一期 1 个实例，前置 ALB）；RDS for PostgreSQL 16
-（自动备份＋PITR）；S3（原图私有桶、派生图公开桶，CloudFront 可选）；密钥放 Secrets Manager；日志进 CloudWatch Logs；
+（自动备份＋PITR）；S3（原图桶、派生图桶，都不开匿名读，由应用转发；CloudFront 以后可选）；密钥放 Secrets Manager；日志进 CloudWatch Logs；
 定时任务用 EventBridge Scheduler 起 ECS 任务**。脚本本身不绑定 AWS，换云只改调度与存储。
 
 | 内容 | 位置 |
@@ -26,7 +26,7 @@
 
 全部是「跑一次就退出」的进程：用 EventBridge Scheduler 以同一镜像起 ECS 任务（命令覆盖成上表），退出码非 0 由 CloudWatch 告警。
 
-**Fargate 没有持久本地盘**：生产的照片必须放 S3（`MediaStorage` 的 S3 实现部署时接入，见 docs/media.md §5）；在那之前 `MEDIA_ROOT` 只能指向挂载的 EFS。
+**Fargate 没有持久本地盘**：预发/生产的照片放 S3，设 `STORAGE_BUCKET`/`STORAGE_PUBLIC_BUCKET`，凭证走任务角色（docs/media.md §5）；S3 上的照片靠桶版本管理恢复，不进备份 tar 包。基础设施代码草案见 `infra/`（docs/infrastructure.md）。
 备份任务的 `BACKUP_DIR` 是任务内的临时目录，所以生产**必须设 `BACKUP_S3_URI`**（备份专用私有桶，开版本管理＋生命周期规则），镜像里要有 aws CLI 与 `postgresql16-client`。
 
 ## 2. 个人信息保存期限（§10「留存与删除期限可配置」）

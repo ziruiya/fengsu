@@ -11,5 +11,16 @@ services:
     volumes:
       - ./db/init:/docker-entrypoint-initdb.d:ro
       - pgdata:/var/lib/postgresql/data
+  # Local S3-compatible storage (SeaweedFS) for the S3MediaStorage path; credentials are local-only dummies
+  # (deploy/local/s3.json). Not used unless STORAGE_BUCKET is set (.env.example).
+  s3:
+    image: chrislusf/seaweedfs:4.57
+    command: server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data -volume.max=0 -master.volumeSizeLimitMB=64
+    ports:
+      - "8333:8333"
+    volumes:
+      - ./deploy/local/s3.json:/etc/seaweedfs/s3.json:ro
+      - s3data:/data
 volumes:
   pgdata:
+  s3data:

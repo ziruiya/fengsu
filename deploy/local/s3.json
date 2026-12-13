@@ -1,0 +1,12 @@
+{
+  "identities": [
+    {
+      "name": "fengsu-local",
+      "credentials": [
+        { "accessKey": "fengsu-dev", "secretKey": "fengsu-dev-secret" },
+        { "accessKey": "fengsu-test", "secretKey": "fengsu-test-secret" }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -19,6 +19,9 @@ const base = z.object({
   MEDIA_ROOT: z.string().optional(),
   STORAGE_ENDPOINT: z.string().optional(),
   STORAGE_BUCKET: z.string().optional(),
+  STORAGE_PUBLIC_BUCKET: z.string().optional(),
+  STORAGE_REGION: z.string().optional(),
+  STORAGE_FORCE_PATH_STYLE: flag,
   SITE_INDEXABLE: flag,
   TRUSTED_PROXY_HOPS: z.string().regex(/^\d*$/).optional(),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error", ""]).optional(),
@@ -48,8 +51,11 @@ export function checkEnv(env: Record<string, string | undefined> = process.env):
     if (!/sslmode=(require|verify-ca|verify-full)/.test(e.DATABASE_URL) && !/@[^/]*\.internal|@\/|host=\//.test(e.DATABASE_URL)) {
       issues.push({ key: "DATABASE_URL", message: "add sslmode=require (or verify-full) for a managed database" });
     }
-    if (!e.MEDIA_ROOT && !(e.STORAGE_ENDPOINT && e.STORAGE_BUCKET)) {
-      issues.push({ key: "MEDIA_ROOT", message: "set MEDIA_ROOT (persistent volume) or STORAGE_ENDPOINT + STORAGE_BUCKET" });
+    if (!e.MEDIA_ROOT && !e.STORAGE_BUCKET) {
+      issues.push({ key: "STORAGE_BUCKET", message: "set STORAGE_BUCKET (S3) or MEDIA_ROOT (persistent volume)" });
+    }
+    if (e.STORAGE_BUCKET && env.STORAGE_ACCESS_KEY) {
+      issues.push({ key: "STORAGE_ACCESS_KEY", message: "use the ECS task role on AWS; static keys are for local S3-compatible services only" });
     }
     for (const k of ["TEST_DATABASE_URL", "E2E_DATABASE_URL"]) {
       if (env[k]) issues.push({ key: k, message: "must not be set outside development/test (tests DROP that database)" });
