@@ -86,6 +86,7 @@ export const masterMessages = defineMessages({
     },
     casts: {
       list: "所属キャスト",
+      pricingOptions: "料金・オプション設定",
       listHelp: "この店舗に所属するキャストです。応援で来るキャストは所属店で登録・編集します。",
       add: "キャストを登録",
       stageName: "源氏名",
@@ -361,6 +362,7 @@ export const masterMessages = defineMessages({
     },
     casts: {
       list: "所属女孩",
+      pricingOptions: "价格与选项设置",
       listHelp: "所属本店的女孩。来应援的女孩由她的所属店登记和修改。",
       add: "登记女孩",
       stageName: "源氏名",
