@@ -131,7 +131,7 @@ export function CastCard({
       </div>
       <div className="min-w-0 space-y-0.5 p-2.5 text-sm leading-snug">
         {/* 整张卡可点：链接的伪元素铺满卡片，读屏仍只读到一个链接 */}
-        <Link href={href} className="block font-display text-lg font-bold after:absolute after:inset-0 after:content-['']">
+        <Link href={href} className="block py-0.5 font-display text-lg font-bold after:absolute after:inset-0 after:content-['']">
           {card.stageName}
           <span className="ml-1 font-sans text-xs font-normal text-muted">({card.age})</span>
         </Link>
@@ -356,6 +356,26 @@ export function ShopActionBar({ slug, phone, locale }: { slug: string; phone: st
         </a>
         <Link href={localizedPath(`/shop/${slug}/schedule`, locale)} className="g-btn g-btn-primary flex-[1.6] sm:flex-none">
           {t.schedule}
+        </Link>
+      </div>
+    </nav>
+  );
+}
+
+export function CastActionBar({ phone, reserveHref, locale }: { phone: string; reserveHref: string; locale: Locale }) {
+  const t = guestUiMessages[locale].actionBar;
+  return (
+    <nav
+      aria-label={t.label}
+      className="g-actionbar fixed inset-x-0 bottom-0 z-30 border-t bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none"
+    >
+      <div className="mx-auto flex max-w-3xl gap-2">
+        <a href={telHref(phone)} className="g-btn g-btn-ghost flex-1 sm:flex-none">
+          <PhoneIcon />
+          {t.call}
+        </a>
+        <Link href={reserveHref} className="g-btn g-btn-primary flex-[1.6] sm:flex-none">
+          {t.reserveCast}
         </Link>
       </div>
     </nav>

@@ -66,7 +66,7 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
   const href = (p: string) => localizedPath(p, locale);
 
   return (
-    <article className="space-y-6">
+    <article className="space-y-8">
       <Breadcrumbs
         locale={locale}
         items={[

@@ -39,7 +39,7 @@ async function Girls({ params }: { params: PageProps<"/[lang]/shop/[slug]/girls"
   const { cards } = await getShopCastCards(shop, new Date(), locale);
   const m = guestMessages[locale];
   return (
-    <article className="space-y-4">
+    <article className="space-y-6">
       <Breadcrumbs
         locale={locale}
         items={[

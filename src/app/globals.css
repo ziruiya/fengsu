@@ -99,6 +99,9 @@ body {
     font-size: 1.125rem;
     font-weight: 700;
     margin-bottom: 0.75rem;
+    @media (width < 40rem) {
+      font-size: 1.25rem;
+    }
   }
   .g-h2::before {
     content: "";

@@ -95,7 +95,7 @@ function PathLinks({ heading, items, locale }: { heading: string; items: { path:
       <ul className="flex flex-wrap gap-2 text-sm">
         {items.map((a) => (
           <li key={a.path}>
-            <Link href={localizedPath(a.path, locale)} className="block rounded-full border bg-surface px-4 py-2 hover:border-accent/50 hover:text-accent">
+            <Link href={localizedPath(a.path, locale)} className="flex min-h-11 items-center rounded-full border bg-surface px-4 py-2 hover:border-accent/50 hover:text-accent">
               {a.label}
             </Link>
           </li>

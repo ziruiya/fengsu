@@ -8,7 +8,7 @@ export const guestUiMessages = defineMessages({
   ja: {
     tagline: "会員登録不要・24時間ネット予約",
     footerNav: "サイト内リンク",
-    actionBar: { label: "クイックメニュー", call: "電話する", schedule: "空き時間から予約" },
+    actionBar: { label: "クイックメニュー", call: "電話する", schedule: "空き時間から予約", reserveCast: "この子を予約" },
     timetableHint: "○の時間をタップすると、その時間に予約できる女の子が表示されます。",
     error: {
       title: "ページを表示できませんでした",
@@ -25,7 +25,7 @@ export const guestUiMessages = defineMessages({
   zh: {
     tagline: "免注册·网上随时预约",
     footerNav: "站内链接",
-    actionBar: { label: "快捷菜单", call: "打电话", schedule: "按空闲时间预约" },
+    actionBar: { label: "快捷菜单", call: "打电话", schedule: "按空闲时间预约", reserveCast: "预约她" },
     timetableHint: "点按带 ○ 的时间，即可查看该时间可预约的女孩。",
     error: {
       title: "页面无法显示",

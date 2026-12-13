@@ -19,7 +19,7 @@ import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { CastPriceTable } from "@/components/PriceTable";
-import { Avatar, Breadcrumbs, DateTabs, formatSizes, Loading, OuenBadge } from "@/components/guest/ui";
+import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, Loading, OuenBadge } from "@/components/guest/ui";
 import { CastTimetable } from "@/components/guest/Timetable";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { memberMessages } from "@/i18n/messages/member";
@@ -118,6 +118,7 @@ async function GirlContent({ params, searchParams }: Props) {
     return `${localizedPath(`/girl/${cast.castId}`, locale)}?${params}#diaries`;
   };
   const phoneMap = Object.fromEntries(phones.map((p) => [p.id, p.phone]));
+  const homePhone = phoneMap[cast.homeShop.id];
 
   // 今日的徽章（全连锁）：工作中 > 次回 HH:MM～（店名）> 受付終了
   const todays = todaySegments ?? segments;
@@ -131,7 +132,7 @@ async function GirlContent({ params, searchParams }: Props) {
         : null;
 
   return (
-    <article className="space-y-8">
+    <article className="space-y-8 pb-24 sm:pb-0">
       <Breadcrumbs
         locale={locale}
         items={[
@@ -325,6 +326,9 @@ async function GirlContent({ params, searchParams }: Props) {
       )}
 
       <PublicReviews locale={locale} scope={{ castId: cast.castId }} path={href(`/girl/${cast.castId}`)} page={sp.reviews} date={date} />
+      {homePhone && (
+        <CastActionBar phone={homePhone} reserveHref={href(`/shop/${cast.homeShop.slug}/schedule`)} locale={locale} />
+      )}
     </article>
   );
 }
