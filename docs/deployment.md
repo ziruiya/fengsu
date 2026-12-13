@@ -43,8 +43,8 @@ Route 53（DNS）
    └─ ALB（HTTPS，ACM 证书）
         └─ ECS on Fargate：Next.js 容器 ×1（一期单实例）
               ├─ RDS for PostgreSQL 16（Multi-AZ 二期再开；一期单 AZ + 自动备份 + PITR）
-              ├─ S3 私有桶：原图/视频（只服务端可读）
-              ├─ S3 公开派生图桶 →（可选）CloudFront
+              ├─ S3 母版桶：原图（不开匿名读，ECS 任务角色访问）
+              ├─ S3 派生图桶：同样不开匿名读，由应用 /media/p 每次查库后转发（下架即 404，不靠缓存失效）；CloudFront 列为以后的选项
               └─ Secrets Manager：DATABASE_URL 等
 EventBridge Scheduler（多实例时）→ 每分钟调用到期清理端点
 CloudWatch Logs（不记录电话号码与预约明细，§10）
@@ -57,16 +57,16 @@ CloudWatch Logs（不记录电话号码与预约明细，§10）
 
 一期规模（3 家店、几名店员）选最小规格即可；费用以 AWS 官方计价器估算后报客户，本文件不写金额〔需报价时再算〕。
 
-### 与运维文档的对齐（以 `docs/operations.md` 为准）
+### 与运维/基础设施文档的对齐
 
-运维与数据治理的细节写在 [`docs/operations.md`](operations.md)，两处重叠时以它为准。部署时要照顾到的几点：
+运维与数据治理写在 [`docs/operations.md`](operations.md)，基础设施代码草案（CDK，只 synth 不部署）与部署顺序写在 [`docs/infrastructure.md`](infrastructure.md)（§6），两处重叠时以它们为准。部署时要照顾到的几点：
 
-- **环境变量**：除 `DATABASE_URL`、`MEDIA_ROOT`、`SITE_INDEXABLE` 外，另有 `APP_ENV`（development/test/staging/production）、`LOG_LEVEL`、`ERROR_WEBHOOK_URL`、`APP_RELEASE`、`BACKUP_*`；模板在 `deploy/env/*.env.example`。预发/生产启动时会校验，残留 `TEST_DATABASE_URL`/`E2E_DATABASE_URL` 会拒绝启动。
+- **环境变量**：除 `DATABASE_URL`、`SITE_INDEXABLE` 外，另有 `STORAGE_BUCKET`（母版）、`STORAGE_PUBLIC_BUCKET`（派生图）、`STORAGE_REGION`，以及 `APP_ENV`（development/test/staging/production）、`LOG_LEVEL`、`ERROR_WEBHOOK_URL`、`APP_RELEASE`、`BACKUP_*`；模板在 `deploy/env/*.env.example`。预发/生产启动时会校验，残留 `TEST_DATABASE_URL`/`E2E_DATABASE_URL` 会拒绝启动；AWS 上凭证走 ECS 任务角色，设了 `STORAGE_ACCESS_KEY` 也会拒绝启动。
 - **来源 IP**：ALB 会在 `X-Forwarded-For` 末尾追加客户端 IP，与 `TRUSTED_PROXY_HOPS=1`（默认）一致；若前面再加 CloudFront，改为 2（见 `docs/security.md`）。
 - **健康检查**：ALB 目标组用 `GET /api/health`（库不通返回 503）。
-- **照片存储**：Fargate 没有持久盘。S3 实现接上之前，`MEDIA_ROOT` 只能挂 EFS。
-- **备份任务**：必须设 `BACKUP_S3_URI`；镜像需带 aws CLI 与 `postgresql16-client`。
-- **定时任务**（EventBridge Scheduler → ECS 任务）：`ops:retention` 每天、`media:sweep` 每小时、`ops:backup` 每天、`ops:restore-drill` 每月。
+- **照片存储**：S3 已接上。设 `STORAGE_BUCKET` 与 `STORAGE_PUBLIC_BUCKET` 即切到 S3，不用 EFS（`MEDIA_ROOT` 只用于本地开发）。
+- **备份任务**：必须设 `BACKUP_S3_URI`；镜像需带 aws CLI 与 `postgresql16-client`。备份桶内文件 90 天后删除（备份含客人信息，须短于 365 天匿名化期限）。
+- **定时任务**（EventBridge Scheduler → ECS 任务）：`ops:retention` 每天、`media:sweep` 每小时、`ops:backup` 每天。`ops:restore-drill` 由持钥人每月手动执行（解密要用离线保管的 age 私钥，不能放进定时任务）。
 
 ### 备选 A：Google Cloud 东京
 Cloud Run（容器）＋ Cloud SQL for PostgreSQL 16 ＋ Cloud Storage。结构与 AWS 同构，迁移成本低。注意 Cloud Run 按请求伸缩，进程内定时任务不可靠，需配 Cloud Scheduler 调用到期清理端点。
@@ -81,7 +81,7 @@ Cloud Run（容器）＋ Cloud SQL for PostgreSQL 16 ＋ Cloud Storage。结构�
 3. 三环境：开发（本地 docker compose）、测试（云上，虚构数据，`APP_ENV=staging`）、生产。
 4. 数据库：`npm run db:migrate` 由部署流水线执行；**生产绝不运行 `db:seed`**（脚本已在 `NODE_ENV/APP_ENV=production` 下拒绝运行）。
 5. 密钥只放 Secrets Manager；`.env` 不进仓库。
-6. 备份：自动备份保留期、PITR 开启；上线前做一次「恢复到新实例→应用连上→抽查数据」的演练并记录。
+6. 备份：自动备份保留期、PITR 开启；上线前做一次「恢复到新实例→应用连上→抽查数据」的演练并记录（步骤见 `docs/operations.md`，部署顺序见 `docs/infrastructure.md` §6）。
 7. 日志：确认访问日志不含电话号码、预约详情、免登录凭证（URL 参数里本来就不放，§10）。
 8. 到期清理：单实例部署确认进程内任务在跑；扩到多实例前先配外部定时任务。
 9. SEO：上线时去掉全站 `noindex` 与 robots 全禁，按 `scripts/seo-check.ts --strict` 全部通过、在 Search Console 验证所有权并提交 sitemap（§14）。
