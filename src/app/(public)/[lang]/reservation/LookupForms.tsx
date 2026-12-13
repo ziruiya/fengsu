@@ -7,6 +7,8 @@ import { businessDateOf, displayHourLabel } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
+import { ReviewForm } from "./ReviewForm";
+import { reviewMessages } from "@/i18n/messages/reviews";
 import { cancelOwnAction, lookupAction, type LookupState } from "./actions";
 
 export function BookingDetail({ v, locale }: { v: GuestBookingView; locale: Locale }) {
@@ -127,6 +129,10 @@ export function LookupForm({ locale }: { locale: Locale }) {
       {current && (
         <div className="g-card space-y-4 p-4">
           <BookingDetail v={current} locale={locale} />
+          {state?.review && <p className="g-info">{reviewMessages[locale].title} · {reviewMessages[locale][state.review]}</p>}
+          {state?.dimensions && state.ref && state.last4 && (
+            <ReviewForm key={current.bookingRef} locale={locale} refNumber={state.ref} last4={state.last4} dimensions={state.dimensions} />
+          )}
           {current.cancel.ok && (
             <form action={action}>
               <input type="hidden" name="intent" value="cancel" />

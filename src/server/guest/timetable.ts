@@ -124,7 +124,7 @@ export async function loadCastRanges(
   return map;
 }
 
-export type SlotCell = { start: Date; mark: SlotMark };
+export type SlotCell = { start: Date; mark: SlotMark; waitlist?: boolean };
 export type ShopSlotRow = { start: Date; mark: ShopMark; openCount: number };
 
 export type ShopDayTimetable = {
@@ -218,10 +218,21 @@ export async function getCastDaySegments(castId: string, date: string, now: Date
       const web = webWindowFor(shop, st, now, minutes !== null);
       const ranges = (await loadCastRanges(sh.shop_id, [castId], sh.lo, sh.hi, st.postBufferMinutes)).get(castId)!;
       const input: SlotInput = { ...ranges, preBufferMinutes: st.preBufferMinutes, postBufferMinutes: st.postBufferMinutes, web };
-      const cells = businessSlots(sh.open_minute, sh.close_minute, sh.slot_minutes)
+      const starts = businessSlots(sh.open_minute, sh.close_minute, sh.slot_minutes)
         .map((m) => fromBusinessMinutes(date, m))
-        .filter((start) => start >= sh.lo && start < sh.hi && (!web.advanceUntil || start < web.advanceUntil))
-        .map((start) => ({ start, mark: minutes === null ? ("none" as const) : markFor(start, minutes, input) }));
+        .filter((start) => start >= sh.lo && start < sh.hi && (!web.advanceUntil || start < web.advanceUntil));
+      const closed = minutes === null || starts.length === 0 ? [] : await query<{ start: Date }>(
+        `SELECT start FROM unnest($3::timestamptz[]) AS slots(start)
+          WHERE fs_waitlist_eligible($1, $2, tstzrange(start, start + make_interval(mins => $4), '[)'))
+            AND fs_waitlist_blocked($2, tstzrange(start - make_interval(mins => $5),
+                                                 start + make_interval(mins => $4 + $6), '[)'))`,
+        [sh.shop_id, castId, starts, minutes, st.preBufferMinutes, st.postBufferMinutes],
+      );
+      const waitlist = new Set(closed.map((cell) => +cell.start));
+      const cells = starts.map((start) => ({
+        start, mark: minutes === null ? ("none" as const) : markFor(start, minutes, input),
+        waitlist: waitlist.has(+start),
+      }));
       return {
         shop: { id: sh.shop_id, slug: sh.slug, name: sh.name, isOuen: sh.is_ouen },
         shiftFrom: sh.lo,

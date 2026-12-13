@@ -1,3 +1,4 @@
+import { reviewMessages } from "@/i18n/messages/reviews";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -53,9 +54,14 @@ async function AdminHomeContent() {
               {t.interShopReport}
             </Link>
             {canViewAuditLog(user) && (
-              <Link href="/admin/hq/audit" className="underline">
-                {hqMessages[locale].nav.audit}
-              </Link>
+              <>
+                <Link href="/admin/hq/reviews" className="underline">
+                  {reviewMessages[locale].hqReview}
+                </Link>
+                <Link href="/admin/hq/audit" className="underline">
+                  {hqMessages[locale].nav.audit}
+                </Link>
+              </>
             )}
             <Link href="/admin/hq/data" className="underline">
               {hqMessages[locale].nav.data}

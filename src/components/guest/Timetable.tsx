@@ -4,6 +4,7 @@ import { displayHourLabel } from "@/lib/time/tokyo";
 import type { CastSegment, ShopSlotRow } from "@/server/guest/timetable";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
+import { reviewMessages } from "@/i18n/messages/reviews";
 import { guestMessages } from "@/i18n/messages/guest";
 
 import { guestUiMessages } from "@/i18n/messages/guest-ui";
@@ -125,6 +126,15 @@ export function CastTimetable({
                       <span className="text-[11px] opacity-85">{label}</span>
                       <span className="text-lg font-bold" aria-hidden="true">{SLOT_MARK_LABEL.open}</span>
                       <span className="sr-only">{t.castOpenSr}</span>
+                    </Link>
+                  ) : c.waitlist ? (
+                    <Link
+                      href={localizedPath(`/reservation?${new URLSearchParams({ waitShop: seg.shop.id, waitCast: castId, waitStart: c.start.toISOString() })}#waitlist-register`, locale)}
+                      className={`${CELL} ${TEL_CELL}`}
+                      rel="nofollow"
+                    >
+                      <span className="text-[11px]">{label}</span>
+                      <span className="text-xs font-bold">{reviewMessages[locale].waitlist}</span>
                     </Link>
                   ) : c.mark === "tel" ? (
                     <a

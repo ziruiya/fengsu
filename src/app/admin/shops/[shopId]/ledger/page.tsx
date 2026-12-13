@@ -1,3 +1,6 @@
+import { WaitlistTask } from "./WaitlistTask";
+import { listWaitlistTasks, waitlistTaskVersion } from "@/server/guest/waitlist";
+import { reviewMessages } from "@/i18n/messages/reviews";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -34,14 +37,14 @@ async function LedgerContent({ params, searchParams }: PageProps<"/admin/shops/[
   await sweepExpiredHolds();
   const scope = shopScope(shop);
   const today = businessDateOf(new Date(), shop.day_cutoff_hour);
-  const [cols, feed] = await Promise.all([getLedger(user, scope, today, locale), getLedgerFeed(user, scope, null)]);
+  const [cols, feed, waitlist] = await Promise.all([getLedger(user, scope, today, locale), getLedgerFeed(user, scope, null), listWaitlistTasks(user, scope)]);
   if (!cols || !feed) return null;
   const now = new Date().getTime();
   const base = `/admin/shops/${shop.id}`;
 
   return (
     <AdminShell user={user} shop={shop} active="ledger" locale={locale}>
-      <LedgerAlarm feedUrl={`${base}/ledger/feed`} initialCursor={feed.cursor} initialAwaiting={feed.awaiting} labels={t.alarm} />
+      <LedgerAlarm feedUrl={`${base}/ledger/feed`} initialCursor={feed.cursor} initialAwaiting={feed.awaiting} initialWaitlistVersion={waitlistTaskVersion(waitlist)} labels={t.alarm} />
       <Flash ok={ok} err={err} locale={locale} />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-xl font-bold">
@@ -51,6 +54,13 @@ async function LedgerContent({ params, searchParams }: PageProps<"/admin/shops/[
           {L.newBooking}
         </Link>
       </div>
+
+      {waitlist.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-bold">{reviewMessages[locale].waitlistTasks}</h2>
+          {waitlist.map((task) => <WaitlistTask key={task.id} shopId={shop.id} locale={locale} task={task} />)}
+        </section>
+      )}
 
       <Column
         title={L.awaiting}

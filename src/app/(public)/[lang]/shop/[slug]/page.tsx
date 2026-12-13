@@ -1,6 +1,7 @@
 import { DiaryList } from "@/components/guest/DiaryList";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { listDiaries } from "@/server/content/diaries";
+import { PublicReviews } from "@/components/guest/PublicReviews";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -29,16 +30,16 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug
   });
 }
 
-export default function ShopTopPage({ params }: PageProps<"/[lang]/shop/[slug]">) {
+export default function ShopTopPage({ params, searchParams }: PageProps<"/[lang]/shop/[slug]">) {
   // 只有 [lang] 之外还有动态段：params 留到 Suspense 里再读，页面壳才能预渲染
   return (
     <Suspense fallback={<Loading />}>
-      <ShopTop params={params} />
+      <ShopTop params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function ShopTop({ params }: { params: PageProps<"/[lang]/shop/[slug]">["params"] }) {
+async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]">) {
   const locale = await localeOf(params);
   const { slug } = await params;
   await connection();
@@ -136,6 +137,8 @@ async function ShopTop({ params }: { params: PageProps<"/[lang]/shop/[slug]">["p
           </Link>
         </p>
       </section>
+
+      <PublicReviews locale={locale} scope={{ shopId: shop.id }} path={href(`/shop/${slug}`)} page={(await searchParams).reviews} />
     </article>
   );
 }

@@ -1,5 +1,6 @@
 import { DiaryList } from "@/components/guest/DiaryList";
 import { DIARY_PAGE_SIZE, diaryPageIndex, listDiaries } from "@/server/content/diaries";
+import { PublicReviews } from "@/components/guest/PublicReviews";
 import type { Metadata } from "next";
 import { Suspense, cache } from "react";
 import { notFound } from "next/navigation";
@@ -208,20 +209,6 @@ async function GirlContent({ params, searchParams }: Props) {
         </section>
       )}
 
-      {videos.length > 0 && (
-        <section aria-labelledby="cast-videos">
-          <h2 id="cast-videos" className="g-h2">{videoMessages[locale].title}</h2>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {videos.map((video, index) => (
-              <li key={video.id}>
-                <video src={video.src} controls playsInline preload="none"
-                  aria-label={`${videoMessages[locale].title} ${index + 1}`} className="aspect-video w-full rounded-lg bg-black" />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <section>
         <h2 className="g-h2">{t.profile}</h2>
         <dl className="g-dl tabular-nums">
@@ -322,6 +309,22 @@ async function GirlContent({ params, searchParams }: Props) {
           </div>
         ))}
       </section>
+
+      {videos.length > 0 && (
+        <section aria-labelledby="cast-videos">
+          <h2 id="cast-videos" className="g-h2">{videoMessages[locale].title}</h2>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {videos.map((video, index) => (
+              <li key={video.id}>
+                <video src={video.src} controls playsInline preload="none"
+                  aria-label={`${videoMessages[locale].title} ${index + 1}`} className="aspect-video w-full rounded-lg bg-black" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <PublicReviews locale={locale} scope={{ castId: cast.castId }} path={href(`/girl/${cast.castId}`)} page={sp.reviews} date={date} />
     </article>
   );
 }

@@ -11,6 +11,9 @@ import { listMemberBookings } from "@/server/guest/booking";
 import { localeOf } from "@/server/guest/locale";
 import { listFavorites, memberPoints } from "@/server/members";
 import { BookingDetail } from "../reservation/LookupForms";
+import { ReviewForm } from "../reservation/ReviewForm";
+import { memberReviewStatuses, reviewDimensions } from "@/server/guest/reviews";
+import { reviewMessages } from "@/i18n/messages/reviews";
 import { ClaimForm } from "./MemberForms";
 import { favoriteAction, logoutMemberAction } from "./actions";
 
@@ -29,8 +32,9 @@ async function MemberContent({ locale, searchParams }: { locale: Locale; searchP
   const member = await getCurrentMember();
   if (!member) redirect(localizedPath("/member/login", locale));
   const t = memberMessages[locale];
-  const [bookings, points, favorites, sp] = await Promise.all([
+  const [bookings, points, favorites, sp, statuses, dimensions] = await Promise.all([
     listMemberBookings(member.id, locale), memberPoints(member.id), listFavorites(member.id), searchParams,
+    memberReviewStatuses(member.id), reviewDimensions(locale),
   ]);
   const date = new Intl.DateTimeFormat(HTML_LANG[locale], { timeZone: "Asia/Tokyo", dateStyle: "medium" });
   return (
@@ -45,9 +49,17 @@ async function MemberContent({ locale, searchParams }: { locale: Locale; searchP
         <h2 className="g-h2">{t.bookings}</h2>
         {sp.claimed === "1" && <p role="status" className="g-ok">{t.claimSuccess}</p>}
         {bookings.length === 0 && <p className="g-note">{t.noBookings}</p>}
-        {bookings.map((b) => (
-          <div key={b.bookingRef} className="g-card p-4"><BookingDetail v={b} locale={locale} /></div>
-        ))}
+        {bookings.map((b) => {
+          const status = statuses.get(b.bookingRef);
+          const review = reviewMessages[locale];
+          return (
+            <div key={b.bookingRef} className="g-card space-y-3 p-4">
+              <BookingDetail v={b} locale={locale} />
+              {status && <p className="g-info">{review.title} · {review[status]}</p>}
+              {!status && b.status === "completed" && <ReviewForm locale={locale} refNumber={b.bookingRef} dimensions={dimensions} />}
+            </div>
+          );
+        })}
       </section>
       <section>
         <h2 className="g-h2">{t.claim}</h2>
