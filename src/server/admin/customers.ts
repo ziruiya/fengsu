@@ -1,4 +1,5 @@
 import "server-only";
+import type { PoolClient } from "pg";
 import { normalizeStaffPhone } from "@/lib/staff-phone";
 import { canAccessShop, CUSTOMER_ROLES, type SessionUser } from "../authz";
 import type { BookingStatus } from "../booking/kernel";
@@ -17,6 +18,56 @@ export type CustomerStripData = {
 };
 
 const BOOKING_SCOPE = `WHERE s.corporation_id = $1 AND b.customer_phone = $2 AND b.pii_anonymized_at IS NULL`;
+
+const BOOKING_COUNTS = `count(*)::int AS total,
+  count(*) FILTER (WHERE b.status = 'completed')::int AS completed,
+  count(*) FILTER (WHERE b.status IN ('cancelled_by_customer', 'cancelled_by_store'))::int AS cancelled,
+  count(*) FILTER (WHERE b.status = 'no_show')::int AS no_show`;
+
+type BookingCounts = { total: number; completed: number; cancelled: number; no_show: number };
+
+type CustomerListRow = BookingCounts & {
+  phone: string;
+  name: string | null;
+  last_booking_at: Date | null;
+  is_blacklisted: boolean;
+};
+
+export async function listCustomers(
+  viewer: SessionUser, shop: ShopScope, { blacklistOnly = false, sort = "last" }: {
+    blacklistOnly?: boolean; sort?: "count" | "last";
+  } = {},
+): Promise<CustomerListRow[]> {
+  if (!canAccessShop(viewer, shop, CUSTOMER_ROLES)) return [];
+  return query<CustomerListRow>(
+    `WITH phones AS (
+       SELECT customer_phone AS phone FROM bookings
+        WHERE shop_id = $2 AND pii_anonymized_at IS NULL AND customer_phone IS NOT NULL
+       UNION
+       SELECT phone FROM customer_flags WHERE corporation_id = $1 AND updated_shop_id = $2
+       UNION
+       SELECT phone FROM customer_notes WHERE corporation_id = $1 AND shop_id = $2
+     ), scoped_bookings AS (
+       SELECT b.id, b.customer_phone, b.customer_name, b.starts_at, b.status FROM bookings b JOIN shops s ON s.id = b.shop_id JOIN phones p ON p.phone = b.customer_phone
+        WHERE s.corporation_id = $1 AND b.pii_anonymized_at IS NULL
+     ), counts AS (
+       SELECT b.customer_phone AS phone, ${BOOKING_COUNTS}
+         FROM scoped_bookings b GROUP BY b.customer_phone
+     ), latest AS (
+       SELECT DISTINCT ON (customer_phone) customer_phone AS phone, customer_name, starts_at
+         FROM scoped_bookings ORDER BY customer_phone, starts_at DESC, id DESC
+     )
+     SELECT p.phone, l.customer_name AS name, l.starts_at AS last_booking_at,
+            coalesce(c.total, 0) AS total, coalesce(c.completed, 0) AS completed,
+            coalesce(c.cancelled, 0) AS cancelled, coalesce(c.no_show, 0) AS no_show,
+            coalesce(f.is_blacklisted, false) AS is_blacklisted
+       FROM phones p LEFT JOIN counts c USING (phone) LEFT JOIN latest l USING (phone)
+       LEFT JOIN customer_flags f ON f.corporation_id = $1 AND f.phone = p.phone
+      WHERE NOT $3 OR f.is_blacklisted
+      ORDER BY CASE WHEN $4 THEN c.total END DESC NULLS LAST, l.starts_at DESC NULLS LAST, p.phone`,
+    [shop.corporationId, shop.id, blacklistOnly, sort === "count"],
+  );
+}
 
 async function readCustomerMetadata(corporationId: string, phone: string, noteLimit: number | null) {
   const [flags, notes] = await Promise.all([
@@ -64,11 +115,8 @@ export async function getCustomerProfile(viewer: SessionUser, shop: ShopScope, r
   const params = [shop.corporationId, phone];
   const [metadata, [counts]] = await Promise.all([
     readCustomerMetadata(shop.corporationId, phone, null),
-    query<{ total: number; completed: number; cancelled: number; no_show: number }>(
-      `SELECT count(*)::int AS total,
-              count(*) FILTER (WHERE b.status = 'completed')::int AS completed,
-              count(*) FILTER (WHERE b.status IN ('cancelled_by_customer', 'cancelled_by_store'))::int AS cancelled,
-              count(*) FILTER (WHERE b.status = 'no_show')::int AS no_show
+    query<BookingCounts>(
+      `SELECT ${BOOKING_COUNTS}
          FROM bookings b JOIN shops s ON s.id = b.shop_id ${BOOKING_SCOPE}`, params,
     ),
   ]);
@@ -87,42 +135,44 @@ export async function getCustomerProfile(viewer: SessionUser, shop: ShopScope, r
 export type CustomerProfile = NonNullable<Awaited<ReturnType<typeof getCustomerProfile>>>;
 
 export async function setCustomerBlacklist(
-  viewer: SessionUser, shop: ShopScope, rawPhone: string, isBlacklisted: boolean, rawReason: string,
+  viewer: SessionUser, shop: ShopScope, rawPhone: string, isBlacklisted: boolean, rawReason: string, client?: PoolClient,
 ): Promise<boolean> {
   const phone = normalizeStaffPhone(rawPhone);
   const reason = isBlacklisted ? rawReason.trim() : null;
   if (!phone || !canAccessShop(viewer, shop, CUSTOMER_ROLES) || (isBlacklisted && (!reason || reason.length > 1000))) return false;
-  return withTransaction(async (c) => {
+  const write = async (c: PoolClient) => {
     const { rowCount } = await c.query(
-      `INSERT INTO customer_flags (corporation_id, phone, is_blacklisted, blacklist_reason, updated_by)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO customer_flags (corporation_id, phone, is_blacklisted, blacklist_reason, updated_by, updated_shop_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (corporation_id, phone) DO UPDATE SET
          is_blacklisted = EXCLUDED.is_blacklisted, blacklist_reason = EXCLUDED.blacklist_reason,
-         updated_by = EXCLUDED.updated_by, updated_at = now()
-       WHERE (customer_flags.is_blacklisted, customer_flags.blacklist_reason)
-          IS DISTINCT FROM (EXCLUDED.is_blacklisted, EXCLUDED.blacklist_reason)`,
-      [shop.corporationId, phone, isBlacklisted, reason, viewer.id],
+         updated_by = EXCLUDED.updated_by, updated_shop_id = EXCLUDED.updated_shop_id, updated_at = now()
+       WHERE (customer_flags.is_blacklisted, customer_flags.blacklist_reason, customer_flags.updated_shop_id)
+          IS DISTINCT FROM (EXCLUDED.is_blacklisted, EXCLUDED.blacklist_reason, EXCLUDED.updated_shop_id)`,
+      [shop.corporationId, phone, isBlacklisted, reason, viewer.id, shop.id],
     );
     if (rowCount) await audit(c, viewer, {
       shopId: shop.id, action: "customer.blacklist", targetType: "corporation", targetId: shop.corporationId,
       detail: { isBlacklisted },
     });
     return true;
-  });
+  };
+  return client ? write(client) : withTransaction(write);
 }
 
-export async function addCustomerNote(viewer: SessionUser, shop: ShopScope, rawPhone: string, rawBody: string): Promise<boolean> {
+export async function addCustomerNote(viewer: SessionUser, shop: ShopScope, rawPhone: string, rawBody: string, client?: PoolClient): Promise<boolean> {
   const phone = normalizeStaffPhone(rawPhone);
   const body = rawBody.trim();
   if (!phone || !body || body.length > 2000 || !canAccessShop(viewer, shop, CUSTOMER_ROLES)) return false;
-  return withTransaction(async (c) => {
+  const write = async (c: PoolClient) => {
     const { rows: [note] } = await c.query<{ id: string }>(
-      `INSERT INTO customer_notes (corporation_id, phone, body, created_by) VALUES ($1, $2, $3, $4) RETURNING id`,
-      [shop.corporationId, phone, body, viewer.id],
+      `INSERT INTO customer_notes (corporation_id, phone, body, created_by, shop_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [shop.corporationId, phone, body, viewer.id, shop.id],
     );
     await audit(c, viewer, {
       shopId: shop.id, action: "customer.note.add", targetType: "customer_note", targetId: note.id,
     });
     return true;
-  });
+  };
+  return client ? write(client) : withTransaction(write);
 }
