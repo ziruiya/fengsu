@@ -32,7 +32,7 @@ const TABS: { key: AdminTab; path: string; roles?: readonly Role[] }[] = [
   { key: "dispatch", path: "/dispatch" },
   { key: "shifts", path: "/shifts" },
   { key: "reports", path: "/reports/daily" },
-  { key: "review", path: "/review", roles: MANAGERISH },
+  { key: "review", path: "/review", roles: EDITORS },
   { key: "prices", path: "/prices", roles: MANAGERISH },
   { key: "settings", path: "/settings", roles: EDITORS },
   { key: "casts", path: "/casts", roles: EDITORS },

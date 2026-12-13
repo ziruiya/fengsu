@@ -15,10 +15,10 @@ import { PUBLIC_PATH_HEADER } from "@/lib/site";
  *    只能给 soft 404。这里在流式开始前查一次「这个店/女孩/エリア/駅是否公开存在」，不存在就改写到不存在的路由，
  *    由 Next 渲染 not-found 并返回 404。只做存在性检查（带 60 秒内存缓存），页面内仍各自 notFound() 兜底。
  *
- * 管理端・女孩端・登录页、API、静态文件不经过这里（它们用 Cookie 记语言，不走 URL）。
+ * 管理端・女孩端・登录页、API、媒体路由（/media）、静态文件不经过这里（它们用 Cookie 记语言，不走 URL）。
  */
 export const config = {
-  matcher: ["/((?!admin|cast|login|api|_next|_not-found-entity|robots\\.txt|sitemap\\.xml|favicon\\.ico|.*\\.[a-z0-9]+$).*)"],
+  matcher: ["/((?!admin|cast|login|api|media|_next|_not-found-entity|robots\\.txt|sitemap\\.xml|favicon\\.ico|.*\\.[a-z0-9]+$).*)"],
 };
 
 const TTL_MS = 60_000;
