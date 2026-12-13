@@ -356,13 +356,13 @@ d("§15 跨店派遣（応援出勤）", () => {
       // ③ バック进本人明细（跨店合并，标勤務店）
       const mine = (await getCastBackStatement(await user("cast.aoi"), s.castIds.aoi, date, date))!;
       expect(mine.map((m) => [m.workingShopName, m.isOuen, m.backYen])).toEqual([
-        ["テスト小牧店", false, 7500 + 2000],
-        ["テスト名古屋店", true, 12000],
+        ["小牧店", false, 7500 + 2000],
+        ["名古屋店", true, 12000],
       ]);
       // ③ 所属店报表能单独查到応援人次
       const out = (await getOuenOutReport(await user("komaki.manager"), komaki, date, date))!;
       expect(out).toEqual([
-        { businessDate: date, workingShopId: s.shopIds.nagoya, workingShopName: "テスト名古屋店", shifts: 1, casts: 1, bookings: 1 },
+        { businessDate: date, workingShopId: s.shopIds.nagoya, workingShopName: "名古屋店", shifts: 1, casts: 1, bookings: 1 },
       ]);
       // 店间矩阵（本部/经理）
       const matrix = (await getInterShopMatrix(await user("finance"), date, date))!;

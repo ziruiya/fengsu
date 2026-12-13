@@ -219,7 +219,7 @@ d("运维与数据治理", () => {
     );
     const p1 = (await searchAuditLogs(u.hq, { ...range, action: "booking." }))!;
     expect(p1.rows).toHaveLength(AUDIT_PAGE_SIZE);
-    expect(p1.rows.every((r) => r.action === "booking.phone_reveal" && r.shopName === "テスト小牧店")).toBe(true);
+    expect(p1.rows.every((r) => r.action === "booking.phone_reveal" && r.shopName === "小牧店")).toBe(true);
     expect(p1.nextBeforeId).not.toBeNull();
     const p2 = (await searchAuditLogs(u.hq, { ...range, action: "booking.", beforeId: p1.nextBeforeId! }))!;
     expect(p2.rows).toHaveLength(5);

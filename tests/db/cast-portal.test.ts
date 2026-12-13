@@ -240,8 +240,8 @@ d("女孩端", () => {
       const tasks = await listMyTasks(aoi.castId, date);
       expect(tasks.map((t) => t.bookingId)).toEqual([a.bookingId, b.bookingId]);
       expect(tasks.map((t) => [t.shopName, t.isOuen])).toEqual([
-        ["テスト小牧店", false],
-        ["テスト名古屋店", true],
+        ["小牧店", false],
+        ["名古屋店", true],
       ]);
       expect(tasks[0].lines.map((l) => l.kind)).toContain("course");
       const json = JSON.stringify(tasks);

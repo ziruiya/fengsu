@@ -39,7 +39,7 @@ d("业务数据中文版", () => {
     await expect(sql("UPDATE shops SET name_zh = '  ' WHERE id = $1", [s.shopIds.komaki])).rejects.toThrow(/check/i);
     await sql("UPDATE shops SET name_zh = NULL WHERE id = $1", [s.shopIds.gifu]);
     const [g] = await sql<{ n: string }>("SELECT fs_l10n(name, name_zh, 'zh') AS n FROM shops WHERE id = $1", [s.shopIds.gifu]);
-    expect(g.n).toBe("テスト岐阜店");
+    expect(g.n).toBe("岐阜店");
     await sql("UPDATE shops SET name_zh = '测试岐阜店' WHERE id = $1", [s.shopIds.gifu]);
   });
 
@@ -77,9 +77,9 @@ d("业务数据中文版", () => {
     const zh = await listMySchedule(aoi.castId, ...range, "zh");
     const ja = await listMySchedule(aoi.castId, ...range);
     expect(zh.length).toBeGreaterThan(0);
-    expect(new Set(zh.map((x) => x.shopName))).toEqual(new Set(["测试小牧店", "测试名古屋店"]));
-    expect(new Set(ja.map((x) => x.shopName))).toEqual(new Set(["テスト小牧店", "テスト名古屋店"]));
+    expect(new Set(zh.map((x) => x.shopName))).toEqual(new Set(["小牧店", "名古屋店"]));
+    expect(new Set(ja.map((x) => x.shopName))).toEqual(new Set(["小牧店", "名古屋店"]));
     const choices = await listShopChoices(aoi, "zh");
-    expect(choices.map((x) => x.name).sort()).toEqual(["测试名古屋店", "测试小牧店", "测试岐阜店"].sort());
+    expect(choices.map((x) => x.name).sort()).toEqual(["名古屋店", "小牧店", "测试岐阜店"].sort());
   });
 });
