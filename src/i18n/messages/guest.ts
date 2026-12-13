@@ -42,7 +42,7 @@ export const guestMessages = defineMessages({
       description: "グループ各店舗の公式サイト。本日の出勤・料金・会員登録不要のネット予約。",
       siteDescription: (shop: string) => `${shop}の公式サイト。本日の出勤・料金・会員登録不要のネット予約。`,
       heading: "店舗一覧",
-      coverTitle: "今日の出勤を、エリアから。",
+      coverTitle: "ピチピチ肌と、まだまだ未開発の女の子と大切な時間をお過ごし下さい。",
       shopNavAria: "店舗へのリンク",
       shopPageLink: "店舗ページへ",
       empty: "公開中の店舗はありません。",
