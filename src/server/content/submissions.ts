@@ -666,32 +666,50 @@ export type PublicCastPhoto = {
   height: number;
 };
 
+type PublicCastPhotoRow = {
+  submission_id: string;
+  public_key: string;
+  caption: string | null;
+  variants: Record<string, { w: number; h: number }>;
+};
+
+const PUBLIC_PHOTO_FROM = `FROM public_cast_photos p JOIN casts c ON c.id = p.cast_id
+      WHERE c.status = 'active' AND c.profile_public`;
+const PUBLIC_PHOTO_ORDER = "p.sort, p.reviewed_at, p.submission_id";
+
+function toPublicCastPhoto(row: PublicCastPhotoRow): PublicCastPhoto {
+  const present = PUBLIC_VARIANTS.filter((v) => row.variants[v]);
+  const main = row.variants.w640 ?? row.variants[present[present.length - 1]];
+  return {
+    id: row.submission_id,
+    caption: row.caption,
+    src: publicMediaUrl(row.public_key, "w640"),
+    srcSet: present.map((v) => `${publicMediaUrl(row.public_key, v)} ${row.variants[v].w}w`).join(", "),
+    width: main.w,
+    height: main.h,
+  };
+}
+
 /** 客人端个人页：公开中的照片（排序：sort → 审核通过时间） */
 export async function getPublicCastPhotos(castId: string): Promise<PublicCastPhoto[]> {
-  const rows = await query<{
-    submission_id: string;
-    public_key: string;
-    caption: string | null;
-    variants: Record<string, { w: number; h: number }>;
-  }>(
+  const rows = await query<PublicCastPhotoRow>(
     `SELECT p.submission_id, p.public_key, p.caption, p.variants
-       FROM public_cast_photos p JOIN casts c ON c.id = p.cast_id
-      WHERE p.cast_id = $1 AND c.status = 'active' AND c.profile_public
-      ORDER BY p.sort, p.reviewed_at`,
+       ${PUBLIC_PHOTO_FROM} AND p.cast_id = $1
+      ORDER BY ${PUBLIC_PHOTO_ORDER}`,
     [castId],
   );
-  return rows.map((r) => {
-    const present = PUBLIC_VARIANTS.filter((v) => r.variants[v]);
-    const main = r.variants.w640 ?? r.variants[present[present.length - 1]];
-    return {
-      id: r.submission_id,
-      caption: r.caption,
-      src: publicMediaUrl(r.public_key, "w640"),
-      srcSet: present.map((v) => `${publicMediaUrl(r.public_key, v)} ${r.variants[v].w}w`).join(", "),
-      width: main.w,
-      height: main.h,
-    };
-  });
+  return rows.map(toPublicCastPhoto);
+}
+
+export async function getCastPrimaryPhotos(castIds: string[]): Promise<Map<string, PublicCastPhoto>> {
+  if (castIds.length === 0) return new Map();
+  const rows = await query<PublicCastPhotoRow & { cast_id: string }>(
+    `SELECT DISTINCT ON (p.cast_id) p.cast_id, p.submission_id, p.public_key, p.caption, p.variants
+       ${PUBLIC_PHOTO_FROM} AND p.cast_id = ANY($1::uuid[])
+      ORDER BY p.cast_id, ${PUBLIC_PHOTO_ORDER}`,
+    [castIds],
+  );
+  return new Map(rows.map((row) => [row.cast_id, toPublicCastPhoto(row)]));
 }
 
 // ───────────────────────── 清理 ─────────────────────────

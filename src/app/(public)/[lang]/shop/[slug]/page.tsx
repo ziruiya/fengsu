@@ -16,7 +16,7 @@ import { formatBusinessHours } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, CastCard, CastGrid, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
+import { AvailabilityStrip, Breadcrumbs, CastCard, CastGrid, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -68,6 +68,13 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
       <DiaryList entries={diaries} locale={locale} />
       <ShopTabs slug={shop.slug} current="top" locale={locale} />
       <h1 className="sr-only">{t.topHeading(shop.name)}</h1>
+      <AvailabilityStrip
+        todayCount={todays.length}
+        standbyCount={todays.filter((c) => c.badge.kind === "next").length}
+        workingCount={todays.filter((c) => c.badge.kind === "working").length}
+        href={href(`/shop/${shop.slug}/schedule`)}
+        locale={locale}
+      />
 
       <section>
         <h2 className="g-h2">{t.today(todays.length)}</h2>

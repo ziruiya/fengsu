@@ -5,14 +5,24 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
 
-export function AreaShopList({ shops, locale }: { shops: PublicShopListItem[]; locale: Locale }) {
+export function AreaShopList({
+  shops,
+  locale,
+  standbyCounts,
+}: {
+  shops: PublicShopListItem[];
+  locale: Locale;
+  standbyCounts?: Map<string, number>;
+}) {
   const t = guestMessages[locale].shopList;
   const href = (p: string) => localizedPath(p, locale);
   return (
     <ul className="grid gap-3">
-      {shops.map((s) => (
-        <li key={s.id} className="g-card overflow-hidden">
-          <Link
+      {shops.map((s) => {
+        const standby = standbyCounts?.get(s.id) ?? 0;
+        return (
+          <li key={s.id} className="g-card overflow-hidden">
+            <Link
               href={href(`/shop/${s.slug}`)}
               className="flex items-center justify-between gap-3 bg-ink px-4 py-3 font-display text-lg font-bold tracking-wider text-white"
             >
@@ -21,34 +31,38 @@ export function AreaShopList({ shops, locale }: { shops: PublicShopListItem[]; l
                 ›
               </span>
             </Link>
-          <dl className="g-dl px-4 tabular-nums">
-            <dt>{t.genre}</dt>
-            <dd>{s.genre}</dd>
-            <dt>{t.area}</dt>
-            <dd>
-              {s.prefecture}
-              {s.city}（{s.areaLabel}）
-            </dd>
-            <dt>{t.hours}</dt>
-            <dd>{formatBusinessHours(s.openMinute, s.closeMinute)}</dd>
-            <dt>{t.todayCount}</dt>
-            <dd>{t.persons(s.todayCastCount)}</dd>
-            <dt>{t.phone}</dt>
-            <dd>{s.phone}</dd>
-          </dl>
-          <p className="flex flex-wrap gap-2 px-4 pt-3 pb-4 text-sm">
-            <Link href={href(`/shop/${s.slug}/girls`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
-              {t.links.girls}
-            </Link>
-            <Link href={href(`/shop/${s.slug}/schedule`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
-              {t.links.schedule}
-            </Link>
-            <Link href={href(`/shop/${s.slug}/price`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
-              {t.links.price}
-            </Link>
-          </p>
-        </li>
-      ))}
+            <dl className="g-dl px-4 tabular-nums">
+              <dt>{t.genre}</dt>
+              <dd>{s.genre}</dd>
+              <dt>{t.area}</dt>
+              <dd>
+                {s.prefecture}
+                {s.city}（{s.areaLabel}）
+              </dd>
+              <dt>{t.hours}</dt>
+              <dd>{formatBusinessHours(s.openMinute, s.closeMinute)}</dd>
+              <dt>{t.todayCount}</dt>
+              <dd>
+                <span className="text-base font-bold text-accent">{t.persons(s.todayCastCount)}</span>
+                {standby > 0 && <span className="block text-sm font-bold text-accent">{t.standby(standby)}</span>}
+              </dd>
+              <dt>{t.phone}</dt>
+              <dd>{s.phone}</dd>
+            </dl>
+            <p className="flex flex-wrap gap-2 px-4 pt-3 pb-4 text-sm">
+              <Link href={href(`/shop/${s.slug}/girls`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+                {t.links.girls}
+              </Link>
+              <Link href={href(`/shop/${s.slug}/schedule`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+                {t.links.schedule}
+              </Link>
+              <Link href={href(`/shop/${s.slug}/price`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+                {t.links.price}
+              </Link>
+            </p>
+          </li>
+        );
+      })}
     </ul>
   );
 }

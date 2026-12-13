@@ -1,6 +1,10 @@
 import { defineMessages } from "../config";
 import type { BookingStatus } from "@/server/booking/kernel";
 
+const standbyLabels = { ja: "今すぐ会える", zh: "现在可预约" };
+const personsJa = (n: number) => `${n}名`;
+const personsZh = (n: number) => `${n} 人`;
+
 /**
  * 客人端文案（日文为源；中文须与日文同构，缺键/多键编译失败）。
  * 业务数据（店名、業種、女孩名、コース名等）不在此翻译——那是店方录入的内容。
@@ -46,7 +50,8 @@ export const guestMessages = defineMessages({
       area: "エリア",
       hours: "営業時間",
       todayCount: "本日出勤",
-      persons: (n: number) => `${n}名`,
+      persons: personsJa,
+      standby: (n: number) => `${standbyLabels.ja} ${personsJa(n)}`,
       phone: "電話",
       links: { girls: "女の子一覧", schedule: "出勤情報", price: "料金" },
     },
@@ -78,6 +83,11 @@ export const guestMessages = defineMessages({
       nearby: "近くの駅から探す",
     },
     shop: {
+      strip: {
+        today: (n: number) => `本日出勤 ${personsJa(n)}`,
+        standby: standbyLabels.ja,
+        working: (n: number) => `接客中 ${personsJa(n)}`,
+      },
       topTitle: (name: string, city: string, genre: string) => `${name}（${city}・${genre}）`,
       topDescription: (pref: string, city: string, genre: string, name: string) =>
         `${pref}${city}の${genre}「${name}」の公式サイト。本日の出勤、料金システム、ネット予約（会員登録不要）。`,
@@ -151,6 +161,7 @@ export const guestMessages = defineMessages({
       photoAlt: (name: string, n: number) => `${name}の写真 ${n}`,
     },
     badge: {
+      newcomer: "新人",
       /** 「工作中」的前台文案（需求方要求显性显示，文案可调） */
       working: "ご案内中",
       next: (time: string) => `次回 ${time}〜`,
@@ -367,7 +378,8 @@ export const guestMessages = defineMessages({
       area: "地区",
       hours: "营业时间",
       todayCount: "今日出勤",
-      persons: (n: number) => `${n} 人`,
+      persons: personsZh,
+      standby: (n: number) => `${standbyLabels.zh} ${personsZh(n)}`,
       phone: "电话",
       links: { girls: "女孩列表", schedule: "出勤信息", price: "价格" },
     },
@@ -398,6 +410,11 @@ export const guestMessages = defineMessages({
       nearby: "从附近车站查找",
     },
     shop: {
+      strip: {
+        today: (n: number) => `今日出勤 ${personsZh(n)}`,
+        standby: standbyLabels.zh,
+        working: (n: number) => `接待中 ${personsZh(n)}`,
+      },
       topTitle: (name: string, city: string, genre: string) => `${name}（${city}·${genre}）`,
       topDescription: (pref: string, city: string, genre: string, name: string) =>
         `${pref}${city}的${genre}「${name}」官方网站。今日出勤、价格体系、网上预约（无需注册）。`,
@@ -470,6 +487,7 @@ export const guestMessages = defineMessages({
       photoAlt: (name: string, n: number) => `${name}的照片 ${n}`,
     },
     badge: {
+      newcomer: "新人",
       working: "接待中",
       next: (time: string) => `下次 ${time}起`,
       tel: "请致电咨询",

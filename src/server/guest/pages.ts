@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { query } from "../db";
+import { getCastPrimaryPhotos, type PublicCastPhoto } from "../content/submissions";
 import { getPublicShopBySlug, getShopById, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
 import { businessDateOf } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
@@ -25,10 +26,11 @@ export type CastExtras = {
   appealComment: string | null;
 };
 
-export async function getCastExtras(ids: string[], locale: Locale = "ja"): Promise<Map<string, CastExtras>> {
+export async function getCastExtras(ids: string[], locale: Locale = "ja"): Promise<Map<string, CastExtras & { createdAt: Date }>> {
   if (ids.length === 0) return new Map();
   const rows = await query<{
     id: string;
+    created_at: Date;
     bust_cm: number | null;
     cup: string | null;
     waist_cm: number | null;
@@ -36,7 +38,7 @@ export async function getCastExtras(ids: string[], locale: Locale = "ja"): Promi
     shop_comment: string | null;
     appeal_comment: string | null;
   }>(
-    `SELECT id, bust_cm, cup, waist_cm, hip_cm, fs_l10n(shop_comment, shop_comment_zh, $2) AS shop_comment,
+    `SELECT id, created_at, bust_cm, cup, waist_cm, hip_cm, fs_l10n(shop_comment, shop_comment_zh, $2) AS shop_comment,
             fs_l10n(appeal_comment, appeal_comment_zh, $2) AS appeal_comment
        FROM casts WHERE id = ANY($1::uuid[])`,
     [ids, locale],
@@ -44,12 +46,18 @@ export async function getCastExtras(ids: string[], locale: Locale = "ja"): Promi
   return new Map(
     rows.map((r) => [
       r.id,
-      { bustCm: r.bust_cm, cup: r.cup, waistCm: r.waist_cm, hipCm: r.hip_cm, shopComment: r.shop_comment, appealComment: r.appeal_comment },
+      { createdAt: r.created_at, bustCm: r.bust_cm, cup: r.cup, waistCm: r.waist_cm, hipCm: r.hip_cm, shopComment: r.shop_comment, appealComment: r.appeal_comment },
     ]),
   );
 }
 
-export type ShopCastCard = CastWeekRow & { extras: CastExtras | undefined; badge: CastBadge; fromYen: number | null };
+export type ShopCastCard = CastWeekRow & {
+  extras: CastExtras | undefined;
+  badge: CastBadge;
+  fromYen: number | null;
+  photo: PublicCastPhoto | null;
+  isNew: boolean;
+};
 
 const BADGE_ORDER: Record<CastBadge["kind"], number> = { next: 0, working: 1, tel: 2, closed: 3, off: 4 };
 
@@ -66,13 +74,25 @@ export async function getShopCastCards(shop: PublicShopView, now: Date, locale: 
     displayPriceBook(shop.id, now),
   ]);
   const ids = board.casts.map((c) => c.castId);
-  const [badges, extras] = await Promise.all([getShopCastBadges(row!, ids, now, timetable), getCastExtras(ids, locale)]);
-  const cards: ShopCastCard[] = board.casts.map((c) => ({
-    ...c,
-    extras: extras.get(c.castId),
-    badge: badges.get(c.castId)!,
-    fromYen: fromPriceYen(book, c.castId),
-  }));
+  const [badges, extras, photos] = await Promise.all([
+    getShopCastBadges(row!, ids, now, timetable),
+    getCastExtras(ids, locale),
+    getCastPrimaryPhotos(ids),
+  ]);
+  const nowMs = now.getTime();
+  const newcomerCutoff = nowMs - 30 * 24 * 60 * 60 * 1000;
+  const cards: ShopCastCard[] = board.casts.map((c) => {
+    const castExtras = extras.get(c.castId);
+    const createdAt = castExtras?.createdAt.getTime();
+    return {
+      ...c,
+      extras: castExtras,
+      badge: badges.get(c.castId)!,
+      fromYen: fromPriceYen(book, c.castId),
+      photo: photos.get(c.castId) ?? null,
+      isNew: createdAt !== undefined && createdAt >= newcomerCutoff && createdAt <= nowMs,
+    };
+  });
   cards.sort((a, b) => {
     const k = BADGE_ORDER[a.badge.kind] - BADGE_ORDER[b.badge.kind];
     if (k !== 0) return k;

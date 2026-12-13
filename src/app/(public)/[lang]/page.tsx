@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { listAreaPaths, publicShops } from "@/server/guest/area";
 import { listStationPaths } from "@/server/guest/station";
+import { getShopCastCards } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { businessDateOf } from "@/lib/time/tokyo";
 import { absoluteUrl, publicMetadata, SITE_NAME } from "@/lib/site";
@@ -56,6 +57,12 @@ async function ShopList({ locale }: { locale: Locale }) {
     listStationPaths(locale),
   ]);
   if (shops.length === 0) return <p className="g-info">{t.empty}</p>;
+  const standbyCounts = new Map(
+    await Promise.all(shops.map(async (shop) => {
+      const { cards } = await getShopCastCards(shop, now, locale);
+      return [shop.id, cards.filter((c) => c.badge.kind === "next").length] as const;
+    })),
+  );
   return (
     <>
       <JsonLd
@@ -67,7 +74,7 @@ async function ShopList({ locale }: { locale: Locale }) {
           inLanguage: locale === "zh" ? "zh-Hans" : "ja",
         }}
       />
-      <AreaShopList shops={shops} locale={locale} />
+      <AreaShopList shops={shops} locale={locale} standbyCounts={standbyCounts} />
       {areas.length > 0 && <PathLinks heading={t.byArea} items={areas} locale={locale} />}
       {stations.length > 0 && <PathLinks heading={t.byStation} items={stations} locale={locale} />}
     </>

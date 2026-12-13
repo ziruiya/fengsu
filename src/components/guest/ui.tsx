@@ -104,15 +104,32 @@ export function CastCard({
   return (
     <li className="g-card relative flex flex-col overflow-hidden" data-cast={card.castId}>
       <div className="relative">
-        <Avatar name={card.stageName} shopName={shopName} size="fill" />
-        <div className="absolute top-2 left-2 flex flex-wrap items-center gap-1">
+        {card.photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={card.photo.src}
+            srcSet={card.photo.srcSet}
+            sizes="(min-width: 640px) 33vw, 50vw"
+            loading="lazy"
+            className="aspect-[3/4] w-full object-cover"
+            alt={card.photo.caption ?? `${card.stageName}（${shopName}）`}
+          />
+        ) : (
+          <Avatar name={card.stageName} shopName={shopName} size="fill" />
+        )}
+        <div className={`absolute top-2 left-2 flex flex-wrap items-center gap-1 ${card.isNew ? "right-14 [&_[data-badge]]:whitespace-normal" : "right-2"}`}>
           <CastBadgeView badge={card.badge} cutoffHour={cutoffHour} locale={locale} />
           {showOuenBadge && card.ouenHere && <OuenBadge locale={locale} />}
         </div>
+        {card.isNew && (
+          <span className="absolute top-2 right-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">
+            {guestMessages[locale].badge.newcomer}
+          </span>
+        )}
       </div>
       <div className="min-w-0 space-y-0.5 p-2.5 text-sm leading-snug">
         {/* 整张卡可点：链接的伪元素铺满卡片，读屏仍只读到一个链接 */}
-        <Link href={href} className="block font-display text-base font-bold after:absolute after:inset-0 after:content-['']">
+        <Link href={href} className="block font-display text-lg font-bold after:absolute after:inset-0 after:content-['']">
           {card.stageName}
           <span className="ml-1 font-sans text-xs font-normal text-muted">({card.age})</span>
         </Link>
@@ -124,6 +141,40 @@ export function CastCard({
         )}
       </div>
     </li>
+  );
+}
+
+export function AvailabilityStrip({
+  todayCount,
+  standbyCount,
+  workingCount,
+  href,
+  locale,
+}: {
+  todayCount: number;
+  standbyCount: number;
+  workingCount: number;
+  href: string;
+  locale: Locale;
+}) {
+  const t = guestMessages[locale].shop.strip;
+  const className = "flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-accent to-accent-strong px-4 py-3 text-white";
+  const content = (
+    <>
+      <div>
+        <p className="font-bold">{t.today(todayCount)}</p>
+        {workingCount > 0 && <p className="text-xs">{t.working(workingCount)}</p>}
+      </div>
+      <div className="flex items-baseline gap-2 text-sm">
+        <span className="text-2xl font-bold tabular-nums">{standbyCount}</span>
+        <span>{t.standby}</span>
+      </div>
+    </>
+  );
+  return standbyCount > 0 ? (
+    <Link href={href} className={className}>{content}</Link>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }
 
