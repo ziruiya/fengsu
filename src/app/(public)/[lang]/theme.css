@@ -1,26 +1,163 @@
 /*
- * 客人端装修变量（一店一站，docs/shop-branches.md）。
- * main：默认装修「夜刊式」——墨色页眉＋薄藤白底，臙脂为唯一行动色，金茶只做细线装饰
- * （Dot 設計稿 2026-12-13 採用、docs/design-basis.md）。
- * 店铺分支 shop/<slug> 改本文件与 theme.ts 换装修；选择器带主题 class，保证只命中当前主题。
+ * 小牧店装修「やさしい」（店铺分支 shop/komaki，docs/shop-branches.md）。
+ * 淡粉底＋白色圆角卡片，玫瑰粉是唯一行动色，标题用圆角哥特体。原型：design/prototypes/4-soft-single。
+ *
+ * 对比度（WCAG AA，正文 ≥4.5）：
+ *   白字 / --accent #c93a6e = 4.87　白字 / --accent-strong #a62a58 = 6.79
+ *   --foreground #4d3a42 / --background #fff7f8 = 9.96　--muted #6f5a62 / #fff7f8 = 6.01
+ *   --accent-strong / 淡粉块 #ffe4ec = 5.68　--muted / #ffe4ec = 5.30　--fuji #7c5cb0 / #fff7f8 = 4.96
+ *
+ * 本文件不放在任何 @layer 里，所以能盖过 Tailwind 工具类（工具类在 @layer utilities）。
+ * 只用 .guest.theme-komaki 开头的选择器，保证只作用于本主题的客人端。
  */
-.guest.theme-yakan {
-  --background: #f7f2ea;
-  --foreground: #271e1a;
-  --accent: #a23227;
-  --accent-strong: #82261d;
-  --surface: #fffcf6;
-  --line: #dccfc1;
-  --muted: #685a51;
-  --ink: #181514;
-  --gold: #a97e46;
-  --fuji: #7a394c;
-  --display-xl-face: var(--font-zen), var(--font-mincho), "Hiragino Mincho ProN", serif;
+.guest.theme-komaki {
+  --background: #fff7f8;
+  --foreground: #4d3a42;
+  --accent: #c93a6e;
+  --accent-strong: #a62a58;
+  --surface: #ffffff;
+  --line: #f6dde3;
+  --muted: #6f5a62;
+  /* ink：深色块（相册灯箱等）仍用深梅色；页眉/页脚/店铺头等「墨色带」下面改成淡粉 */
+  --ink: #4d3a42;
+  --gold: #c98aa0;
+  --fuji: #7c5cb0;
+  --soft: #ffe4ec;
+  --soft-2: #fff0f3;
+  --shadow-s: 0 2px 10px rgba(201, 58, 110, 0.07);
+  --shadow: 0 6px 22px rgba(201, 58, 110, 0.08);
+  --display-face: var(--font-maru), "Hiragino Maru Gothic ProN", var(--font-sans-jp), sans-serif;
+  --display-xl-face: var(--font-maru), "Hiragino Maru Gothic ProN", var(--font-sans-jp), sans-serif;
+  font-family: var(--font-sans-jp), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
 }
-.guest.theme-yakan:lang(zh-Hans) {
+.guest.theme-komaki:lang(zh-Hans) {
   --display-face: var(--font-serif-sc), "Songti SC", "Noto Serif SC", serif;
   --display-xl-face: var(--font-serif-sc), "Songti SC", serif;
 }
-.guest.theme-yakan:lang(ja) {
-  --display-face: var(--font-mincho), "Hiragino Mincho ProN", "Yu Mincho", serif;
+.guest.theme-komaki :focus-visible {
+  outline-color: var(--fuji);
+}
+
+/* ---- 圆角与柔和阴影 ---- */
+.guest.theme-komaki .g-card {
+  border-radius: 20px;
+  box-shadow: var(--shadow-s);
+}
+.guest.theme-komaki .g-btn {
+  border-radius: 999px;
+}
+.guest.theme-komaki .g-btn-primary {
+  box-shadow: 0 4px 14px rgba(201, 58, 110, 0.22);
+}
+.guest.theme-komaki .g-h2::before {
+  background: var(--accent);
+}
+.guest.theme-komaki .g-hero-title {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.guest.theme-komaki .g-divider {
+  filter: hue-rotate(300deg) saturate(0.6);
+}
+
+/* ---- 原来的「墨色带」统一改成淡粉：页眉、页脚、首页封面带、店铺头、各处 bg-ink 块 ---- */
+.guest.theme-komaki > header {
+  background: #ffffff;
+  color: var(--foreground);
+  border-bottom: 1px solid var(--line);
+  box-shadow: var(--shadow-s);
+}
+.guest.theme-komaki > header > div:nth-child(2) {
+  /* 原来的金色渐变细线 */
+  background: linear-gradient(to right, transparent, var(--gold), transparent);
+}
+.guest.theme-komaki > footer {
+  background: var(--soft-2);
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+.guest.theme-komaki .g-band-dark {
+  background-color: var(--soft-2);
+  background-image: none;
+  color: var(--foreground);
+}
+.guest.theme-komaki .bg-ink,
+.guest.theme-komaki [class*="from-ink"] {
+  background-color: var(--soft);
+  background-image: none;
+  color: var(--accent-strong);
+}
+/* 店铺头：淡粉渐变，接到页面底色 */
+.guest.theme-komaki [class*="from-ink"] {
+  background-image: linear-gradient(180deg, var(--soft), var(--background));
+  color: var(--foreground);
+}
+/* 底部固定操作条：白底磨砂，按钮仍是玫瑰粉 */
+.guest.theme-komaki .g-actionbar.bg-ink {
+  background-color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 40rem) {
+  .guest.theme-komaki .g-actionbar.bg-ink {
+    background-color: transparent;
+    backdrop-filter: none;
+    border-top: 0;
+  }
+}
+
+/* 这些淡色块里原来的白字改成深色（工具类 text-white / text-white/xx）。:is() 里不能写「>」，所以逐条列出 */
+.guest.theme-komaki > header .text-white,
+.guest.theme-komaki > footer .text-white,
+.guest.theme-komaki .g-band-dark .text-white,
+.guest.theme-komaki .bg-ink .text-white,
+.guest.theme-komaki [class*="from-ink"] .text-white,
+.guest.theme-komaki .bg-ink.text-white,
+.guest.theme-komaki [class*="from-ink"].text-white {
+  color: var(--accent-strong);
+}
+.guest.theme-komaki > header [class*="text-white/"],
+.guest.theme-komaki > footer [class*="text-white/"],
+.guest.theme-komaki .g-band-dark [class*="text-white/"],
+.guest.theme-komaki .bg-ink [class*="text-white/"],
+.guest.theme-komaki [class*="from-ink"] [class*="text-white/"],
+.guest.theme-komaki > footer[class*="text-white/"] {
+  color: var(--muted);
+}
+.guest.theme-komaki > header [class*="border-white"],
+.guest.theme-komaki > footer [class*="border-white"],
+.guest.theme-komaki .g-band-dark [class*="border-white"],
+.guest.theme-komaki .bg-ink [class*="border-white"],
+.guest.theme-komaki [class*="from-ink"] [class*="border-white"] {
+  border-color: var(--line);
+}
+.guest.theme-komaki > header .text-gold,
+.guest.theme-komaki > footer .text-gold,
+.guest.theme-komaki .g-band-dark .text-gold,
+.guest.theme-komaki .bg-ink .text-gold,
+.guest.theme-komaki [class*="from-ink"] .text-gold {
+  color: var(--fuji);
+}
+.guest.theme-komaki > header [class*="border-gold"],
+.guest.theme-komaki > footer [class*="border-gold"] {
+  border-color: var(--fuji);
+}
+.guest.theme-komaki > header [class*="bg-gold"] {
+  background-color: var(--soft-2);
+  color: var(--fuji);
+}
+/* 页眉里的语言切换：当前语言用玫瑰粉胶囊 */
+.guest.theme-komaki > header .bg-gray-800 {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+/* 页面里其他金茶色小字（箭头等）在淡底上的对比度 */
+.guest.theme-komaki .text-gold {
+  color: var(--accent);
+}
+/* 操作条里的「電話する」：原来白框白字，改成玫瑰色描边 */
+.guest.theme-komaki .g-actionbar .g-btn.text-white {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+  background: #ffffff;
 }

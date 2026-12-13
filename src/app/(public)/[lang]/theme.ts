@@ -1,21 +1,21 @@
-import { Noto_Serif_SC, Shippori_Mincho, Zen_Old_Mincho } from "next/font/google";
+import { Noto_Sans_JP, Noto_Serif_SC, Zen_Maru_Gothic } from "next/font/google";
 
 /**
- * 客人端装修：字体与主题名（一店一站，计划书 §0.2 / docs/shop-branches.md）。
+ * 客人端装修：小牧店「やさしい」（店铺分支 shop/komaki，计划书 §0.2 / docs/shop-branches.md）。
+ * 客户要求：柔和、粉色系、優しい感觉。原型见 design/prototypes/4-soft-single。
  *
- * main 上是默认装修「夜刊式」。各店铺分支（shop/<slug>）只改本文件和同目录的 theme.css
- * （必要时加 public/ 下的本店素材），业务代码一律在 main 上改，再合并进店铺分支。
+ * 本分支只改本文件、theme.css、public/shops/komaki/ 与 deploy/shops/komaki.env.example；
+ * 业务代码在 main 上改，再 `git merge main` 合并进来。
  */
 
-// 标题用明朝体（日文 Shippori Mincho／中文 Noto Serif SC）；构建时自托管，不向第三方发请求。
-// CJK 字体按 unicode-range 分片，只下载页面用到的字，故不预加载。
-const mincho = Shippori_Mincho({ weight: ["600", "700"], subsets: ["latin"], variable: "--font-mincho", preload: false, display: "swap" });
+// 标题用圆角哥特体 Zen Maru Gothic（日文）；中文标题仍用 Noto Serif SC；正文 Noto Sans JP。
+// 构建时自托管，不向第三方发请求；CJK 字体按 unicode-range 分片，故不预加载。
+const maru = Zen_Maru_Gothic({ weight: ["500", "700"], subsets: ["latin"], variable: "--font-maru", preload: false, display: "swap" });
+const sansJp = Noto_Sans_JP({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-sans-jp", preload: false, display: "swap" });
 const serifSc = Noto_Serif_SC({ weight: ["600", "700"], subsets: ["latin"], variable: "--font-serif-sc", preload: false, display: "swap" });
-// 特大ディスプレイ見出し用（店舗ヒーローの店名タイポ等）。通常見出しは Shippori のまま。
-const zenMincho = Zen_Old_Mincho({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-zen", preload: false, display: "swap" });
 
 /** 挂在 .guest 上的字体 CSS 变量 */
-export const guestFontVariables = [mincho.variable, serifSc.variable, zenMincho.variable].join(" ");
+export const guestFontVariables = [maru.variable, sansJp.variable, serifSc.variable].join(" ");
 
 /** 主题名：className 让 theme.css 的选择器只命中本主题 */
-export const GUEST_THEME = { name: "yakan", className: "theme-yakan" } as const;
+export const GUEST_THEME = { name: "komaki-soft", className: "theme-komaki" } as const;
