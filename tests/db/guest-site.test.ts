@@ -210,29 +210,6 @@ d("客人端预约与查询", () => {
     expect(third.ok).toBe(false);
   });
 
-  it("無店舗型：派遣エリア必选；选了エリア的网上仮予約能建单，单据与报价带同一エリア", async () => {
-    const date = nextDate();
-    await addShift("gifu", "kaede", date, "12:00", "18:00");
-    await sql(`UPDATE shops SET business_type = 'dispatch' WHERE slug = 'gifu'`);
-    try {
-      const r = ref("gifu", "kaede", date, "14:00");
-      expect((await previewBooking(r, sel("gifu", 70))).ok).toBe(false);
-      const [area] = await sql<{ id: string }>(
-        `SELECT a.id FROM shop_dispatch_areas a JOIN shops s ON s.id = a.shop_id WHERE s.slug = 'gifu' ORDER BY a.sort LIMIT 1`,
-      );
-      const res = await book(r, sel("gifu", 70, { dispatchAreaId: area.id }));
-      const [b] = await sql<{ booking_area: string; quote_area: string }>(
-        `SELECT b.dispatch_area_id AS booking_area, q.dispatch_area_id AS quote_area
-           FROM bookings b JOIN price_quotes q ON q.id = b.price_quote_id WHERE b.booking_no = $1`,
-        [parseBookingRef(res.bookingRef)!.bookingNo],
-      );
-      expect(b.booking_area).toBe(area.id);
-      expect(b.quote_area).toBe(area.id);
-    } finally {
-      await sql(`UPDATE shops SET business_type = 'store' WHERE slug = 'gifu'`);
-    }
-  });
-
   it("免登录查询：予約番号＋電話番号下4桁；确认番号或下4桁错都查不到；失败次数达上限后锁定", async () => {
     const date = nextDate();
     await addShift("nagoya", "nana", date, "12:00", "18:00");

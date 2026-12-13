@@ -72,9 +72,6 @@ export function BookingWizard({
   const course = ctx.courses.find((c) => c.courseId === sel.courseId)!;
   const phoneOk = normalizePhone(contact.phone) !== null;
   const areaMissing = !!ctx.dispatchAreas && sel.dispatchAreaId === null;
-  // 無店舗型：派遣エリア在③才选，选之前服务端试算必然报「请选择派遣エリア」。
-  // 这不应挡住②→③（否则永远到不了选エリア的那一步），也不在顶部重复报错——③的输入框旁有提示。
-  const waitingForArea = areaMissing && step <= 3;
 
   const goTo = (next: number) => {
     movedRef.current = true;
@@ -147,7 +144,7 @@ export function BookingWizard({
           {t.changeDate}
         </Link>
       </section>
-      {preview && !preview.ok && !waitingForArea && (
+      {preview && !preview.ok && (
         <p role="alert" className="g-alert">
           {preview.message}
         </p>
@@ -413,7 +410,7 @@ export function BookingWizard({
             </button>
           )}
           {step < 5 && (
-            <button type="button" onClick={next} disabled={!preview?.ok && !waitingForArea} className="g-btn g-btn-primary flex-[2]">
+            <button type="button" onClick={next} disabled={!preview?.ok} className="g-btn g-btn-primary flex-[2]">
               {t.next}
             </button>
           )}

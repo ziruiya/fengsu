@@ -200,9 +200,7 @@ export async function guestReserveToConfirm(
   // 流式渲染替换前隐藏的 S:n 片段里也有一份：只取可见的
   const total = page.locator("[data-total]:visible");
   const next = page.getByRole("button", { name: "次へ" });
-  // 無店舗型在选派遣エリア之前算不出合计（显示「-」），但「次へ」可按
-  if (opts.dispatchArea) await expect(next).toBeEnabled();
-  else await expect(total).not.toHaveText("-");
+  await expect(total).not.toHaveText("-");
   await next.click(); // ②→③
   await expect(page.getByRole("heading", { name: /3\. 指名/ })).toBeVisible();
   if (opts.dispatchArea) {
