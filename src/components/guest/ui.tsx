@@ -49,7 +49,7 @@ const BADGE_STYLE: Record<CastBadge["kind"], string> = {
 export function CastBadgeView({ badge, cutoffHour, locale }: { badge: CastBadge; cutoffHour: number; locale: Locale }) {
   return (
     <span
-      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums ${BADGE_STYLE[badge.kind]}`}
+      className={`inline-block rounded-[2px] px-2.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums ${BADGE_STYLE[badge.kind]}`}
       data-badge={badge.kind}
     >
       {badgeText(badge, cutoffHour, locale)}
@@ -60,7 +60,7 @@ export function CastBadgeView({ badge, cutoffHour, locale }: { badge: CastBadge;
 /** 応援（他店所属の女の子の当店出勤）标记 */
 export function OuenBadge({ locale }: { locale: Locale }) {
   return (
-    <span className="inline-block rounded-full border border-fuji/40 bg-white px-2 py-0.5 text-[11px] leading-none font-bold text-fuji">
+    <span className="inline-block rounded-[2px] border border-fuji/40 bg-white px-2 py-0.5 text-[11px] leading-none font-bold text-fuji">
       {guestMessages[locale].badge.ouen}
     </span>
   );
