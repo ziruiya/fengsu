@@ -77,7 +77,8 @@ async function entityExists(kind: string, a: string, b: string | undefined): Pro
   let ok: boolean;
   try {
     ok = await exists(kind, decodeURIComponent(a), b === undefined ? undefined : decodeURIComponent(b));
-  } catch {
+  } catch (e) {
+    console.error("[proxy] entity check failed", kind, e);
     return null; // 数据库不可用时不挡请求，交给页面处理
   }
   if (cache.size > 5000) cache.clear();

@@ -7,6 +7,7 @@ import type { Locale } from "@/i18n/config";
 import { guestMessages } from "@/i18n/messages/guest";
 
 export type StationShop = PublicShopListItem & { walkMinutes: number | null };
+export type LandingLink = { path: string; label: string };
 export type StationPage = {
   slug: string;
   name: string;
@@ -15,6 +16,10 @@ export type StationPage = {
   genreSlug: string | null;
   genre: string | null;
   shops: StationShop[];
+  /** 该站其他存在的駅×業種组合页（当前组合除外） */
+  genreLinks: LandingLink[];
+  /** 与本页店铺共用的其他车站（站间内链） */
+  nearby: LandingLink[];
 };
 
 type StationRow = { id: string; slug: string; name: string; prefecture: string; city: string };
@@ -41,12 +46,45 @@ export async function getStationPage(
     [st.id],
   );
   const walk = new Map(links.map((l) => [l.shop_id, l.walk_minutes]));
-  const shops = (await publicShops(businessDateOf(now), locale))
-    .filter((s) => walk.has(s.id) && (genreSlug === null || s.genreSlug === genreSlug))
+  const atStation = (await publicShops(businessDateOf(now), locale)).filter((s) => walk.has(s.id));
+  const shops = atStation
+    .filter((s) => genreSlug === null || s.genreSlug === genreSlug)
     .map((s) => ({ ...s, walkMinutes: s.businessType === "store" ? (walk.get(s.id) ?? null) : null }))
     .sort((a, b) => (a.walkMinutes ?? 999) - (b.walkMinutes ?? 999));
   if (shops.length === 0) return null;
-  return { ...st, genreSlug, genre: genreSlug ? shops[0].genre : null, shops };
+  const t = guestMessages[locale].station;
+  const genres = new Map<string, string>();
+  for (const s of atStation) if (s.genreSlug && s.genreSlug !== genreSlug) genres.set(s.genreSlug, s.genre);
+  const nearby = await stationsOfShops(
+    shops.map((s) => s.id),
+    locale,
+    st.id,
+  );
+  return {
+    ...st,
+    genreSlug,
+    genre: genreSlug ? shops[0].genre : null,
+    shops,
+    genreLinks: [...genres].map(([g, name]) => ({ path: `/station/${st.slug}/${g}`, label: t.genreHeading(st.name, name) })),
+    nearby: nearby.map((x) => ({ path: `/station/${x.slug}`, label: t.around(x.name) })),
+  };
+}
+
+/** 这些店关联的车站（去重，按车站排序）。用于站间内链与エリア页「駅から探す」 */
+export async function stationsOfShops(
+  shopIds: string[],
+  locale: Locale = "ja",
+  excludeStationId: string | null = null,
+): Promise<{ slug: string; name: string }[]> {
+  if (shopIds.length === 0) return [];
+  return query<{ slug: string; name: string }>(
+    `SELECT st.slug, fs_l10n(st.name, st.name_zh, $2) AS name
+       FROM stations st
+      WHERE ($3::uuid IS NULL OR st.id <> $3)
+        AND EXISTS (SELECT 1 FROM shop_stations ss WHERE ss.station_id = st.id AND ss.shop_id = ANY($1::uuid[]))
+      ORDER BY st.sort, st.slug`,
+    [shopIds, locale, excludeStationId],
+  );
 }
 
 /** 存在的车站着陆页路径（sitemap / 店舗情報的导线） */

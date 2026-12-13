@@ -59,6 +59,8 @@ export const guestMessages = defineMessages({
       genreDescription: (pref: string, city: string, genre: string, shops: string) =>
         `${pref}${city}の${genre}（${shops}）。本日の出勤・料金・ネット予約。`,
       label: (pref: string, city: string) => `${pref}${city}`,
+      byGenre: "業種で探す",
+      stations: "駅から探す",
     },
     station: {
       title: (name: string, place: string) => `${name}周辺の店舗（${place}）`,
@@ -72,6 +74,8 @@ export const guestMessages = defineMessages({
       access: "アクセス",
       walk: (name: string, min: number) => `${name}から徒歩${min}分`,
       dispatchable: (name: string) => `${name}周辺へ派遣可能`,
+      byGenre: "業種で絞り込む",
+      nearby: "近くの駅から探す",
     },
     shop: {
       topTitle: (name: string, city: string, genre: string) => `${name}（${city}・${genre}）`,
@@ -365,6 +369,8 @@ export const guestMessages = defineMessages({
       genreDescription: (pref: string, city: string, genre: string, shops: string) =>
         `${pref}${city}的${genre}（${shops}）。今日出勤、价格、网上预约。`,
       label: (pref: string, city: string) => `${pref}${city}`,
+      byGenre: "按业种查找",
+      stations: "按车站查找",
     },
     station: {
       title: (name: string, place: string) => `${name}周边的店铺（${place}）`,
@@ -377,6 +383,8 @@ export const guestMessages = defineMessages({
       access: "交通",
       walk: (name: string, min: number) => `距${name}步行 ${min} 分钟`,
       dispatchable: (name: string) => `可派遣至${name}周边`,
+      byGenre: "按业种筛选",
+      nearby: "从附近车站查找",
     },
     shop: {
       topTitle: (name: string, city: string, genre: string) => `${name}（${city}·${genre}）`,

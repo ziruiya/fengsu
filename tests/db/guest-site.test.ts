@@ -16,7 +16,7 @@ import {
   type Selection,
 } from "@/server/guest/booking";
 import { getCastDaySegments, getShopDayTimetable } from "@/server/guest/timetable";
-import { getAreaPage } from "@/server/guest/area";
+import { getAreaPage, listAreaPaths } from "@/server/guest/area";
 import { getStationPage, listStationPaths } from "@/server/guest/station";
 import { getShopById } from "@/server/shops";
 import { parseBookingRef } from "@/lib/guest-booking";
@@ -267,12 +267,22 @@ d("客人端预约与查询", () => {
   });
 
   it("エリア着陆页只为真实存在的组合生成（業種未定不生成组合页）", async () => {
-    expect((await getAreaPage("nagoya", null))?.shops.map((x) => x.slug)).toEqual(["nagoya"]);
-    expect(await getAreaPage("nagoya", "delihel")).toBeNull();
+    const area = await getAreaPage("nagoya", null);
+    expect(area?.shops.map((x) => x.slug)).toEqual(["nagoya"]);
+    expect(area?.genreLinks.map((x) => x.path)).toEqual(["/area/nagoya/esthe"]);
+    expect(area?.stations.map((x) => x.path)).toEqual([
+      "/station/nagoya-test",
+      "/station/nagoya-minami-test",
+      "/station/kasugai-test",
+      "/station/ichinomiya-test",
+    ]);
+    expect((await getAreaPage("nagoya", "esthe"))?.genreLinks).toEqual([]);
+    expect(await getAreaPage("nagoya", "health")).toBeNull();
     expect(await getAreaPage("nowhere", null)).toBeNull();
-    await sql(`UPDATE shops SET genre_slug = 'delihel' WHERE slug = 'nagoya'`);
-    expect((await getAreaPage("nagoya", "delihel"))?.shops).toHaveLength(1);
     await sql(`UPDATE shops SET genre_slug = NULL WHERE slug = 'nagoya'`);
+    expect(await getAreaPage("nagoya", "esthe")).toBeNull();
+    expect((await listAreaPaths()).map((x) => x.path)).not.toContain("/area/nagoya/esthe");
+    await sql(`UPDATE shops SET genre_slug = 'esthe' WHERE slug = 'nagoya'`);
   });
 
   it("駅着陆页：聚合关联的公开店铺（店舗型给徒歩分）；无公开店铺或業種组合不存在则不生成", async () => {
@@ -282,6 +292,23 @@ d("客人端预约与查询", () => {
       ["nagoya", 20],
     ]);
     expect(await getStationPage("kasugai-test", "delihel")).toBeNull();
+    expect(p?.nearby.map((x) => x.path)).toEqual([
+      "/station/komaki-test",
+      "/station/komaki-kita-test",
+      "/station/nagoya-test",
+      "/station/nagoya-minami-test",
+      "/station/ichinomiya-test",
+    ]);
+    // 跨业种共用站：組合页只列该业种的店，并互相导线
+    const ichi = await getStationPage("ichinomiya-test", null);
+    expect(ichi?.genreLinks.map((x) => x.path).sort()).toEqual(["/station/ichinomiya-test/esthe", "/station/ichinomiya-test/health"]);
+    expect((await getStationPage("ichinomiya-test", "esthe"))?.shops.map((x) => x.slug)).toEqual(["nagoya"]);
+    const ichiHealth = await getStationPage("ichinomiya-test", "health");
+    expect(ichiHealth?.shops.map((x) => x.slug)).toEqual(["gifu"]);
+    expect(ichiHealth?.genreLinks.map((x) => x.path)).toEqual(["/station/ichinomiya-test/esthe"]);
+    // 没有店关联的车站不生成页面
+    expect(await getStationPage("inuyama-test", null)).toBeNull();
+    expect((await listStationPaths()).map((x) => x.path)).not.toContain("/station/inuyama-test");
     await sql(`UPDATE shops SET business_type = 'dispatch' WHERE slug = 'nagoya'`);
     expect((await getStationPage("kasugai-test", null))?.shops.find((x) => x.slug === "nagoya")?.walkMinutes).toBeNull();
     await sql(`UPDATE shops SET business_type = 'store' WHERE slug = 'nagoya'`);

@@ -5,6 +5,7 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs } from "./ui";
+import { LandingLinks } from "./LandingLinks";
 
 export function StationPageView({ page, locale }: { page: StationPage; locale: Locale }) {
   const m = guestMessages[locale];
@@ -55,6 +56,8 @@ export function StationPageView({ page, locale }: { page: StationPage; locale: L
           </li>
         ))}
       </ul>
+      <LandingLinks title={t.byGenre} links={page.genreLinks} locale={locale} />
+      <LandingLinks title={t.nearby} links={page.nearby} locale={locale} />
     </article>
   );
 }

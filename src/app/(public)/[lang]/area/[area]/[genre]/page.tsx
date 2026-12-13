@@ -9,6 +9,7 @@ import type { Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, Loading } from "@/components/guest/ui";
+import { LandingLinks } from "@/components/guest/LandingLinks";
 import { AreaShopList } from "@/components/guest/AreaShopList";
 
 const pageOf = cache((area: string, genre: string, locale: Locale) => getAreaPage(area, genre, new Date(), locale));
@@ -57,6 +58,8 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
       />
       <h1 className="text-xl font-bold">{heading}</h1>
       <AreaShopList shops={page.shops} locale={locale} />
+      <LandingLinks title={m.area.byGenre} links={page.genreLinks} locale={locale} />
+      <LandingLinks title={m.area.stations} links={page.stations} locale={locale} />
     </article>
   );
 }
