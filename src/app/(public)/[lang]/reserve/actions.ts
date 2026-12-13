@@ -27,6 +27,11 @@ const SelectionSchema = z.object({
   nomination: z.enum(NOMINATION_CODES),
   optionIds: z.array(z.uuid()).max(50),
   dispatchAreaId: z.uuid().nullable(),
+  venue: z.object({
+    kind: z.enum(["hotel", "home", "other"]),
+    name: z.string().max(200),
+    address: z.string().max(300),
+  }).nullable(),
   firstVisit: z.boolean(),
   partySize: z.number().int().min(1).max(20).optional(),
   couponCodes: z.array(z.string().regex(/^[A-Za-z0-9_-]{24}$/)).max(10).optional(),

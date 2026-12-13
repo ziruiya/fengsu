@@ -177,6 +177,7 @@ export type Selection = {
   nomination: NominationCode;
   optionIds: string[];
   dispatchAreaId: string | null;
+  venue: { kind: "hotel" | "home" | "other"; name: string; address: string } | null;
   firstVisit: boolean;
   points?: number;
   partySize?: number;
@@ -200,6 +201,11 @@ function validateSelection(l: Loaded, s: Selection, locale: Locale, requireArea 
   if (l.ctx.cast === null && s.nomination !== "free") return e.renominate;
   if (l.ctx.cast !== null && s.nomination === "free") return e.renominate;
   if (requireArea && l.ctx.dispatchAreas && !s.dispatchAreaId) return e.chooseArea;
+  if (requireArea && l.ctx.dispatchAreas) {
+    if (!s.venue) return e.chooseVenue;
+    if (s.venue.kind === "hotel" && !s.venue.name.trim()) return e.venueNameRequired;
+    if (s.venue.kind !== "hotel" && !s.venue.address.trim()) return e.venueAddressRequired;
+  }
   if (!l.ctx.dispatchAreas && s.dispatchAreaId) return e.areaNotAllowed;
   if (l.candidates(course.minutes + s.extensionMinutes).length === 0) return e.courseTooLong;
   return null;
@@ -410,6 +416,7 @@ export async function submitBooking(
             priceQuoteId: q.id,
             idempotencyKey: scopedKey,
             dispatchAreaId: s.dispatchAreaId,
+            venue: l.ctx.dispatchAreas ? s.venue : null,
           });
           if (hold.guestToken && member && rules) {
             await c.query("UPDATE bookings SET member_id = $2, member_corporation_id = $3 WHERE id = $1",

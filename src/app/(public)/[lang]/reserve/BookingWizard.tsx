@@ -46,6 +46,7 @@ export function BookingWizard({
     nomination: ctx.nominations[0].code,
     optionIds: [],
     dispatchAreaId: null,
+    venue: null,
     firstVisit: false,
   });
   const [couponCode, setCouponCode] = useState("");
@@ -58,6 +59,9 @@ export function BookingWizard({
   const [showErrors, setShowErrors] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const areaRef = useRef<HTMLSelectElement>(null);
+  const venueKindRef = useRef<HTMLInputElement>(null);
+  const venueNameRef = useRef<HTMLInputElement>(null);
+  const venueAddressRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const movedRef = useRef(false);
 
@@ -84,6 +88,13 @@ export function BookingWizard({
   const phoneOk = normalizePhone(contact.phone) !== null;
   const areaMissing = !!ctx.dispatchAreas && sel.dispatchAreaId === null;
 
+  const venue = sel.venue;
+  const venueIssue = !ctx.dispatchAreas ? null
+    : !venue ? { message: m.errors.chooseVenue, field: "kind" }
+    : venue.kind === "hotel" && !venue.name.trim() ? { message: m.errors.venueNameRequired, field: "name" }
+    : venue.kind !== "hotel" && !venue.address.trim() ? { message: m.errors.venueAddressRequired, field: "address" }
+    : null;
+
   const goTo = (next: number) => {
     movedRef.current = true;
     setShowErrors(false);
@@ -92,9 +103,12 @@ export function BookingWizard({
   };
   // 「次へ」不置灰：点击时校验，不通过就显示错误并聚焦第一个有问题的输入
   const next = () => {
-    if (step === 3 && areaMissing) {
+    if (step === 3 && (areaMissing || venueIssue)) {
       setShowErrors(true);
-      areaRef.current?.focus();
+      if (areaMissing) areaRef.current?.focus();
+      else if (venueIssue?.field === "kind") venueKindRef.current?.focus();
+      else if (venueIssue?.field === "name") venueNameRef.current?.focus();
+      else venueAddressRef.current?.focus();
       return;
     }
     if (step === 4 && !phoneOk) {
@@ -281,6 +295,44 @@ export function BookingWizard({
               )}
             </label>
           )}
+          {ctx.dispatchAreas && (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-bold">{t.venue}</legend>
+              {(["hotel", "home", "other"] as const).map((kind) => (
+                <label key={kind} className={choice}>
+                  <span>
+                    <input type="radio" name="venue-kind" className="mr-3 accent-accent"
+                      ref={kind === "hotel" ? venueKindRef : undefined}
+                      aria-describedby={showErrors && venueIssue?.field === "kind" ? "venue-err" : undefined}
+                      checked={venue?.kind === kind}
+                      onChange={() => setSel((s) => ({
+                        ...s, venue: { name: s.venue?.name ?? "", address: s.venue?.address ?? "", kind },
+                      }))} />
+                    {t.venueKinds[kind]}
+                  </span>
+                </label>
+              ))}
+              {venue && (
+                <>
+                  <label className="block text-sm font-bold">
+                    {t.venueName}
+                    <input ref={venueNameRef} className="g-field font-normal" maxLength={200}
+                      required={venue.kind === "hotel"} value={venue.name}
+                      aria-describedby={showErrors && venueIssue?.field === "name" ? "venue-err" : undefined}
+                      onChange={(e) => setSel({ ...sel, venue: { ...venue, name: e.target.value } })} />
+                  </label>
+                  <label className="block text-sm font-bold">
+                    {t.venueAddress}
+                    <input ref={venueAddressRef} className="g-field font-normal" maxLength={300}
+                      required={venue.kind !== "hotel"} value={venue.address}
+                      aria-describedby={showErrors && venueIssue?.field === "address" ? "venue-err" : undefined}
+                      onChange={(e) => setSel({ ...sel, venue: { ...venue, address: e.target.value } })} />
+                  </label>
+                </>
+              )}
+              {showErrors && venueIssue && <p id="venue-err" role="alert" className="text-xs font-bold text-[#b42318]">{venueIssue.message}</p>}
+            </fieldset>
+          )}
           {Object.keys(ctx.partyRates).length > 1 && (
             <label className="block text-sm font-bold">
               人数
@@ -409,7 +461,7 @@ export function BookingWizard({
         <section className="space-y-4 text-sm">
           <h2 ref={headingRef} tabIndex={-1} className="g-h2 mb-0 outline-none">{t.step5}</h2>
           <dl className="g-dl">
-            <dt>{t.when}</dt>
+            <dt>{ctx.dispatchAreas ? t.arrivalWhen : t.when}</dt>
             <dd>
               {when}（{t.minutes(course.minutes + sel.extensionMinutes)}）
             </dd>
@@ -422,6 +474,12 @@ export function BookingWizard({
               <>
                 <dt>{t.areaShort}</dt>
                 <dd>{ctx.dispatchAreas.find((a) => a.id === sel.dispatchAreaId)?.name ?? "-"}</dd>
+              </>
+            )}
+            {ctx.dispatchAreas && venue && (
+              <>
+                <dt>{t.venue}</dt>
+                <dd>{[t.venueKinds[venue.kind], venue.name.trim(), venue.address.trim()].filter(Boolean).join(" ／ ")}</dd>
               </>
             )}
             <dt>{t.phone}</dt>
