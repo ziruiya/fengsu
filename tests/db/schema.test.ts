@@ -136,11 +136,11 @@ d("数据库约束", () => {
   });
 
   it("店舗型必须有公开地址；切换为無店舗型只改 business_type", async () => {
+    await query("UPDATE shops SET business_type = 'store' WHERE slug = 'gifu'");
     await expect(
       query("UPDATE shops SET public_address = NULL WHERE slug = 'gifu'"),
     ).rejects.toMatchObject({ code: "23514" });
     await query("UPDATE shops SET business_type = 'dispatch' WHERE slug = 'gifu'");
-    await query("UPDATE shops SET business_type = 'store' WHERE slug = 'gifu'");
   });
 
   it("年龄 18 岁未满拒绝", async () => {

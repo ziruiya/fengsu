@@ -46,12 +46,14 @@ d("客人端预约与查询", () => {
        s.homeShopOf[cast] === shop ? null : manager(s.homeShopOf[cast])],
     );
   let courses: Record<string, string> = {};
+  let areas: Record<string, string> = {};
   const sel = (shop: string, minutes: number, over: Partial<Selection> = {}): Selection => ({
     courseId: courses[`${shop}:${minutes}`],
     extensionMinutes: 0,
     nomination: "main",
     optionIds: [],
-    dispatchAreaId: null,
+    dispatchAreaId: areas[shop],
+    venue: { kind: "hotel", name: "架空ホテル", address: "" },
     firstVisit: false,
     ...over,
   });
@@ -83,6 +85,10 @@ d("客人端预约与查询", () => {
       "SELECT s.slug, c.minutes, c.id FROM courses c JOIN shops s ON s.id = c.shop_id",
     );
     courses = Object.fromEntries(rows.map((r) => [`${r.slug}:${r.minutes}`, r.id]));
+    const firstAreas = await sql<{ slug: string; id: string }>(
+      "SELECT DISTINCT ON (s.slug) s.slug, a.id FROM shops s JOIN shop_dispatch_areas a ON a.shop_id = s.id ORDER BY s.slug, a.sort",
+    );
+    areas = Object.fromEntries(firstAreas.map((r) => [r.slug, r.id]));
   });
   afterAll(async () => {
     await pool?.end();
@@ -167,29 +173,24 @@ d("客人端预约与查询", () => {
   it("無店舗型：エリア未选时预览照样出合计（向导能前进），下单必须选エリア", async () => {
     const date = nextDate();
     await addShift("komaki", "mio", date, "12:00", "16:00");
-    await sql(`UPDATE shops SET business_type = 'dispatch' WHERE slug = 'komaki'`);
-    try {
-      const r = ref("komaki", "mio", date, "13:00"); // 留出派遣往返缓冲
-      const noArea = await previewBooking(r, sel("komaki", 60));
-      expect(noArea).toMatchObject({ ok: true });
-      const miss = await submitBooking(r, sel("komaki", 60), contact(), randomUUID());
-      expect(miss).toEqual({ ok: false, message: guestMessages.ja.errors.chooseArea });
-      const [area] = await sql<{ id: string }>(`SELECT id FROM shop_dispatch_areas WHERE shop_id = $1 ORDER BY sort LIMIT 1`, [s.shopIds.komaki]);
-      const withArea = await previewBooking(r, sel("komaki", 60, { dispatchAreaId: area.id }));
-      expect(withArea.ok).toBe(true);
-      const done = await submitBooking(r, sel("komaki", 60, { dispatchAreaId: area.id }), contact(), randomUUID());
-      expect(done.ok ? "ok" : done.message).toBe("ok");
-      if (!done.ok) throw new Error("unreachable");
-      // 派遣エリア要落到预约上（内核按它加往返缓冲）
-      const [row] = await sql<{ dispatch_area_id: string }>(`SELECT dispatch_area_id FROM bookings WHERE booking_no = $1`, [
-        Number(done.bookingRef.split("-")[0]),
-      ]);
-      expect(row.dispatch_area_id).toBe(area.id);
-      const found = await lookupBooking({ kind: "token", token: done.guestToken! });
-      expect(found.ok && found.view.areaName).toBeTruthy();
-    } finally {
-      await sql(`UPDATE shops SET business_type = 'store' WHERE slug = 'komaki'`);
-    }
+    const r = ref("komaki", "mio", date, "13:00"); // 留出派遣往返缓冲
+    const noArea = await previewBooking(r, sel("komaki", 60, { dispatchAreaId: null }));
+    expect(noArea).toMatchObject({ ok: true });
+    const miss = await submitBooking(r, sel("komaki", 60, { dispatchAreaId: null }), contact(), randomUUID());
+    expect(miss).toEqual({ ok: false, message: guestMessages.ja.errors.chooseArea });
+    const [area] = await sql<{ id: string }>(`SELECT id FROM shop_dispatch_areas WHERE shop_id = $1 ORDER BY sort LIMIT 1`, [s.shopIds.komaki]);
+    const withArea = await previewBooking(r, sel("komaki", 60, { dispatchAreaId: area.id }));
+    expect(withArea.ok).toBe(true);
+    const done = await submitBooking(r, sel("komaki", 60, { dispatchAreaId: area.id }), contact(), randomUUID());
+    expect(done.ok ? "ok" : done.message).toBe("ok");
+    if (!done.ok) throw new Error("unreachable");
+    // 派遣エリア要落到预约上（内核按它加往返缓冲）
+    const [row] = await sql<{ dispatch_area_id: string }>(`SELECT dispatch_area_id FROM bookings WHERE booking_no = $1`, [
+      Number(done.bookingRef.split("-")[0]),
+    ]);
+    expect(row.dispatch_area_id).toBe(area.id);
+    const found = await lookupBooking({ kind: "token", token: done.guestToken! });
+    expect(found.ok && found.view.areaName).toBeTruthy();
   });
 
   it("フリー：系统在能接这一格的女孩里自动分配；指名と組み合わせ不可", async () => {
@@ -314,6 +315,7 @@ d("客人端预约与查询", () => {
   });
 
   it("駅着陆页：聚合关联的公开店铺（店舗型给徒歩分）；无公开店铺或業種组合不存在则不生成", async () => {
+    await sql(`UPDATE shops SET business_type = 'store' WHERE slug IN ('komaki', 'nagoya')`);
     const p = await getStationPage("kasugai-test", null);
     expect(p?.shops.map((x) => [x.slug, x.walkMinutes])).toEqual([
       ["komaki", 15],
@@ -339,7 +341,7 @@ d("客人端预约与查询", () => {
     expect((await listStationPaths()).map((x) => x.path)).not.toContain("/station/inuyama-test");
     await sql(`UPDATE shops SET business_type = 'dispatch' WHERE slug = 'nagoya'`);
     expect((await getStationPage("kasugai-test", null))?.shops.find((x) => x.slug === "nagoya")?.walkMinutes).toBeNull();
-    await sql(`UPDATE shops SET business_type = 'store' WHERE slug = 'nagoya'`);
+    await sql(`UPDATE shops SET business_type = 'dispatch' WHERE slug = 'komaki'`);
     await sql(`UPDATE shops SET is_public = false WHERE slug = 'gifu'`);
     expect(await getStationPage("gifu-test", null)).toBeNull();
     expect((await listStationPaths()).map((x) => x.path)).not.toContain("/station/gifu-test");

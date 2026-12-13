@@ -274,7 +274,13 @@ d("管理端", () => {
     await scheduleShift("nagoya", "nana", date, "18:00", "26:00");
     const dr = draft("nagoya", "nana", date, "19:00");
     const q = await previewQuote(pool, s.shopIds.nagoya, dr);
-    const base = { ...dr, channel: "phone" as const, phone: "07012345678", customerName: "テスト", note: null, readback: ALL_READBACK };
+    const base = {
+      ...dr, channel: "phone" as const, phone: "07012345678", customerName: "テスト", note: null,
+      readback: ALL_READBACK, venue: { kind: "hotel" as const, name: "架空ホテル" },
+    };
+    await expect(createPhoneOrder(users["nagoya.staff"], scopes.nagoya, {
+      ...base, venue: null, expectedTotalYen: q.totalYen,
+    })).rejects.toMatchObject({ detail: { code: "invalid", reason: "chooseVenue" } });
     await expectAdminError(createPhoneOrder(users["nagoya.staff"], scopes.nagoya, { ...base, expectedTotalYen: q.totalYen - 1 }), "invalid");
     await expectAdminError(
       createPhoneOrder(users["nagoya.staff"], scopes.nagoya, { ...base, expectedTotalYen: q.totalYen, readback: { ...ALL_READBACK, total: false } }),
@@ -285,6 +291,7 @@ d("管理端", () => {
     const b = (await getBookingDetail(users["nagoya.staff"], scopes.nagoya, r.bookingId))!;
     expect(b.status).toBe("confirmed");
     expect(b.channel).toBe("phone");
+    expect(b).toMatchObject({ venueKind: "hotel", venueName: base.venue.name, venueAddress: null });
     // 同一时段再入一单 → slot_taken（与网页共用排他约束）
     await expectAdminError(
       createPhoneOrder(users["nagoya.staff"], scopes.nagoya, { ...base, expectedTotalYen: q.totalYen }),
@@ -339,6 +346,7 @@ d("管理端", () => {
     const q = await previewQuote(pool, s.shopIds.nagoya, dr);
     const u = users["nagoya.staff"];
     const r = await createPhoneOrder(u, scopes.nagoya, {
+      venue: { kind: "hotel", name: "架空ホテル" },
       ...dr,
       channel: "walk_in",
       phone: "07099998888",
@@ -419,6 +427,7 @@ d("管理端", () => {
       const dr = draft("nagoya", cast, date, from);
       const q = await previewQuote(pool, s.shopIds.nagoya, dr);
       const r = await createPhoneOrder(u, scopes.nagoya, {
+        venue: { kind: "hotel", name: "架空ホテル" },
         ...dr,
         channel: "phone",
         phone: "07011110000",
@@ -472,6 +481,7 @@ d("管理端", () => {
       const dr = draft("gifu", "kaede", date, from);
       const q = await previewQuote(pool, s.shopIds.gifu, dr);
       return createPhoneOrder(u, scopes.gifu, {
+        venue: { kind: "hotel", name: "架空ホテル" },
         ...dr,
         channel: "phone",
         phone: "07022223333",

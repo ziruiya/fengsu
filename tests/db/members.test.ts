@@ -52,8 +52,11 @@ d("会员与积分", () => {
     );
     const [{ id: courseId }] = await query<{ id: string }>("SELECT id FROM courses WHERE shop_id = $1 AND minutes = 60", [shopId]);
     const ref: DraftRef = { shopSlug: shop, cast: seed.castIds[cast], start: at(date, "13:00").toISOString() };
+    const [{ id: dispatchAreaId }] = await query<{ id: string }>(
+      "SELECT id FROM shop_dispatch_areas WHERE shop_id = $1 ORDER BY sort LIMIT 1", [shopId],
+    );
     const selection: Selection = {
-      courseId, extensionMinutes: 0, nomination: "main", optionIds: [], dispatchAreaId: null, firstVisit: false,
+      courseId, extensionMinutes: 0, nomination: "main", optionIds: [], dispatchAreaId, venue: { kind: "hotel", name: "架空ホテル", address: "" }, firstVisit: false,
     };
     return { ref, selection, staff, shopId, endsAt: at(date, "14:00") };
   }

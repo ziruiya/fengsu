@@ -75,10 +75,12 @@ d("管理端・主数据录入", () => {
   }
 
   it("店铺资料：本店店长可改，别店店长/店员/经理不可；改业态为無店舗型不要地址，店舗型必须有地址", async () => {
-    const p = await profileOf("komaki");
+    const original = await profileOf("komaki");
+    const p = { ...original, business_type: "store" as const };
     expect(await code(updateShopProfile(u["nagoya.manager"], s.shopIds.komaki, p))).toBe("forbidden");
     expect(await code(updateShopProfile(u["komaki.staff"], s.shopIds.komaki, p))).toBe("forbidden");
     expect(await code(updateShopProfile(u.finance, s.shopIds.komaki, p))).toBe("forbidden");
+    expect(await code(updateShopProfile(u.hq, s.shopIds.komaki, p))).toBe("ok");
     expect(await code(updateShopProfile(u["komaki.manager"], s.shopIds.komaki, { ...p, public_address: null }))).toBe(
       "invalid.address_required",
     );
@@ -98,8 +100,7 @@ d("管理端・主数据录入", () => {
     const a = await lastAudit("master.shop_update");
     expect(a.actor_user_id).toBe(u["komaki.manager"].id);
     expect(a.detail.business_type).toEqual(["store", "dispatch"]);
-    // 改回店舗型（其他测试用）
-    await updateShopProfile(u.hq, s.shopIds.komaki, p);
+    await updateShopProfile(u.hq, s.shopIds.komaki, original);
   });
 
   it("营业时间：必须在切换时刻起 24h 内；slug 只有本部能改", async () => {

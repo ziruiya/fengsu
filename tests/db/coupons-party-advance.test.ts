@@ -38,9 +38,12 @@ db("§7.2–7.3、§11 二期优惠券、人数倍率和先行预约", () => {
   async function fixture(cast = "sakura", date = dateAt(day++)) {
     const castId = seed.castIds[cast];
     await shift(castId, date);
-    const input: QuoteInput = { startAt: at(date, 13), courseId, castId, nomination: "main" };
+    const [{ id: dispatchAreaId }] = await query<{ id: string }>(
+      "SELECT id FROM shop_dispatch_areas WHERE shop_id = $1 ORDER BY sort LIMIT 1", [shopId],
+    );
+    const input: QuoteInput = { startAt: at(date, 13), courseId, castId, nomination: "main", dispatchAreaId };
     const selection: Selection = {
-      courseId, nomination: "main", extensionMinutes: 0, optionIds: [], dispatchAreaId: null, firstVisit: false,
+      courseId, nomination: "main", extensionMinutes: 0, optionIds: [], dispatchAreaId, venue: { kind: "hotel", name: "架空ホテル", address: "" }, firstVisit: false,
     };
     return { input, castId, date, ref: { shopSlug: "komaki", cast: castId, start: input.startAt.toISOString() }, selection };
   }
@@ -70,6 +73,7 @@ db("§7.2–7.3、§11 二期优惠券、人数倍率和先行预约", () => {
       return createHold(c, {
         shopId, castId: f.castId, startsAt: f.input.startAt, endsAt: at(f.date, 14),
         priceQuoteId: quoteId, channel: "web", phone: contact.phone,
+        dispatchAreaId: f.input.dispatchAreaId ?? null,
       });
     });
   }

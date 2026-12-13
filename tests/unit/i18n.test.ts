@@ -72,7 +72,7 @@ describe("词典完整性", () => {
     for (const [k, v] of zh) {
       const text = typeof v === "function" ? String((v as (...a: unknown[]) => string)(1, true, "x", true)) : String(v);
       expect(text, k).not.toBe("");
-      expect(text, k).not.toMatch(/[぀-ゟ゠-ヿ]/);
+      expect(text.replaceAll("・", ""), k).not.toMatch(/[぀-ゟ゠-ヿ]/);
     }
   });
 });

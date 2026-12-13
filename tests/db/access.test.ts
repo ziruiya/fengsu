@@ -117,6 +117,7 @@ d("角色与店铺隔离", () => {
   });
 
   it("业态开关：無店舗型前台不输出地址、改显示派遣エリア；切回即恢复", async () => {
+    await query("UPDATE shops SET business_type = 'store' WHERE slug = 'nagoya'");
     const before = (await getPublicShopBySlug("nagoya"))!;
     expect(before.location.mode).toBe("address");
     await query("UPDATE shops SET business_type = 'dispatch' WHERE slug = 'nagoya'");
@@ -124,6 +125,8 @@ d("角色与店铺隔离", () => {
     expect(after.location).toEqual({ mode: "dispatch", areas: ["名古屋市中区", "名古屋市中村区", "名古屋市東区"] });
     expect(JSON.stringify(after)).not.toContain("架空の住所");
     await query("UPDATE shops SET business_type = 'store' WHERE slug = 'nagoya'");
+    expect((await getPublicShopBySlug("nagoya"))?.location.mode).toBe("address");
+    await query("UPDATE shops SET business_type = 'dispatch' WHERE slug = 'nagoya'");
   });
 
   it("首页店铺列表：三店、今日出勤人数 > 0、无内部字段", async () => {

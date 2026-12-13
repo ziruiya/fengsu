@@ -89,6 +89,7 @@ d("收款汇总与バック明细", () => {
     };
     const q = await previewQuote(pool, s.shopIds[shop], dr);
     const r = await createPhoneOrder(u, scopes[shop], {
+      venue: { kind: "hotel", name: "架空ホテル" },
       ...dr,
       channel: "phone",
       phone: "07011110000",

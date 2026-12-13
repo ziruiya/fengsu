@@ -54,13 +54,16 @@ suite("口コミ双审与取消候补", () => {
     const [{ id: courseId, minutes }] = await query<{ id: string; minutes: number }>(
       "SELECT id, minutes FROM courses WHERE shop_id = $1 ORDER BY minutes LIMIT 1", [shopId],
     );
-    return { slug, shopId, staff, castId, start: at(13), end: new Date(+at(13) + minutes * 60_000), later: at(16), laterEnd: new Date(+at(16) + minutes * 60_000), courseId };
+    const [{ id: dispatchAreaId }] = await query<{ id: string }>(
+      "SELECT id FROM shop_dispatch_areas WHERE shop_id = $1 ORDER BY sort LIMIT 1", [shopId],
+    );
+    return { slug, shopId, staff, castId, dispatchAreaId, start: at(13), end: new Date(+at(13) + minutes * 60_000), later: at(16), laterEnd: new Date(+at(16) + minutes * 60_000), courseId };
   }
 
   async function book(ctx: Awaited<ReturnType<typeof fixture>>, bookingPhone = phone) {
     const result = await submitBooking(
       { shopSlug: ctx.slug, cast: ctx.castId, start: ctx.start.toISOString() },
-      { courseId: ctx.courseId, extensionMinutes: 0, nomination: "main", optionIds: [], dispatchAreaId: null, firstVisit: false },
+      { courseId: ctx.courseId, extensionMinutes: 0, nomination: "main", optionIds: [], dispatchAreaId: ctx.dispatchAreaId, venue: { kind: "hotel", name: "架空ホテル", address: "" }, firstVisit: false },
       { phone: bookingPhone, name: null, note: null }, randomUUID(),
     );
     if (!result.ok) throw new Error(result.message);
@@ -199,6 +202,7 @@ suite("口コミ双审与取消候补", () => {
       await kernel.setActor(c, { id: ctx.staff, role: "staff", source: "phone" });
       const quote = await createPriceQuote(c, ctx.shopId, {
         startAt: ctx.later, courseId: ctx.courseId, nomination: "main", castId: ctx.castId,
+        dispatchAreaId: ctx.dispatchAreaId,
       });
       await kernel.reschedule(c, id, { castId: ctx.castId, startsAt: ctx.later, endsAt: ctx.laterEnd, priceQuoteId: quote.id, customerConsented: true });
     });
