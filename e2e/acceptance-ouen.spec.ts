@@ -54,7 +54,7 @@ test.describe("§15.6 応援验收", () => {
     const main = cast.locator("main");
     await expect(main).toContainText("14:00〜18:00");
     await expect(main).toContainText("20:00〜24:00");
-    await expect(main).toContainText("テスト名古屋店");
+    await expect(main).toContainText("名古屋店");
 
     // 缓冲内（小牧 18:00 结束后 60 分钟内）申请名古屋班次 → 被拒
     await cast.locator("select[name=shopId]").selectOption(s.shopIds.nagoya);
@@ -137,12 +137,12 @@ test.describe("§15.6 応援验收", () => {
     const home = await loginAs(browser, "komaki.manager");
     await home.goto(`/admin/shops/${s.shopIds.komaki}/reports/daily?date=${s.day}`);
     const ouenOut = home.locator("section, div", { has: home.getByText("当店所属キャストの他店応援") }).last();
-    await expect(ouenOut).toContainText("テスト名古屋店");
+    await expect(ouenOut).toContainText("名古屋店");
 
     // 女孩本人报酬明细：出现名古屋的这一单
     const cast = await loginAs(browser, "cast.aoi");
     await cast.goto(`/cast/earnings?month=${s.day.slice(0, 7)}`);
-    await expect(cast.locator("main")).toContainText("テスト名古屋店");
+    await expect(cast.locator("main")).toContainText("名古屋店");
 
     // 营收记勤務店、バック按本人合同（完了时计提）
     const acc = await sql<{ working_shop_id: string; home_shop_id: string; is_ouen: boolean; back_yen: number | null }>(

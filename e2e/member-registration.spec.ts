@@ -22,20 +22,22 @@ test("公开入口、条款与分步注册可用，注册后显示零积分和�
   }
   await page.getByRole("button", { name: "同意して登録へ進む" }).click();
   await expect(currentStep).toHaveText("電話番号");
+  // ページ内には会員ログインのフォームも同居する（電話番号・パスワード欄が重複）ため、登録フォームに絞る
+  const regForm = page.locator("form", { has: page.getByRole("button", { name: "次へ" }) });
   await expect(page.getByText("パスワード方式で登録します。")).toBeVisible();
-  await page.getByLabel("電話番号").fill("09070005678");
+  await regForm.getByLabel("電話番号").fill("09070005678");
   await page.getByRole("button", { name: "次へ" }).click();
   await expect(currentStep).toHaveText("基本情報");
-  await page.getByLabel("パスワード").fill("member-test-password");
-  await page.getByLabel("お名前").fill("テスト会員");
+  await regForm.getByLabel("パスワード").fill("member-test-password");
+  await regForm.getByLabel("お名前").fill("テスト会員");
   await page.getByRole("button", { name: "次へ" }).click();
   await expect(currentStep).toHaveText("確認画面");
   await expect(page.getByText("••••••••")).toBeVisible();
   await expect(page.getByText("member-test-password")).toHaveCount(0);
   await page.getByRole("button", { name: "電話番号に戻る" }).click();
-  await expect(page.getByLabel("電話番号")).toHaveValue("09070005678");
+  await expect(regForm.getByLabel("電話番号")).toHaveValue("09070005678");
   await page.getByRole("button", { name: "次へ" }).click();
-  await expect(page.getByLabel("お名前")).toHaveValue("テスト会員");
+  await expect(regForm.getByLabel("お名前")).toHaveValue("テスト会員");
   await page.getByRole("button", { name: "次へ" }).click();
   expect(await sql("SELECT id FROM members WHERE phone = $1", ["09070005678"])).toEqual([]);
   await page.getByRole("button", { name: "登録する", exact: true }).click();
@@ -52,9 +54,10 @@ test("SMS 必須の法人では電話番号の段階で登録を止める", asyn
     await page.goto("/member/register");
     await enterSite(page);
     await page.getByRole("button", { name: "同意して登録へ進む" }).click();
-    await expect(page.getByRole("alert")).toHaveText("現在このチェーンではSMS認証を利用できないため、会員登録を受け付けていません。");
+    await expect(page.locator("main").getByRole("alert").first()).toHaveText("現在このチェーンではSMS認証を利用できないため、会員登録を受け付けていません。");
     await expect(page.getByRole("button", { name: "次へ" })).toBeDisabled();
-    await expect(page.getByLabel("パスワード")).toHaveCount(0);
+    const regForm = page.locator("form", { has: page.getByRole("button", { name: "次へ" }) });
+    await expect(regForm.getByLabel("パスワード")).toHaveCount(0);
   } finally {
     await sql("DELETE FROM corporation_member_settings WHERE corporation_id = $1", [corporationId]);
   }

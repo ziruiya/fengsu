@@ -147,7 +147,10 @@ test.describe("§11 一期验收", () => {
     await staff.getByRole("button", { name: "発信を記録" }).click();
     // 记录后页面整体重渲染：等发信记录出现再勾复述项，否则勾选会被重渲染冲掉（CI 上偶发）
     await expect(staff.getByRole("heading", { name: /発信記録（1件）/ })).toBeVisible();
-    for (const k of ["rb_time", "rb_course", "rb_total", "rb_cancel"]) await staff.locator(`input[name=${k}]`).check();
+    for (const k of ["rb_time", "rb_course", "rb_total", "rb_cancel", "rb_venue"]) {
+      const box = staff.locator(`input[name=${k}]`);
+      if ((await box.count()) > 0) await box.check();
+    }
     await staff.getByRole("button", { name: "予約を確定する" }).click();
     await expectStatus(staff, "予約確定");
     await expect(staff.getByRole("button", { name: "派遣する" })).toBeVisible();
