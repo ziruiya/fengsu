@@ -160,17 +160,40 @@ export async function preparePhoneOrder(
   const form = page.locator("form", { has: page.getByRole("button", { name: "予約確定として登録" }) });
   await form.locator("input[name=phone]").fill(opts.phone ?? "09000005678");
   await form.locator("input[name=customerName]").fill(opts.customerName ?? "E2E電話客");
-  for (const k of ["rb_time", "rb_course", "rb_total", "rb_cancel"]) await form.locator(`input[name=${k}]`).check();
+  // 無店舗型（dispatch）の店は派遣先が必須：ホテルを選んでホテル名を入れる
+  const venueKind = form.locator("select[name=venueKind]");
+  if ((await venueKind.count()) > 0) {
+    await venueKind.selectOption("hotel");
+    await form.locator("input[name=venueName]").fill("E2Eテストホテル");
+  }
+  for (const k of ["rb_time", "rb_course", "rb_total", "rb_cancel", "rb_venue"]) {
+    const box = form.locator(`input[name=${k}]`);
+    if ((await box.count()) > 0) await box.check();
+  }
 }
 
 export async function submitPhoneOrder(page: Page): Promise<{ ok: boolean; bookingId?: string; message: string }> {
   await page.getByRole("button", { name: "予約確定として登録" }).click();
-  await page.waitForLoadState("networkidle");
+  // サーバーアクション＋クライアント遷移の完了を待つ（networkidle だけだと遷移前に読んで
+  // 「成功したのに ok=false・message 空」になる）。成功＝単据 URL、失敗＝main 内の alert 文言。
+  await expect
+    .poll(
+      async () => {
+        if (/\/bookings\/[0-9a-f-]{36}(?:\?|$)/.test(page.url())) return true;
+        // textContent は要素が無いと待ち続けるので、count で存在を確認してから読む
+        const alerts = page.locator("main").getByRole("alert");
+        if ((await alerts.count()) === 0) return false;
+        const t = await alerts.first().textContent({ timeout: 1000 }).catch(() => null);
+        return !!t?.trim();
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   const m = /\/bookings\/([0-9a-f-]{36})(?:\?|$)/.exec(page.url());
   if (m) {
     return { ok: true, bookingId: m[1], message: (await page.getByRole("status").first().textContent()) ?? "" };
   }
-  return { ok: false, message: (await page.getByRole("alert").first().textContent()) ?? "" };
+  return { ok: false, message: (await page.locator("main").getByRole("alert").first().textContent()) ?? "" };
 }
 
 export async function shopSlug(shop: string): Promise<string> {
@@ -203,14 +226,22 @@ export async function guestReserveToConfirm(
   await expect(total).not.toHaveText("-");
   await next.click(); // ②→③
   await expect(page.getByRole("heading", { name: /3\. 指名/ })).toBeVisible();
+  const area = page.locator("select[required]").filter({ has: page.locator("option[value='']") });
   if (opts.dispatchArea) {
     // 無店舗型：派遣エリア必选——不选就停在③并提示
     await next.click();
     await expect(page.locator("#area-err")).toHaveText("派遣エリアを選択してください。");
     await expect(page.getByRole("heading", { name: /3\. 指名/ })).toBeVisible();
-    const area = page.locator("select[required]").filter({ has: page.locator("option[value='']") });
-    await area.selectOption({ index: 1 });
+  }
+  if ((await area.count()) > 0) {
+    // 無店舗型の店：派遣エリア＋派遣先（ホテル名まで）が必須。店舗型の店にはこの欄自体がない
+    if (!(await area.inputValue())) await area.selectOption({ index: 1 });
     await expect(page.locator("#area-err")).toHaveCount(0);
+    const venueKind = page.locator("input[name=venue-kind]").first();
+    if ((await venueKind.count()) > 0) {
+      await venueKind.check();
+      await page.getByLabel("ホテル名・施設名").fill("E2Eテストホテル");
+    }
     await expect(total).not.toHaveText("-");
   }
   await next.click(); // ③→④
@@ -291,7 +322,11 @@ export async function proxyShift(
 ) {
   const s = state();
   await page.goto(shiftsUrl(shop, opts.date ?? s.day));
-  const form = page.locator("form", { has: page.locator("input[name=from]") }).filter({ has: page.locator("select[name=castId]") });
+  // 班表直接編集フォーム（castId＋from/to のみ）と区別するため、代理登録フォーム固有の日付欄で絞る
+  const form = page
+    .locator("form", { has: page.locator("input[name=from]") })
+    .filter({ has: page.locator("select[name=castId]") })
+    .filter({ has: page.locator("input[name=date]") });
   await form.locator("select[name=castId]").selectOption(s.castIds[opts.cast]);
   if (opts.workingShop) await form.locator("select[name=workingShopId]").selectOption(s.shopIds[opts.workingShop]);
   await form.locator("input[name=date]").fill(opts.date ?? s.day);

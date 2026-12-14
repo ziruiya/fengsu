@@ -33,29 +33,36 @@ test.describe("客人端", () => {
     await expect(gate).toBeVisible();
     await expect(gate).toContainText("18歳未満");
     await enterSite(page);
-    await expect(page.getByRole("heading", { name: "店舗一覧" })).toBeVisible();
+    // 首页 h1 是封面标题（旧「店舗一覧」見出しは封面に統合済み；文案は店舗ブランチで差し替え可）
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
     // 未带 cookie 的原始 HTML 同样含店名正文与 18 禁标示
     const html = await (await request.get("/")).text();
-    for (const name of ["テスト小牧店", "テスト岐阜店", "テスト名古屋店", "18歳未満"]) expect(html).toContain(name);
+    for (const name of ["小牧店", "岐阜店", "名古屋店", "18歳未満"]) expect(html).toContain(name);
   });
 
   test("首页三店 → 店铺页（出勤・料金・店舗情報）→ 女孩页（按店分段出勤）", async ({ page }) => {
     await page.goto("/");
     await enterSite(page);
-    for (const name of ["テスト小牧店", "テスト岐阜店", "テスト名古屋店"]) {
+    for (const name of ["小牧店", "岐阜店", "名古屋店"]) {
       await expect(page.getByRole("link", { name })).toBeVisible();
     }
-    await page.getByRole("link", { name: "テスト名古屋店" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("テスト名古屋店");
+    // 封面の店名リンクは首页内の各店セクションへのアンカー。セクションから店舗ページへ進む
+    await page.getByRole("link", { name: "名古屋店", exact: true }).click();
+    const nagoyaSection = page.locator("section[aria-label='名古屋店']");
+    await expect(nagoyaSection).toBeVisible();
+    await nagoyaSection.getByRole("link", { name: /店舗ページへ/ }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("名古屋店");
     for (const h of [/出勤/, /料金/, /店舗情報/]) await expect(page.getByRole("heading", { name: h }).first()).toBeVisible();
-    await expect(page.locator("main")).toContainText("住所");
+    // 名古屋店は無店舗型（dispatch）：住所は出さず派遣エリアを表示する
+    await expect(page.locator("main")).toContainText("派遣エリア");
+    await expect(page.locator("main")).not.toContainText("住所");
 
     // 跨店女孩：个人页全连锁一个，出勤按店铺分段
     await page.goto(`/girl/${state().castIds.aoi}`);
     const schedule = page.locator("section", { has: page.getByRole("heading", { name: /出勤予定/ }) });
-    await expect(schedule).toContainText("テスト小牧店");
-    await expect(schedule).toContainText("テスト名古屋店");
+    await expect(schedule).toContainText("小牧店");
+    await expect(schedule).toContainText("名古屋店");
   });
 
   test("业态开关：岐阜店切到無店舗型 → 不显示住所、改显示派遣エリア；切回恢复", async ({ page }) => {
@@ -93,10 +100,10 @@ test.describe("客人端", () => {
     await enterSite(other);
     await other.locator("input[name=ref]").fill(r.bookingRef!);
     await other.locator("input[name=last4]").fill(phone.slice(-4));
-    await other.getByRole("button", { name: "照会する" }).click();
+    await other.locator("form", { has: other.locator("input[name=ref]") }).getByRole("button", { name: "照会する" }).click();
     const cancel = other.getByRole("button", { name: "このご予約をキャンセルする" });
     await expect(cancel).toBeVisible();
-    await expect(other.locator("main")).toContainText("テスト名古屋店");
+    await expect(other.locator("main")).toContainText("名古屋店");
     await cancel.click();
     await expect(other.getByRole("status")).toContainText("キャンセルしました。");
     expect((await bookingByRef(r.bookingRef!)).status).toBe("cancelled_by_customer");
@@ -105,8 +112,8 @@ test.describe("客人端", () => {
     await other.goto("/reservation");
     await other.locator("input[name=ref]").fill(r.bookingRef!);
     await other.locator("input[name=last4]").fill("0000");
-    await other.getByRole("button", { name: "照会する" }).click();
-    await expect(other.getByRole("alert")).toBeVisible();
+    await other.locator("form", { has: other.locator("input[name=ref]") }).getByRole("button", { name: "照会する" }).click();
+    await expect(other.locator("main").getByRole("alert").first()).toBeVisible();
     await other.close();
   });
 
@@ -208,7 +215,7 @@ test.describe("管理端", () => {
       // 鉴权在 Suspense 内，流式渲染下 HTTP 状态为 200，正文是 404 页（与台账/单据页同一做法）
       await mgr.goto(`/admin/shops/${s.nagoya}/${sub}`);
       await expect(mgr.locator("body"), `他店 ${sub}`).toContainText("404");
-      await expect(mgr.locator("body"), `他店 ${sub}`).not.toContainText("テスト名古屋店");
+      await expect(mgr.locator("body"), `他店 ${sub}`).not.toContainText("名古屋店");
     }
     const staff = await loginAs(browser, "komaki.staff");
     await staff.goto(`/admin/shops/${s.komaki}/review`);
