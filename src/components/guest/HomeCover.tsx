@@ -31,7 +31,14 @@ export function HomeCover({
             alt=""
             className="h-11 w-11 shrink-0 rounded-full object-cover"
           />
-          <h1 className="g-hero-title text-[34px] leading-[42px]">{t.coverTitle}</h1>
+          {shops.length === 1 ? (
+            <div>
+              <h1 className="g-hero-title text-[26px] leading-[36px]">{t.coverH1(shops[0].name)}</h1>
+              <p className="mt-2 text-[15px] leading-[24px] opacity-90">{t.coverTitle}</p>
+            </div>
+          ) : (
+            <h1 className="g-hero-title text-[34px] leading-[42px]">{t.coverTitle}</h1>
+          )}
         </div>
       </div>
       <nav aria-label={t.shopNavAria} className="flex border-b border-line bg-background">

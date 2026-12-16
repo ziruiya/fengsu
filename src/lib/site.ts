@@ -53,6 +53,40 @@ export function publicMetadata(input: { title: string; description: string; path
   };
 }
 
+/**
+ * BreadcrumbList JSON-LD（SEO 着地批 2026-12-16）：与可见的 Breadcrumbs 组件的项目一一对应。
+ * path 传不带语言前缀的路径，内部按 locale 生成绝对 URL。
+ */
+export function breadcrumbJsonLd(items: { name: string; path: string }[], locale: Locale) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((it, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: it.name,
+      item: absoluteUrl(localizedPath(it.path, locale)),
+    })),
+  };
+}
+
+/**
+ * robots.txt のホスト別出し分け（SEO 着地批 2026-12-16、纯函数・単体テスト対象）。
+ * - SITE_INDEXABLE≠true：全ホスト全 Disallow（现行挙動）。
+ * - indexable かつ リクエストホストが APP_BASE_URL のホストと一致：公開ルール（allow＋PRIVATE_PATHS＋sitemap）。
+ * - indexable でも別ホスト（demo 等）：全 Disallow（重複コンテンツ・誤収録防止）。
+ * hostHeader が無い場合は正本ホストとして扱う（CLI/内部チェック用）。
+ */
+export function buildRobotsTxt(hostHeader: string | null | undefined): string {
+  const denyAll = "User-agent: *\nDisallow: /\n";
+  if (!siteIndexable()) return denyAll;
+  const canonicalHost = baseUrl().host.toLowerCase();
+  const host = hostHeader?.trim().toLowerCase();
+  if (host && host !== canonicalHost) return denyAll;
+  const lines = ["User-agent: *", "Allow: /", ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`), "", `Sitemap: ${absoluteUrl("/sitemap.xml")}`, ""];
+  return lines.join("\n");
+}
+
 /** JSON-LD 序列化：把 < 转义，防止数据里的字符串闭合 script 标签 */
 export function jsonLdString(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");

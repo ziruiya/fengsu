@@ -14,7 +14,7 @@ import { connection } from "next/server";
 import { getShopPriceList } from "@/server/pricing/display";
 import { getPickupCasts, getShopCastCards, shopBySlug } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
-import { shopJsonLd, shopTitleCore } from "@/server/guest/seo";
+import { shopJsonLd } from "@/server/guest/seo";
 import { publicMetadata } from "@/lib/site";
 import { formatBusinessHours } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
@@ -25,15 +25,16 @@ import { ShopHero } from "@/components/guest/shop/ShopHero";
 import { ConceptSection } from "@/components/guest/shop/ConceptSection";
 import { PickupSection } from "@/components/guest/shop/PickupSection";
 import { PriceBill } from "@/components/guest/shop/PriceBill";
-import { homeNavLabel } from "@/server/site-shop";
+import { homeNavLabel, isSingleShopSite } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]">): Promise<Metadata> {
   const locale = await localeOf(params);
   const shop = await shopBySlug((await params).slug, locale);
   if (!shop) return {};
+  const t = guestMessages[locale].shop;
   return publicMetadata({
-    title: shopTitleCore(shop),
-    description: guestMessages[locale].shop.topDescription(shop.prefecture, shop.city, shop.genre, shop.name),
+    title: t.seoTitle(shop.name, shop.city, shop.genre, shop.areaLabel),
+    description: t.seoDescription(shop.city, shop.genre, shop.name, formatBusinessHours(shop.openMinute, shop.closeMinute)),
     path: `/shop/${shop.slug}`,
     locale,
   });
@@ -82,7 +83,7 @@ async function ShopTop({ params, searchParams }: PageProps<"/[lang]/shop/[slug]"
         ]}
       />
       <JsonLd data={shopJsonLd(shop, prices, locale)} />
-      <ShopHero shop={shop} locale={locale} />
+      <ShopHero shop={shop} locale={locale} heading={isSingleShopSite() ? t.seoHeading(shop.city, shop.genre, shop.name) : undefined} />
       <AvailabilityStrip
         todayCount={todays.length}
         standbyCount={todays.filter((c) => c.badge.kind === "next").length}
