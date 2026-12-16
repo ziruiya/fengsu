@@ -15,10 +15,10 @@ import { masterMessages } from "@/i18n/messages/master";
 describe("客人端 URL（日语单语言、无语言前缀）", () => {
   it.each([
     ["/", "/"],
-    ["/shop/komaki", "/shop/komaki"],
+    ["/girls", "/girls"],
     // 旧中文前缀已删除：不再被当作语言段解析（路由层自然 404）
     ["/zh", "/zh"],
-    ["/zh/shop/komaki", "/zh/shop/komaki"],
+    ["/zh/girls", "/zh/girls"],
     ["/zhx/shop", "/zhx/shop"],
   ])("%s → ja %s", (p, path) => {
     expect(splitLocalePath(p)).toEqual({ locale: "ja", path });
@@ -26,8 +26,8 @@ describe("客人端 URL（日语单语言、无语言前缀）", () => {
 
   it("localizedPath 保留 query/hash，不加任何前缀", () => {
     expect(localizedPath("/", "ja")).toBe("/");
-    expect(localizedPath("/shop/komaki?d=2026-12-12#top", "ja")).toBe("/shop/komaki?d=2026-12-12#top");
-    expect(localizedPath("/shop/komaki", "ja")).toBe("/shop/komaki");
+    expect(localizedPath("/girls?d=2026-12-12#top", "ja")).toBe("/girls?d=2026-12-12#top");
+    expect(localizedPath("/girls", "ja")).toBe("/girls");
   });
 
   it("hreflang：canonical 与 x-default 都指日语无前缀 URL，languages 只列日语", () => {

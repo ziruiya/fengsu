@@ -106,7 +106,7 @@ function LandingShopSection({
   return (
     <section aria-label={shop.name} className="space-y-4">
       <h2 className="g-h2">
-        <Link href={href(`/shop/${shop.slug}`)} className="hover:text-accent">
+        <Link href={href(`/`)} className="hover:text-accent">
           {shop.name}
         </Link>
       </h2>
@@ -161,13 +161,13 @@ function LandingShopSection({
         </dd>
       </dl>
       <p className="flex flex-wrap gap-2 text-sm">
-        <Link href={href(`/shop/${shop.slug}/schedule`)} className="inline-flex min-h-11 items-center rounded-full bg-accent px-4 py-2 font-bold text-white hover:opacity-90">
+        <Link href={href(`/schedule`)} className="inline-flex min-h-11 items-center rounded-full bg-accent px-4 py-2 font-bold text-white hover:opacity-90">
           {t.reserve}
         </Link>
-        <Link href={href(`/shop/${shop.slug}`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
+        <Link href={href(`/`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
           {t.shopTop}
         </Link>
-        <Link href={href(`/shop/${shop.slug}/price`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
+        <Link href={href(`/price`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
           {m.shopList.links.price}
         </Link>
       </p>

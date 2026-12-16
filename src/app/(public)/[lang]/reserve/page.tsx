@@ -54,7 +54,7 @@ async function Reserve({ searchParams, locale }: { searchParams: Props["searchPa
         <p className="g-alert">{m.errors.draft[r.error]}</p>
         <p>
           <Link
-            href={localizedPath(ref.shopSlug ? `/shop/${encodeURIComponent(ref.shopSlug)}/schedule` : "/", locale)}
+            href={localizedPath(ref.shopSlug ? "/schedule" : "/", locale)}
             className="g-btn g-btn-primary w-full"
           >
             {m.reserve.backToTimetable}

@@ -40,9 +40,9 @@ export function shopJsonLd(shop: PublicShopView, prices: PriceListView | null, l
   return {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
-    "@id": absoluteUrl(`/shop/${shop.slug}#shop`),
+    "@id": absoluteUrl("/#shop"),
     name: shop.name,
-    url: absoluteUrl(localizedPath(`/shop/${shop.slug}`, locale)),
+    url: absoluteUrl(localizedPath("/", locale)),
     inLanguage: "ja",
     telephone: shop.phone,
     openingHours: `Mo-Su ${clock(shop.openMinute)}-${clock(shop.closeMinute)}`,
@@ -78,7 +78,7 @@ export function shopJsonLd(shop: PublicShopView, prices: PriceListView | null, l
  */
 export function castJsonLd(cast: PublicCastProfile, imageUrl: string | null, locale: Locale = 'ja') {
   const castUrl = absoluteUrl(localizedPath('/girl/' + cast.castId, locale));
-  const shopUrl = absoluteUrl(localizedPath('/shop/' + cast.homeShop.slug, locale));
+  const shopUrl = absoluteUrl(localizedPath('/', locale));
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -95,7 +95,7 @@ export function castJsonLd(cast: PublicCastProfile, imageUrl: string | null, loc
           ...(imageUrl ? { image: imageUrl } : {}),
           worksFor: {
             '@type': 'LocalBusiness',
-            '@id': absoluteUrl('/shop/' + cast.homeShop.slug + '#shop'),
+            '@id': absoluteUrl('/#shop'),
             name: cast.homeShop.name,
             url: shopUrl,
           },
@@ -110,7 +110,7 @@ export function castJsonLd(cast: PublicCastProfile, imageUrl: string | null, loc
         location: {
           '@type': 'Place',
           name: s.shopName,
-          url: absoluteUrl(localizedPath('/shop/' + s.shopSlug, locale)),
+          url: absoluteUrl(localizedPath('/', locale)),
         },
         performer: { '@id': castUrl + '#cast' },
       })),

@@ -57,16 +57,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     LOCALES.map((locale) => [locale, buildCastVideoEntries(sitemapVideos, photoSrc, locale, absoluteUrl)] as const),
   );
   return [
-    ...entry("/", "daily", 1),
     ...areas.flatMap((a) => entry(a.path, "daily", 0.8)),
     ...stations.flatMap((a) => entry(a.path, "daily", 0.7)),
-    ...shops.flatMap((s) => [
-      ...entry(`/shop/${s.slug}`, "hourly", 0.9),
-      ...entry(`/shop/${s.slug}/girls`, "hourly", 0.8),
-      ...entry(`/shop/${s.slug}/schedule`, "hourly", 0.8),
-      ...entry(`/shop/${s.slug}/price`, "weekly", 0.7),
-      ...entry(`/shop/${s.slug}/info`, "weekly", 0.6),
-    ]),
+    // 店铺トップはトップ（/）に統合（単店化 A 档 2026-12-17）：公開店舗があれば根パス 5 件を 1 組だけ出す
+    ...(shops.length > 0
+      ? [
+          ...entry("/", "daily", 1),
+          ...entry("/girls", "hourly", 0.8),
+          ...entry("/schedule", "hourly", 0.8),
+          ...entry("/price", "weekly", 0.7),
+          ...entry("/info", "weekly", 0.6),
+        ]
+      : []),
     ...diaries.flatMap((d) => entry(diaryPath(d.castId, d.id), "weekly", 0.6).map((item) => ({
       ...item,
       lastModified: d.publishedAt,

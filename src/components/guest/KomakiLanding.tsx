@@ -43,7 +43,7 @@ export function KomakiLanding({ shop, locale }: { shop: AreaShopItem; locale: Lo
           {shop.minCourseYen != null ? t.priceBody(commonMessages[locale].yen(shop.minCourseYen)) : m.shop.pricePreparing}
         </p>
         <p className="text-sm">
-          <Link href={href(`/shop/${shop.slug}/price`)} className="g-link">{t.priceLink}</Link>
+          <Link href={href(`/price`)} className="g-link">{t.priceLink}</Link>
         </p>
       </section>
       <section className="space-y-3">

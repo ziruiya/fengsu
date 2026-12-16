@@ -32,12 +32,30 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     ...(process.env.PW_CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH } } : {}),
   },
-  webServer: {
-    command: `npx next start -p ${PORT}`,
-    url: `http://localhost:${PORT}/login`,
-    reuseExistingServer: false,
-    timeout: 60_000,
-    // 照片存本地临时目录（不连 S3），用例生成的是纯色虚构测试图
-    env: { DATABASE_URL: E2E_DATABASE_URL, NODE_ENV: "production", MEDIA_ROOT: "test-results/e2e-media", STORAGE_BUCKET: "", STORAGE_PUBLIC_BUCKET: "" },
-  },
+  webServer: [
+    {
+      command: `npx next start -p ${PORT}`,
+      url: `http://localhost:${PORT}/login`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      // 照片存本地临时目录（不连 S3），用例生成的是纯色虚构测试图
+      // SITE_SHOP_SLUG は空で固定：開発 .env の単店指定を主サーバへ漏らさない（主サーバは多店モード）
+      env: { DATABASE_URL: E2E_DATABASE_URL, NODE_ENV: "production", MEDIA_ROOT: "test-results/e2e-media", STORAGE_BUCKET: "", STORAGE_PUBLIC_BUCKET: "", SITE_SHOP_SLUG: "" },
+    },
+    {
+      // 単店モード（SITE_SHOP_SLUG=komaki）専用サーバ：単店化 A 档の e2e（single-shop.spec.ts）が使う
+      command: `npx next start -p ${PORT + 1}`,
+      url: `http://localhost:${PORT + 1}/login`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: {
+        DATABASE_URL: E2E_DATABASE_URL,
+        NODE_ENV: "production",
+        MEDIA_ROOT: "test-results/e2e-media",
+        STORAGE_BUCKET: "",
+        STORAGE_PUBLIC_BUCKET: "",
+        SITE_SHOP_SLUG: "komaki",
+      },
+    },
+  ],
 });

@@ -28,13 +28,11 @@ const OFF_CELL = "text-muted/70 bg-[#efe9ed]";
  * 点 ◎○△ 进入该时刻可约的女孩列表。
  */
 export function ShopTimetable({
-  slug,
   date,
   slots,
   phone,
   locale,
 }: {
-  slug: string;
   date: string;
   slots: ShopSlotRow[];
   phone: string;
@@ -53,7 +51,7 @@ export function ShopTimetable({
             <li key={s.start.toISOString()} data-mark={s.mark}>
               {bookable ? (
                 <Link
-                  href={localizedPath(`/shop/${slug}/available?start=${encodeURIComponent(s.start.toISOString())}`, locale)}
+                  href={localizedPath(`/available?start=${encodeURIComponent(s.start.toISOString())}`, locale)}
                   className={`${CELL} ${SHOP_CELL[s.mark as "many" | "some" | "few"]} active:scale-95`}
                   rel="nofollow"
                 >
@@ -104,7 +102,7 @@ export function CastTimetable({
       {segments.map((seg) => (
         <section key={seg.shop.id + seg.shiftFrom.toISOString()} data-segment-shop={seg.shop.slug}>
           <h3 className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold">
-            <Link href={localizedPath(`/shop/${seg.shop.slug}`, locale)} className="g-link">
+            <Link href={localizedPath("/", locale)} className="g-link">
               {seg.shop.name}
             </Link>
             {seg.shop.isOuen && <OuenBadge locale={locale} />}

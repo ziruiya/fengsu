@@ -184,14 +184,13 @@ const campaignDate = new Intl.DateTimeFormat("ja-JP", {
   month: "numeric", day: "numeric", timeZone: "Asia/Tokyo",
 });
 
-export function CampaignStrip({ campaigns, slug, locale }: {
+export function CampaignStrip({ campaigns, locale }: {
   campaigns: Awaited<ReturnType<typeof listPublicCoupons>>;
-  slug: string;
   locale: Locale;
 }) {
   if (!campaigns.length) return null;
   const t = couponMessages[locale];
-  const href = localizedPath(`/shop/${slug}/coupons`, locale);
+  const href = localizedPath("/coupons", locale);
   return (
     <ul className="space-y-2">
       {campaigns.slice(0, 3).map((campaign) => (
@@ -219,15 +218,15 @@ export function CastGrid({ children }: { children: ReactNode }) {
   return <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">{children}</ul>;
 }
 
-export function ShopTabs({ slug, current, locale }: { slug: string; current: string; locale: Locale }) {
+export function ShopTabs({ current, locale }: { current: string; locale: Locale }) {
   const t = guestMessages[locale].nav;
   const tabs = [
-    { href: `/shop/${slug}`, key: "top", label: t.top },
-    { href: `/shop/${slug}/girls`, key: "girls", label: t.girls },
-    { href: `/shop/${slug}/schedule`, key: "schedule", label: t.schedule },
-    { href: `/shop/${slug}/price`, key: "price", label: t.price },
-    { href: `/shop/${slug}/coupons`, key: "coupons", label: locale === "ja" ? "クーポン" : "优惠券" },
-    { href: `/shop/${slug}/info`, key: "info", label: t.info },
+    { href: "/", key: "top", label: t.top },
+    { href: "/girls", key: "girls", label: t.girls },
+    { href: "/schedule", key: "schedule", label: t.schedule },
+    { href: "/price", key: "price", label: t.price },
+    { href: "/coupons", key: "coupons", label: locale === "ja" ? "クーポン" : "优惠券" },
+    { href: "/info", key: "info", label: t.info },
   ];
   return (
     <nav aria-label={t.shopMenu} className="g-scroller -mx-4 overflow-x-auto border-b px-4">
@@ -336,7 +335,7 @@ export const telHref = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`
  * 店铺页底部固定操作条（手机）：拇指够得到的位置放「打电话」与「按空闲时间预约」两个主行动。
  * 平板以上改为页内普通一行，不遮正文。
  */
-export function ShopActionBar({ slug, phone, locale }: { slug: string; phone: string; locale: Locale }) {
+export function ShopActionBar({ phone, locale }: { phone: string; locale: Locale }) {
   const t = guestUiMessages[locale].actionBar;
   return (
     <nav
@@ -351,7 +350,7 @@ export function ShopActionBar({ slug, phone, locale }: { slug: string; phone: st
           <PhoneIcon />
           {t.call}
         </a>
-        <Link href={localizedPath(`/shop/${slug}/schedule`, locale)} className="g-btn g-btn-primary flex-[0.62] sm:flex-none">
+        <Link href={localizedPath("/schedule", locale)} className="g-btn g-btn-primary flex-[0.62] sm:flex-none">
           {t.schedule}
         </Link>
       </div>

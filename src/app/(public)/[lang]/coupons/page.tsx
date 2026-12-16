@@ -3,9 +3,10 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { Loading, ShopTabs } from "@/components/guest/ui";
+import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { CouponForm } from "@/components/CouponForm";
 import { localeOf } from "@/server/guest/locale";
-import { shopBySlug } from "@/server/guest/pages";
+import { siteShop } from "@/server/guest/pages";
 import { guestCouponHolder } from "@/server/guest/coupon-credential";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { listPublicCoupons, listHeldCoupons, COUPON_EXCLUSIONS } from "@/server/pricing/coupons";
@@ -16,7 +17,7 @@ import { commonMessages } from "@/i18n/messages/common";
 import { localizedPath } from "@/i18n/routing";
 import { claimCoupon } from "./actions";
 
-type Props = PageProps<"/[lang]/shop/[slug]/coupons">;
+type Props = PageProps<"/[lang]/coupons">;
 
 export default function CouponPage({ params }: Props) {
   return <Suspense fallback={<Loading />}><Coupons params={params} /></Suspense>;
@@ -25,7 +26,7 @@ export default function CouponPage({ params }: Props) {
 async function Coupons({ params }: Pick<Props, "params">) {
   await connection();
   const locale = await localeOf(params);
-  const shop = await shopBySlug((await params).slug, locale);
+  const shop = await siteShop(locale);
   if (!shop) notFound();
   const t = couponMessages[locale];
   const now = new Date();
@@ -36,7 +37,8 @@ async function Coupons({ params }: Pick<Props, "params">) {
   ]);
   const held = await listHeldCoupons(db, shop.id, holder, now);
   return <article className="space-y-4">
-    <ShopTabs slug={shop.slug} current="coupons" locale={locale} />
+    <ShopChrome locale={locale} />
+    <ShopTabs current="coupons" locale={locale} />
     <h1 className="text-xl font-bold">{t.title}</h1>
     {held.length > 0 && <section className="space-y-2">
       <h2 className="g-h2">{t.held}</h2>
@@ -62,6 +64,6 @@ async function Coupons({ params }: Pick<Props, "params">) {
         </details>
       </CouponForm>
     </section>)}
-    <Link href={localizedPath(`/shop/${shop.slug}/schedule`, locale)} className="g-btn g-btn-primary">{t.schedule}</Link>
+    <Link href={localizedPath("/schedule", locale)} className="g-btn g-btn-primary">{t.schedule}</Link>
   </article>;
 }

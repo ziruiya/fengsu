@@ -4,14 +4,15 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { listAreaPaths, publicShops } from "@/server/guest/area";
 import { listStationPaths } from "@/server/guest/station";
-import { getHomeShopCasts } from "@/server/guest/pages";
+import { getHomeShopCasts, getPickupCasts, getShopCastCards } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { businessDateOf } from "@/lib/time/tokyo";
 import { absoluteUrl, publicMetadata, SITE_NAME } from "@/lib/site";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
+import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { JsonLd, Loading } from "@/components/guest/ui";
+import { AvailabilityStrip, CampaignStrip, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
 import { DiaryList } from "@/components/guest/DiaryList";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { listLatestDiaries } from "@/server/content/diaries";
@@ -19,6 +20,17 @@ import { getCastPrimaryPhotos } from "@/server/content/submissions";
 import { HomeShopSection } from "@/components/guest/HomeShopSection";
 import { HomeCover } from "@/components/guest/HomeCover";
 import { HomeIntro } from "@/components/guest/HomeIntro";
+import { ShopChrome } from "@/components/guest/shop/ShopChrome";
+import { ConceptSection } from "@/components/guest/shop/ConceptSection";
+import { PickupSection } from "@/components/guest/shop/PickupSection";
+import { PriceBill } from "@/components/guest/shop/PriceBill";
+import { RankingList } from "@/components/guest/RankingList";
+import { PublicReviews } from "@/components/guest/PublicReviews";
+import { getShopPriceList } from "@/server/pricing/display";
+import { getShopCastRanking } from "@/server/guest/reviews";
+import { listPublicCoupons } from "@/server/pricing/coupons";
+import { getPool } from "@/server/db";
+import { shopJsonLd } from "@/server/guest/seo";
 import { isSingleShopSite } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
@@ -35,13 +47,13 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">): Promis
   };
 }
 
-export default async function HomePage({ params }: PageProps<"/[lang]">) {
+export default async function HomePage({ params, searchParams }: PageProps<"/[lang]">) {
   const locale = await localeOf(params);
   const m = guestMessages[locale];
   return (
     <div className="space-y-11">
       <Suspense fallback={<Loading />}>
-        <ShopList locale={locale} />
+        <ShopList locale={locale} searchParams={searchParams} />
       </Suspense>
       <Link
         href={localizedPath("/reservation", locale)}
@@ -56,7 +68,13 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   );
 }
 
-async function ShopList({ locale }: { locale: Locale }) {
+async function ShopList({
+  locale,
+  searchParams,
+}: {
+  locale: Locale;
+  searchParams: PageProps<"/[lang]">["searchParams"];
+}) {
   await connection();
   const t = guestMessages[locale].home;
   // 首页「今日出勤人数」按默认切换时刻 6:00 判定营业日
@@ -72,6 +90,30 @@ async function ShopList({ locale }: { locale: Locale }) {
     Promise.all(shops.map(async (shop) => ({ shop, data: await getHomeShopCasts(shop, now, locale) }))),
     getCastPrimaryPhotos([...new Set(diaries.map((entry) => entry.castId))]),
   ]);
+
+  // 単店化 A 档（2026-12-17）：旧店舗トップをホームへ統合。
+  // 単店サイト（公開店舗 1 件）でのみ、店舗トップ固有の内容ブロックと LocalBusiness JSON-LD を出す。
+  // 統合の対応表は docs/single-shop-a-tier-review-20261217.md を参照。
+  const singleShop = isSingleShopSite() && shops.length === 1 ? shops[0] : null;
+  const extras = singleShop
+    ? await (async () => {
+        const [{ cards }, prices, ranking, campaigns, pickup] = await Promise.all([
+          getShopCastCards(singleShop, now, locale),
+          getShopPriceList(singleShop.id, now, locale),
+          getShopCastRanking(singleShop.id),
+          listPublicCoupons(getPool(), singleShop.id, now),
+          getPickupCasts(singleShop, now, locale),
+        ]);
+        return { cards, prices, ranking, campaigns, pickup };
+      })()
+    : null;
+  const reviewsPage = extras ? (await searchParams)?.reviews : undefined;
+  const m = guestMessages[locale];
+  const st = m.shop;
+  const yen = commonMessages[locale].yen;
+  const todays = extras ? extras.cards.filter((c) => c.badge.kind !== "off") : [];
+  const maxDiscount = extras && extras.campaigns.length > 0 ? Math.max(...extras.campaigns.map((c) => c.discount_yen)) : 0;
+
   return (
     <>
       <JsonLd
@@ -83,16 +125,72 @@ async function ShopList({ locale }: { locale: Locale }) {
           inLanguage: "ja",
         }}
       />
+      {singleShop && extras && <JsonLd data={shopJsonLd(singleShop, extras.prices, locale)} />}
       <HomeCover shops={shops.map((s) => ({ slug: s.slug, name: s.name }))} locale={locale} />
+      {singleShop && extras && (
+        <>
+          <ShopTabs current="top" locale={locale} />
+          <AvailabilityStrip
+            todayCount={todays.length}
+            standbyCount={todays.filter((c) => c.badge.kind === "next").length}
+            workingCount={todays.filter((c) => c.badge.kind === "working").length}
+            href={localizedPath("/schedule", locale)}
+            locale={locale}
+          />
+        </>
+      )}
       {isSingleShopSite() && shops.length === 1 && <HomeIntro shop={shops[0]} locale={locale} />}
+      {singleShop && extras && (
+        <>
+          <ConceptSection shop={singleShop} locale={locale} />
+          <PickupSection cards={extras.pickup} shop={singleShop} locale={locale} />
+        </>
+      )}
       <div className="space-y-11">
         {sections.map(({ shop, data }, i) => (
           <HomeShopSection key={shop.id} shop={shop} data={data} locale={locale} index={i} />
         ))}
       </div>
+      {singleShop && extras && (
+        <>
+          <CampaignStrip campaigns={extras.campaigns} locale={locale} />
+          <section>
+            <h2 className="g-h2">{st.priceExcerpt}</h2>
+            {extras.prices ? (
+              <PriceBill prices={extras.prices} locale={locale} />
+            ) : (
+              <p className="g-info">{st.pricePreparing}</p>
+            )}
+            <p className="mt-3 text-sm">
+              <Link href={localizedPath("/price", locale)} className="g-link">
+                {st.priceDetail}
+              </Link>
+            </p>
+          </section>
+          {extras.campaigns.length > 0 && (
+            <section aria-label={st.couponHeading}>
+              <h2 className="font-display text-[25px] leading-[34px] font-bold">{st.couponHeading}</h2>
+              <p className="mt-3.5 text-[24px] leading-[30px] font-semibold tabular-nums">{yen(maxDiscount)} OFF</p>
+              <p className="mt-3 text-sm">
+                <Link href={localizedPath("/coupons", locale)} className="g-link">
+                  {st.couponSeeConditions}
+                </Link>
+              </p>
+            </section>
+          )}
+          {extras.ranking.length > 0 && (
+            <section>
+              <h2 className="g-h2">{st.ranking.heading}</h2>
+              <RankingList entries={extras.ranking} locale={locale} />
+            </section>
+          )}
+          <PublicReviews locale={locale} scope={{ shopId: singleShop.id }} path={localizedPath("/", locale)} page={reviewsPage} />
+        </>
+      )}
       <DiaryList entries={diaries} locale={locale} photos={photos} />
       {areas.length > 0 && <PathLinks heading={t.byArea} items={areas} locale={locale} />}
       {stations.length > 0 && <PathLinks heading={t.byStation} items={stations} locale={locale} />}
+      {singleShop && <ShopChrome locale={locale} band={false} />}
     </>
   );
 }

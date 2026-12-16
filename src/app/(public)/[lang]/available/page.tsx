@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { getShopCastCards, shopBySlug, shopDayTimetable } from "@/server/guest/pages";
+import { getShopCastCards, shopDayTimetable, siteShop } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { privateRobots } from "@/lib/site";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
@@ -11,18 +11,19 @@ import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Avatar, formatSizes, Loading, OuenBadge, ShopTabs } from "@/components/guest/ui";
+import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 
-type Props = PageProps<"/[lang]/shop/[slug]/available">;
+type Props = PageProps<"/[lang]/available">;
 
 // 某一格可约的女孩：筛选结果页，不收录（canonical 到出勤情報正本页）
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = await localeOf(params);
-  const shop = await shopBySlug((await params).slug, locale);
+  const shop = await siteShop(locale);
   if (!shop) return {};
   return {
     title: guestMessages[locale].available.title(shop.name),
     robots: privateRobots,
-    alternates: { canonical: localizedPath(`/shop/${shop.slug}/schedule`, locale) },
+    alternates: { canonical: localizedPath("/schedule", locale) },
   };
 }
 
@@ -37,9 +38,9 @@ export default function AvailablePage(props: Props) {
 
 async function Available({ params, searchParams }: Props) {
   const locale = await localeOf(params);
-  const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  const sp = await searchParams;
   await connection();
-  const shop = await shopBySlug(slug, locale);
+  const shop = await siteShop(locale);
   if (!shop) notFound();
   const start = new Date(typeof sp.start === "string" ? sp.start : "");
   if (Number.isNaN(start.getTime())) notFound();
@@ -57,12 +58,13 @@ async function Available({ params, searchParams }: Props) {
 
   return (
     <article className="space-y-5">
-      <ShopTabs slug={shop.slug} current="schedule" locale={locale} />
+      <ShopChrome locale={locale} />
+      <ShopTabs current="schedule" locale={locale} />
       <h1 className="text-xl font-bold tabular-nums">{t.heading(`${formatBusinessDateShort(date, locale)} ${displayHourLabel(start, date)}`)}</h1>
       {list.length === 0 ? (
         <div className="g-info space-y-2">
           <p>{t.none}</p>
-          <Link href={href(`/shop/${shop.slug}/schedule?d=${date}`)} className="g-link">
+          <Link href={href(`/schedule?d=${date}`)} className="g-link">
             {t.back}
           </Link>
         </div>

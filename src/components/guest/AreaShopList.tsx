@@ -23,7 +23,7 @@ export function AreaShopList({
         return (
           <li key={s.id} className="g-card overflow-hidden">
             <Link
-              href={href(`/shop/${s.slug}`)}
+              href={href(`/`)}
               className="flex items-center justify-between gap-3 bg-ink px-4 py-3 font-display text-lg font-bold tracking-wider text-white"
             >
               {s.name}
@@ -62,13 +62,13 @@ export function AreaShopList({
               <dd>{s.phone}</dd>
             </dl>
             <p className="flex flex-wrap gap-2 px-4 pt-3 pb-4 text-sm">
-              <Link href={href(`/shop/${s.slug}/girls`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+              <Link href={href(`/girls`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
                 {t.links.girls}
               </Link>
-              <Link href={href(`/shop/${s.slug}/schedule`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+              <Link href={href(`/schedule`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
                 {t.links.schedule}
               </Link>
-              <Link href={href(`/shop/${s.slug}/price`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+              <Link href={href(`/price`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
                 {t.links.price}
               </Link>
             </p>

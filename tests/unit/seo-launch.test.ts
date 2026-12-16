@@ -48,13 +48,13 @@ describe("BreadcrumbList / FAQPage JSON-LD", () => {
     const ld = breadcrumbJsonLd(
       [
         { name: "トップ", path: "/" },
-        { name: "18歳19歳の美人専門店", path: "/shop/komaki" },
+        { name: "18歳19歳の美人専門店", path: "/" },
       ],
       "ja",
     ) as unknown as { "@type": string; itemListElement: Record<string, unknown>[] };
     expect(ld["@type"]).toBe("BreadcrumbList");
     expect(ld.itemListElement.map((e) => e.position)).toEqual([1, 2]);
-    expect(ld.itemListElement[1].item).toBe("https://1819nagoya.com/shop/komaki");
+    expect(ld.itemListElement[1].item).toBe("https://1819nagoya.com/");
     expect(ld.itemListElement[1].name).toBe("18歳19歳の美人専門店");
   });
   it("faqJsonLd は可視 FAQ と同文で Question/Answer を生成", () => {
@@ -186,7 +186,7 @@ describe("title 二重付加の解消（SEO 小修 F4）", () => {
   it("単店：既に店名（SITE_NAME）を含む title は absolute で接尾辞を付けない", () => {
     const shopTitle = "小牧市デリヘル店舗情報｜18歳19歳の美人専門店（小牧・名古屋）";
     expect(resolvePublicTitle(shopTitle, "18歳19歳の美人専門店")).toEqual({ absolute: shopTitle });
-    const meta = publicMetadata({ title: shopTitle, description: "d", path: "/shop/komaki", locale: "ja" });
+    const meta = publicMetadata({ title: shopTitle, description: "d", path: "/", locale: "ja" });
     // 既定 SITE_NAME（開発グループ名）を含まないので通常は文字列のまま＝下の多店ケースと対になる確認
     expect(typeof meta.title).toBe("string");
   });

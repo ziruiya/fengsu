@@ -47,7 +47,9 @@ describe("castJsonLd（女孩页 ProfilePage + Person + 出勤 Event）", () => 
     expect(person.image).toBeUndefined();
     const worksFor = person.worksFor as Record<string, unknown>;
     expect(worksFor["@type"]).toBe("LocalBusiness");
-    expect(String(worksFor["@id"])).toContain("/shop/komaki#shop");
+    expect(String(worksFor["@id"])).toContain("/#shop");
+    expect(String(worksFor["@id"])).not.toContain("/shop/");
+    expect(String(worksFor.url)).not.toContain("/shop/");
   });
 
   it("Event 的时间是 ISO、地点只有店名与店铺页 URL，全文不含地址字段（派遣口径）", () => {
@@ -63,7 +65,8 @@ describe("castJsonLd（女孩页 ProfilePage + Person + 出勤 Event）", () => 
     expect(events[0].endDate).toBe("2026-12-13T09:00:00.000Z");
     const loc = events[1].location as Record<string, unknown>;
     expect(loc.name).toBe("テスト名古屋店");
-    expect(String(loc.url)).toContain("/shop/nagoya");
+    expect(String(loc.url)).not.toContain("/shop/");
+    expect(String(loc.url).endsWith("/")).toBe(true);
     const performer = events[0].performer as Record<string, unknown>;
     expect(String(performer["@id"])).toContain("#cast");
   });
