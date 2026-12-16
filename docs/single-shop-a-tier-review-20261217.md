@@ -98,4 +98,5 @@
 2. **area/station 页などからの店舗リンク**：単店前提で全て根パス（`/`・`/girls` 等）に寄せた。多店モードでは「その店のページ」ではなく本站トップを指す（A 档の「92 件全改」口径通り）。
 3. **ホームの H1**：店舗トップの ShopHero（SEO 見出し付き H1）は重複として落とし、HomeCover の H1 が唯一の H1。店舗トップ固有の title/description はホーム側 generateMetadata（単店用 seoTitle/seoDescription）が担うため meta は不変。
 4. **sitemap の `/` 頻度**：旧店舗トップは hourly/0.9、ホームは daily/1。統合後は daily/1 を採用（総数 34 は維持）。
-5. 部署・本番データには未着手。部署時の確認点：本番ホームで LocalBusiness が 1 件だけ出ること、旧 URL 7 件の 301、favicon 差替の反映（CDN キャッシュ）。
+5. **CI で検出した要修正（修正済み）**：初回 CI（main run 49852358538／komaki run 49852412356）は build 失敗。原因＝siteShop のフォールバックが generateMetadata のプリレンダ中に new Date() を引いた（ローカルは .env の SITE_SHOP_SLUG で別経路となり再現しなかった）。フォールバックを日付に触れない slug 照会に変更し、.env 無しのクリーン環境で build 再現確認済み。修正コミットは施工報告に記載。
+6. 部署・本番データには未着手。部署時の確認点：本番ホームで LocalBusiness が 1 件だけ出ること、旧 URL 7 件の 301、favicon 差替の反映（CDN キャッシュ）。
