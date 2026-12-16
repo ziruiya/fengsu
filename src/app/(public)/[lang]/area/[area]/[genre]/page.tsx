@@ -14,6 +14,8 @@ import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, CastCard, CastGrid, Loading } from "@/components/guest/ui";
 import { LandingLinks } from "@/components/guest/LandingLinks";
+import { KomakiLanding } from "@/components/guest/KomakiLanding";
+import { isKomakiLanding } from "@/server/guest/seo";
 import { homeNavLabel } from "@/server/site-shop";
 
 /**
@@ -57,6 +59,7 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
   if (!page) notFound();
   const m = guestMessages[locale];
   const heading = m.area.landing.heading(page.city, page.genre!);
+  const h1 = m.area.landing.seoHeading(page.city, page.genre!, page.shops.map((s) => s.name).join(commonMessages[locale].listSep));
   const sections = await Promise.all(
     page.shops.map(async (shop) => ({ shop, data: await getHomeShopCasts(shop, new Date(), locale) })),
   );
@@ -70,11 +73,12 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
           { name: heading, path: `/area/${page.areaSlug}/${genre}` },
         ]}
       />
-      <h1 className="pt-1 text-2xl font-bold">{heading}</h1>
+      <h1 className="pt-1 text-2xl font-bold">{h1}</h1>
       <p className="g-note">{m.area.resultCount(page.shops.length)}</p>
       {sections.map(({ shop, data }) => (
         <LandingShopSection key={shop.id} shop={shop} data={data} locale={locale} page={page} />
       ))}
+      {isKomakiLanding(page.areaSlug, page.genreSlug) && page.shops[0] && <KomakiLanding shop={page.shops[0]} locale={locale} />}
       <LandingLinks title={m.area.byGenre} links={page.genreLinks} locale={locale} />
       <LandingLinks title={m.area.stations} links={page.stations} locale={locale} />
     </article>

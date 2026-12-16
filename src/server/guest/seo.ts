@@ -6,6 +6,25 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { formatHourLabel } from "@/lib/time/tokyo";
 
+/** 小牧着地页専用ブロックの表示条件（SEO 着地批 2026-12-16）：komaki×delihel のときだけ。他地域に薄い量産を作らない。 */
+export const KOMAKI_AREA_SLUG = "komaki";
+export const KOMAKI_GENRE_SLUG = "delihel";
+export const isKomakiLanding = (areaSlug: string, genreSlug: string | null): boolean =>
+  areaSlug === KOMAKI_AREA_SLUG && genreSlug === KOMAKI_GENRE_SLUG;
+
+/** FAQPage JSON-LD：ページ内可視の FAQ と一致するものだけを渡すこと（クローキング回避） */
+export function faqJsonLd(faqs: { q: string; a: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  };
+}
+
 /** 「地域＋業種＋店名」（14.1.3） */
 export const shopTitleCore = (shop: PublicShopView) => `${shop.name}（${shop.city}・${shop.genre}）`;
 

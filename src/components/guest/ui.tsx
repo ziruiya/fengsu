@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { absoluteUrl, jsonLdString } from "@/lib/site";
+import { breadcrumbJsonLd, jsonLdString } from "@/lib/site";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import type { CastBadge } from "@/server/guest/timetable";
 import type { CastExtras, ShopCastCard } from "@/server/guest/pages";
@@ -277,13 +277,7 @@ export function Breadcrumbs({ items, locale }: { items: { name: string; path: st
           ))}
         </ol>
       </nav>
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "BreadcrumbList",
-          itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: absoluteUrl(href(it.path)) })),
-        }}
-      />
+      <JsonLd data={breadcrumbJsonLd(items, locale)} />
     </>
   );
 }

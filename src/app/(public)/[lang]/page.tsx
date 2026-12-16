@@ -18,6 +18,7 @@ import { listLatestDiaries } from "@/server/content/diaries";
 import { getCastPrimaryPhotos } from "@/server/content/submissions";
 import { HomeShopSection } from "@/components/guest/HomeShopSection";
 import { HomeCover } from "@/components/guest/HomeCover";
+import { HomeIntro } from "@/components/guest/HomeIntro";
 import { isSingleShopSite } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
@@ -25,8 +26,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">): Promis
   const t = guestMessages[locale].home;
   // 一店一站：首页就是本店的门面，标题只用站名，不写「店舗一覧」
   const single = isSingleShopSite();
-  const title = single ? SITE_NAME : t.title(SITE_NAME);
-  const description = single ? t.siteDescription(SITE_NAME) : t.description;
+  const title = single ? t.seoTitle(SITE_NAME) : t.title(SITE_NAME);
+  const description = single ? t.seoDescription(SITE_NAME) : t.description;
   return {
     ...publicMetadata({ title, description, path: "/", locale }),
     // 首页标题不加模板后缀（已含站名）
@@ -83,6 +84,7 @@ async function ShopList({ locale }: { locale: Locale }) {
         }}
       />
       <HomeCover shops={shops.map((s) => ({ slug: s.slug, name: s.name }))} locale={locale} />
+      {isSingleShopSite() && shops.length === 1 && <HomeIntro shop={shops[0]} locale={locale} />}
       <div className="space-y-11">
         {sections.map(({ shop, data }, i) => (
           <HomeShopSection key={shop.id} shop={shop} data={data} locale={locale} index={i} />

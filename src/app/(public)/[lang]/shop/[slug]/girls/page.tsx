@@ -15,8 +15,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug
   if (!shop) return {};
   const m = guestMessages[locale];
   return publicMetadata({
-    title: m.shop.sectionTitle(m.nav.girls, shop.name, shop.city, shop.genre),
-    description: m.shop.girlsDescription(shop.name, shop.city),
+    title: m.shop.girlsSeoTitle(shop.name, shop.city, shop.genre),
+    description: m.shop.girlsSeoDescription(shop.name, shop.city),
     path: `/shop/${shop.slug}/girls`,
     locale,
   });
