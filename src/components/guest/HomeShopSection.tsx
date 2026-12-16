@@ -45,7 +45,7 @@ export function HomeShopSection({
           </span>
         </h2>
         <Link
-          href={href(`/shop/${shop.slug}`)}
+          href={href(`/`)}
           className="inline-flex min-h-11 shrink-0 items-center text-sm text-muted underline decoration-line underline-offset-4 hover:text-accent"
         >
           {m.home.shopPageLink}
@@ -76,13 +76,13 @@ export function HomeShopSection({
         </CastGrid>
       )}
       <nav aria-label={shop.name} className="flex gap-6 border-t border-line pt-1 text-sm">
-        <Link href={href(`/shop/${shop.slug}/girls`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
+        <Link href={href(`/girls`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
           {t.links.girls}
         </Link>
-        <Link href={href(`/shop/${shop.slug}/schedule`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
+        <Link href={href(`/schedule`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
           {t.links.schedule}
         </Link>
-        <Link href={href(`/shop/${shop.slug}/price`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
+        <Link href={href(`/price`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
           {t.links.price}
         </Link>
       </nav>

@@ -46,7 +46,7 @@ type Sample = { kind: string; path: string | null; mustContain: string[] };
 
 async function discover(): Promise<Sample[]> {
   const home = await get("/");
-  const shopPath = first(/href="(\/shop\/[a-z0-9-]+)"/, home.html);
+  const shopPath = "/"; // 単店化で店舗トップはホームと同一（A 档 2026-12-17）
   let shopName: string | null = null;
   let girlPath: string | null = null;
   if (shopPath) {

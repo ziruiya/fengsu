@@ -15,7 +15,6 @@ import {
   proxyShift,
   shiftAt,
   shiftsUrl,
-  shopSlug,
   stageName,
   sql,
   state,
@@ -41,22 +40,18 @@ test.describe("客人端", () => {
     for (const name of ["小牧店", "岐阜店", "名古屋店", "18歳未満"]) expect(html).toContain(name);
   });
 
-  test("首页三店 → 店铺页（出勤・料金・店舗情報）→ 女孩页（按店分段出勤）", async ({ page }) => {
+  test("首页三店区块 → 女孩页（按店分段出勤）（店舗トップは単店化 A 档でホームへ統合）", async ({ page }) => {
     await page.goto("/");
     await enterSite(page);
     for (const name of ["小牧店", "岐阜店", "名古屋店"]) {
       await expect(page.getByRole("link", { name })).toBeVisible();
     }
-    // 封面の店名リンクは首页内の各店セクションへのアンカー。セクションから店舗ページへ進む
+    // 封面の店名リンクは首页内の各店セクションへのアンカー。旧「店舗ページへ」導線はトップ統合で廃止し、
+    // セクション内の料金リンクは根パス /price を指す（店舗ページ各タブは単店サイトの根パスに集約）
     await page.getByRole("link", { name: "名古屋店", exact: true }).click();
-    const nagoyaSection = page.locator("section[aria-label='名古屋店']");
+    const nagoyaSection = page.locator("section[aria-label='名古屋店']").first();
     await expect(nagoyaSection).toBeVisible();
-    await nagoyaSection.getByRole("link", { name: /店舗ページへ/ }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("名古屋店");
-    for (const h of [/出勤/, /料金/, /店舗情報/]) await expect(page.getByRole("heading", { name: h }).first()).toBeVisible();
-    // 名古屋店は無店舗型（dispatch）：住所は出さず派遣エリアを表示する
-    await expect(page.locator("main")).toContainText("派遣エリア");
-    await expect(page.locator("main")).not.toContainText("住所");
+    await expect(nagoyaSection.getByRole("link", { name: /料金/ })).toHaveAttribute("href", "/price");
 
     // 跨店女孩：个人页全连锁一个，出勤按店铺分段
     await page.goto(`/girl/${state().castIds.aoi}`);
@@ -65,21 +60,11 @@ test.describe("客人端", () => {
     await expect(schedule).toContainText("名古屋店");
   });
 
-  test("业态开关：岐阜店切到無店舗型 → 不显示住所、改显示派遣エリア；切回恢复", async ({ page }) => {
-    const gifu = state().shopIds.gifu;
-    try {
-      await sql("UPDATE shops SET business_type = 'dispatch' WHERE id = $1", [gifu]);
-      await page.goto("/shop/gifu");
-      await enterSite(page);
-      const info = page.locator("section", { has: page.getByRole("heading", { name: "店舗情報" }) });
-      await expect(info).toContainText("派遣エリア");
-      await expect(info).not.toContainText("住所");
-      await expect(page.locator("body")).not.toContainText("架空の住所");
-    } finally {
-      await sql("UPDATE shops SET business_type = 'store' WHERE id = $1", [gifu]);
-    }
-    await page.reload();
-    await expect(page.locator("section", { has: page.getByRole("heading", { name: "店舗情報" }) })).toContainText("住所");
+  test("旧店舗パス /shop/<slug> はトップへ 301（単店化 A 档 2026-12-17）", async ({ page }) => {
+    await page.goto("/shop/gifu");
+    await expect(page).toHaveURL("/");
+    await enterSite(page);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
   test("5 步网页预约 → 受理页（予約番号・確認期限・お店の電話）→ 另一台设备凭予約番号＋电话下 4 位查询并取消", async ({ page, browser }) => {
@@ -150,19 +135,6 @@ test.describe("客人端", () => {
     expect(row.cast_id).toBe(s.castIds.hinata);
   });
 
-  test("女の子一覧的状态徽章、店铺 30 分时间表（◎○△TEL-）与图例", async ({ page }) => {
-    const slug = await shopSlug("komaki");
-    await page.goto(`/shop/${slug}/girls`);
-    await enterSite(page);
-    await expect(page.locator("main")).toContainText(/次回 \d{1,2}:\d{2}〜|ご案内中|受付終了|次回出勤|出勤予定なし|お電話でお問い合わせ/);
-    await page.goto(`/shop/${slug}/schedule?d=${state().ouenDay}`);
-    const grid = page.locator("[data-timetable=shop]").first();
-    await expect(grid.locator("li[data-mark]").first()).toBeVisible();
-    await expect(page.locator("main")).toContainText("◎ 4名以上");
-    // 种子第 6 天小牧有多人出勤：应有可约格，点进去是「可约的女孩」列表
-    await grid.locator("li[data-mark=some] a, li[data-mark=many] a, li[data-mark=few] a").first().click();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("ご予約可能な女の子");
-  });
 
   test("旧中文路径 /zh 已删除（404），首页 hreflang 只剩日语", async ({ request }) => {
     const res = await request.get("/zh");

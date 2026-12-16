@@ -6,19 +6,18 @@
 
 | URL | 内容 | 收录 |
 |---|---|---|
-| `/` | 集团首页：店铺列表（不排名）、エリア导线 | 公开页 |
+| `/` | 首页＝店舗トップ（単店化 A 档 2026-12-17 で統合）：主視覚、本日出勤、料金抜粋、LocalBusiness JSON-LD、店舗情報（多店モードでは集团首页：店铺列表） | 公开页 |
 | `/area/<area_slug>`、`/area/<area_slug>/<genre_slug>` | エリア／エリア×業種着陆页；只有存在公开店铺的组合才有页面（業種未定 `genre_slug` 为空则不生成组合页） | 公开页 |
 | `/station/<station_slug>`、`/station/<station_slug>/<genre_slug>` | 駅／駅×業種着陆页：关联的公开店铺（店舗型＝徒歩分，無店舗型＝派遣可能）。车站数据在 `stations`/`shop_stations`（0009），**试点期为虚构占位（名称带「（仮）」）**，客户提供后替换数据即可 | 公开页 |
-| `/shop/<slug>` | 店铺トップ：本日出勤、料金抜粋、店舗情報、LocalBusiness JSON-LD | 公开页 |
-| `/shop/<slug>/girls` | 女の子一覧：状态徽章（次回 HH:MM〜／ご案内中／受付終了／次回出勤日）、三围（未公开为「-」）、基本料金〜；今日有空档者置顶 | 公开页 |
-| `/shop/<slug>/schedule` | 店铺级 30 分时间表（◎○△TEL-，`?d=` 切换日期，canonical 到无参数页）＋ 7 日出勤表（含応援标记） | 公开页 |
-| `/shop/<slug>/price`、`/shop/<slug>/info` | 料金システム；店舗情報（店舗型＝住所／無店舗型＝派遣エリア，只由 `business_type` 推导） | 公开页 |
+| `/girls` | 女の子一覧：状态徽章（次回 HH:MM〜／ご案内中／受付終了／次回出勤日）、三围（未公开为「-」）、基本料金〜；今日有空档者置顶 | 公开页 |
+| `/schedule` | 店铺级 30 分时间表（◎○△TEL-，`?d=` 切换日期，canonical 到无参数页）＋ 7 日出勤表（含応援标记） | 公开页 |
+| `/price`、`/info` | 料金システム；店舗情報（店舗型＝住所／無店舗型＝派遣エリア，只由 `business_type` 推导） | 公开页 |
 | `/girl/<id>` | 女孩个人页（全连锁一个）：按「日期＋店铺」分段的个人时间表，点 ○ 带入预约 | 公开页 |
-| `/shop/<slug>/available?start=` | 某格可约的女孩＋フリー入口 | noindex |
+| `/available?start=` | 某格可约的女孩＋フリー入口 | noindex |
 | `/reserve`、`/reserve/complete` | 免登录 5 步预约、仮予約受理页 | noindex、robots 禁 |
 | `/reservation` | 免登录查询/取消 | noindex、robots 禁 |
 
-不存在或未公开的店/女孩/エリア由 `src/proxy.ts` 在流式输出前返回真 404（Cache Components 下页面内 `notFound()` 只能给 soft 404）。
+旧 `/shop/<slug>` 系パスは proxy が根パスへ 301（A 档）。不存在或未公开的女孩/エリア由 `src/proxy.ts` 在流式输出前返回真 404（Cache Components 下页面内 `notFound()` 只能给 soft 404）。
 
 ## 时间表判定（有出勤 ≠ 可约）
 

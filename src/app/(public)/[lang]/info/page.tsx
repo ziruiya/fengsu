@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { shopBySlug } from "@/server/guest/pages";
+import { siteShop } from "@/server/guest/pages";
 import { listShopStations } from "@/server/guest/station";
 import { localeOf } from "@/server/guest/locale";
 import { publicMetadata } from "@/lib/site";
@@ -12,22 +12,23 @@ import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, Loading, ShopTabs } from "@/components/guest/ui";
+import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { homeNavLabel } from "@/server/site-shop";
 
-export async function generateMetadata({ params }: PageProps<"/[lang]/shop/[slug]/info">): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps<"/[lang]/info">): Promise<Metadata> {
   const locale = await localeOf(params);
-  const shop = await shopBySlug((await params).slug, locale);
+  const shop = await siteShop(locale);
   if (!shop) return {};
   const m = guestMessages[locale];
   return publicMetadata({
     title: m.shop.infoSeoTitle(shop.name, shop.city, shop.genre),
     description: m.shop.infoSeoDescription(shop.name, shop.phone),
-    path: `/shop/${shop.slug}/info`,
+    path: "/info",
     locale,
   });
 }
 
-export default function InfoPage({ params }: PageProps<"/[lang]/shop/[slug]/info">) {
+export default function InfoPage({ params }: PageProps<"/[lang]/info">) {
   // 只有 [lang] 之外还有动态段：params 留到 Suspense 里再读，页面壳才能预渲染
   return (
     <Suspense fallback={<Loading />}>
@@ -36,11 +37,10 @@ export default function InfoPage({ params }: PageProps<"/[lang]/shop/[slug]/info
   );
 }
 
-async function Info({ params }: { params: PageProps<"/[lang]/shop/[slug]/info">["params"] }) {
+async function Info({ params }: { params: PageProps<"/[lang]/info">["params"] }) {
   const locale = await localeOf(params);
-  const { slug } = await params;
   await connection();
-  const shop = await shopBySlug(slug, locale);
+  const shop = await siteShop(locale);
   if (!shop) notFound();
   const stations = await listShopStations(shop.id, locale);
   const m = guestMessages[locale];
@@ -48,15 +48,15 @@ async function Info({ params }: { params: PageProps<"/[lang]/shop/[slug]/info">[
   const href = (p: string) => localizedPath(p, locale);
   return (
     <article className="space-y-4">
+      <ShopChrome locale={locale} />
       <Breadcrumbs
         locale={locale}
         items={[
           { name: homeNavLabel(m.nav), path: "/" },
-          { name: shop.name, path: `/shop/${shop.slug}` },
-          { name: m.nav.info, path: `/shop/${shop.slug}/info` },
+          { name: m.nav.info, path: "/info" },
         ]}
       />
-      <ShopTabs slug={shop.slug} current="info" locale={locale} />
+      <ShopTabs current="info" locale={locale} />
       <h1 className="text-xl font-bold">{t.infoHeading}</h1>
       <dl className="g-dl">
         <dt>{t.name}</dt>

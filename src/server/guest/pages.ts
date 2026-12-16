@@ -3,6 +3,8 @@ import { cache } from "react";
 import { getPool, query } from "../db";
 import { getCastPrimaryPhotos, type PublicCastPhoto } from "../content/submissions";
 import { getPublicShopBySlug, getShopById, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
+import { siteShopSlug } from "../site-shop";
+import { publicShops } from "./area";
 import { businessDateOf } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { applyCastPrices, loadCastPriceOverrides } from "../pricing/cast-prices";
@@ -12,6 +14,17 @@ import { selectHomeCards } from "@/lib/home-cards";
 
 /** 同一请求里 layout / generateMetadata / page 共用一次查询 */
 export const shopBySlug = cache(getPublicShopBySlug);
+
+/**
+ * 根パス店舗ページ（/girls 等、単店化 A 档 2026-12-17）が表示する「本站の店舗」。
+ * SITE_SHOP_SLUG 設定時はその店舗；未設定時は公開店舗の先頭（slug 順、ホームの並びと同一口径）。
+ */
+export const siteShop = cache(async (locale: Locale = "ja"): Promise<PublicShopView | null> => {
+  const slug = siteShopSlug();
+  if (slug) return shopBySlug(slug, locale);
+  const shops = await publicShops(businessDateOf(new Date()), locale);
+  return shops[0] ?? null;
+});
 export const shopRowById = cache(getShopById);
 
 /** 同一请求里同店同日的时间表只算一次（available 页与女孩卡片徽章共用） */

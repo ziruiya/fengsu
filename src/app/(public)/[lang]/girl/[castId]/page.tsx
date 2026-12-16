@@ -149,7 +149,7 @@ async function GirlContent({ params, searchParams }: Props) {
         locale={locale}
         items={[
           { name: homeNavLabel(m.nav), path: "/" },
-          { name: cast.homeShop.name, path: `/shop/${cast.homeShop.slug}` },
+          { name: cast.homeShop.name, path: "/" },
           { name: cast.stageName, path: `/girl/${cast.castId}` },
         ]}
       />
@@ -195,7 +195,7 @@ async function GirlContent({ params, searchParams }: Props) {
           {cast.catchCopy && <p className="font-display text-sm leading-relaxed">{cast.catchCopy}</p>}
           <p className="text-xs text-muted">
             {t.home}
-            <Link href={href(`/shop/${cast.homeShop.slug}`)} className="g-link">
+            <Link href={href("/")} className="g-link">
               {cast.homeShop.name}
             </Link>
           </p>
@@ -244,7 +244,7 @@ async function GirlContent({ params, searchParams }: Props) {
                     {list.map((s, i) => (
                       <span key={i} className="block" data-shop={s.shopSlug}>
                         {displayHourLabel(s.from, d)}〜{displayHourLabel(s.to, d)}{" "}
-                        <Link href={href(`/shop/${s.shopSlug}`)} className="g-link">
+                        <Link href={href("/")} className="g-link">
                           {s.shopName}
                         </Link>
                         {s.isOuen && (
@@ -338,7 +338,7 @@ async function GirlContent({ params, searchParams }: Props) {
 
       <PublicReviews locale={locale} scope={{ castId: cast.castId }} path={href(`/girl/${cast.castId}`)} page={sp.reviews} date={date} />
       {homePhone && (
-        <CastActionBar phone={homePhone} reserveHref={href(`/shop/${cast.homeShop.slug}/schedule`)} locale={locale} />
+        <CastActionBar phone={homePhone} reserveHref={href("/schedule")} locale={locale} />
       )}
     </article>
   );

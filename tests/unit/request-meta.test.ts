@@ -15,7 +15,7 @@ describe("clientIpFrom：只信可信代理追加的那一段", () => {
 });
 
 describe("safeInternalPath：防开放重定向", () => {
-  it.each(["/admin", "/cast/schedule?week=2026-12-14", "/zh/shop/komaki"])("放行站内路径 %s", (p) => {
+  it.each(["/admin", "/cast/schedule?week=2026-12-14", "/zh/girls"])("放行站内路径 %s", (p) => {
     expect(safeInternalPath(p)).toBe(p);
   });
   it.each(["//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "https://evil.example", "evil", "", null, 42])(

@@ -59,7 +59,7 @@ async function DiaryContent({ params }: Pick<Props, "params">) {
       {homeShop && (
         <p className="text-sm text-muted">
           {guestMessages[locale].cast.home}
-          <Link className="g-link" href={localizedPath('/shop/' + homeShop.slug, locale)}>
+          <Link className="g-link" href={localizedPath('/', locale)}>
             {homeShop.name}
           </Link>
         </p>

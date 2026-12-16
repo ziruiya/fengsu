@@ -5,13 +5,16 @@ import { splitLocalePath } from "@/i18n/routing";
 import { publicCastSql, publicShopSql } from "@/server/site-shop";
 
 /**
- * 客人端（公开页）的入口，两件事：
+ * 客人端（公开页）的入口，三件事：
  *
  * 1. 语言 URL：全站日语单语言（2026-12-13 定版）。日文无前缀为正本，内部 rewrite 到 /ja/...（地址栏不变）；
  *    外部访问 /ja/... 一律 301 到无前缀（同一内容只留一个 URL）；旧 /zh/... 无对应路由，自然 404。
  *
- * 2. 公开实体页的真 404（计划书 §14.1.8）：Cache Components 下页面壳先以 200 流出，页面内的 notFound()
- *    只能给 soft 404。这里在流式开始前查一次「这个店/女孩/エリア/駅是否公开存在」，不存在就改写到不存在的路由，
+ * 2. 旧店铺路径的 301（单店化 A 档，2026-12-17）：旧 shop 前缀系 7 条路径永久重定向到根层级新路径。
+ *    slug 段不校验（本站只有一家店，任何旧链接都落到同一家店的新路径）；未知子路径不重定向，自然 404。
+ *
+ * 3. 公开实体页的真 404（计划书 §14.1.8）：Cache Components 下页面壳先以 200 流出，页面内的 notFound()
+ *    只能给 soft 404。这里在流式开始前查一次「这个女孩/エリア/駅是否公开存在」，不存在就改写到不存在的路由，
  *    由 Next 渲染 not-found 并返回 404。只做存在性检查（带 60 秒内存缓存），页面内仍各自 notFound() 兜底。
  *
  * 管理端・女孩端・登录页、API、媒体路由（/media）、静态文件不经过这里（不走 URL 语言段）。
@@ -25,13 +28,27 @@ const cache = new Map<string, { ok: boolean; at: number }>();
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG_RE = /^[a-z0-9-]{1,100}$/;
-const SHOP_TABS = new Set(["girls", "schedule", "price", "info", "available"]);
+
+/** 旧 shop 前缀路径 → 新根路径；不匹配返回 null（不重定向） */
+const LEGACY_SHOP_TABS: Record<string, string> = {
+  girls: "/girls",
+  schedule: "/schedule",
+  price: "/price",
+  info: "/info",
+  available: "/available",
+  coupons: "/coupons",
+};
+
+export function legacyShopRedirect(path: string): string | null {
+  if (path === "/shop") return "/";
+  const seg = path.split("/").slice(1);
+  if (seg[0] !== "shop" || seg.length < 2 || seg.length > 3 || !seg[1]) return null;
+  if (seg.length === 2) return "/";
+  return LEGACY_SHOP_TABS[seg[2]] ?? null;
+}
 
 async function exists(kind: string, a: string, b?: string): Promise<boolean> {
   switch (kind) {
-    case "shop":
-      if (!SLUG_RE.test(a) || (b !== undefined && !SHOP_TABS.has(b))) return false;
-      return (await query(`SELECT 1 FROM shops s WHERE s.slug = $1 AND ${publicShopSql("s")}`, [a])).length > 0;
     case "girl":
       if (!UUID_RE.test(a)) return false;
       return (
@@ -65,7 +82,7 @@ function entityOf(path: string): [string, string, string | undefined] | null {
   const seg = path.split("/").slice(1);
   const [kind, a, b] = seg;
   const max = kind === "girl" ? 2 : 3;
-  if (!["shop", "girl", "area", "station"].includes(kind) || seg.length < 2 || seg.length > max || !a) return null;
+  if (!["girl", "area", "station"].includes(kind) || seg.length < 2 || seg.length > max || !a) return null;
   return [kind, a, b];
 }
 
@@ -88,10 +105,22 @@ async function entityExists(kind: string, a: string, b: string | undefined): Pro
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // /ja、/ja/... → 301 到无前缀
-  if (pathname === `/${DEFAULT_LOCALE}` || pathname.startsWith(`/${DEFAULT_LOCALE}/`)) {
+  // /ja 前缀を外したパスで旧店舗パス判定（ja 前缀付き旧パスも一跳で新パスへ）
+  const stripped =
+    pathname === `/${DEFAULT_LOCALE}` ? "/" : pathname.startsWith(`/${DEFAULT_LOCALE}/`) ? pathname.slice(DEFAULT_LOCALE.length + 1) || "/" : pathname;
+
+  // 旧 shop 前缀系 → 根层级新路径へ 301（クエリは引き継ぐ）
+  const legacy = legacyShopRedirect(stripped);
+  if (legacy) {
     const url = request.nextUrl.clone();
-    url.pathname = pathname.slice(DEFAULT_LOCALE.length + 1) || "/";
+    url.pathname = legacy;
+    return NextResponse.redirect(url, 301);
+  }
+
+  // /ja、/ja/... → 301 到无前缀
+  if (stripped !== pathname) {
+    const url = request.nextUrl.clone();
+    url.pathname = stripped;
     return NextResponse.redirect(url, 301);
   }
 

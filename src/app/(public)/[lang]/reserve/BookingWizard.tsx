@@ -169,7 +169,7 @@ export function BookingWizard({
           </p>
         </div>
         <Link
-          href={localizedPath(ctx.cast ? `/girl/${ctx.cast.id}` : `/shop/${ctx.shop.slug}/schedule?d=${date}`, locale)}
+          href={localizedPath(ctx.cast ? `/girl/${ctx.cast.id}` : `/schedule?d=${date}`, locale)}
           className="shrink-0 py-1 text-xs g-link"
         >
           {t.changeDate}
