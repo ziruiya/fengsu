@@ -2,6 +2,19 @@ import { defineMessages } from "../config";
 import type { BookingStatus } from "@/server/booking/kernel";
 
 const standbyLabels = { ja: "今すぐ会える" };
+/**
+ * description 専用の営業時間整形（SEO 小修 F3）：30時間制の閉店時刻（例 28:00）を「翌4:00」表記にする。
+ * 可視ページの営業時間表示（formatBusinessHours の 30 時間制）は変更せず、shop.seoDescription の中だけで使う。
+ * 既に「翌」を含む・24時未満の閉店はそのまま返す（冪等）。
+ */
+const descriptionHours = (hours: string): string => {
+  // 呼び出し側は常に文字列だが、辞典テスト等の汎用呼び出しでも壊れないよう文字列化してから判定する
+  const text = typeof hours === "string" ? hours : String(hours);
+  const m = /^(.+?)〜(\d{1,2}):(\d{2})$/.exec(text.trim());
+  if (!m) return text;
+  const closeHour = Number(m[2]);
+  return closeHour >= 24 ? `${m[1]}〜翌${closeHour - 24}:${m[3]}` : text;
+};
 const personsJa = (n: number) => `${n}名`;
 
 /**
@@ -160,7 +173,7 @@ export const guestMessages = defineMessages({
       // SEO 着地批（2026-12-16）：店舗页・各セクション页の title/description/H1 完成稿（Gemini Q2/Q3、対账裁决で調整）
       seoTitle: (name: string, city: string, genre: string, areaLabel: string) => `${city}${genre}店舗情報｜${name}（${areaLabel}・名古屋）`,
       seoDescription: (city: string, genre: string, name: string, hours: string) =>
-        `${city}・名古屋市全域に対応する「${name}」の${genre}店舗詳細ページ。営業時間（${hours}）、電話番号、派遣エリアのご案内はこちら。今すぐお気軽にお電話ください。`,
+        `${city}・名古屋市全域に対応する「${name}」の${genre}店舗詳細ページ。営業時間（${descriptionHours(hours)}）、電話番号、派遣エリアのご案内はこちら。今すぐお気軽にお電話ください。`,
       seoHeading: (city: string, genre: string, name: string) => `${city}${genre}店舗情報｜${name}`,
       girlsSeoTitle: (name: string, city: string, genre: string) => `在籍女の子一覧｜${city}${genre}・${name}`,
       girlsSeoDescription: (name: string, city: string) =>
