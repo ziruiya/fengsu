@@ -35,10 +35,21 @@ export const PRIVATE_PATHS = ["/admin", "/cast", "/login", "/reserve", "/reserva
  * 公开页的 metadata：唯一 title、description、canonical（筛选参数页 canonical 到正本页，14.1.8），
  * 以及 hreflang（日文无前缀为 x-default）。path 传不带语言前缀的路径。
  */
+/**
+ * title 二重付加の解消（SEO 小修 F4）：根 layout の title テンプレは `%s | ${SITE_NAME}`。
+ * 単店モードでは SITE_NAME＝店名なので、既に店名（＝SITE_NAME）を含む title に接尾辞を付けると店名が二重になる。
+ * その場合は absolute にしてテンプレを bypass する。店名を含まない title は文字列のまま返し、
+ * テンプレ（多店モードではグループ名接尾辞）が従来どおり効く。
+ */
+export function resolvePublicTitle(title: string, siteName: string = SITE_NAME): Metadata["title"] {
+  const name = siteName?.trim();
+  return name && title.includes(name) ? { absolute: title } : title;
+}
+
 export function publicMetadata(input: { title: string; description: string; path: string; locale: Locale }): Metadata {
   const url = localizedPath(input.path, input.locale);
   return {
-    title: input.title,
+    title: resolvePublicTitle(input.title),
     description: input.description,
     alternates: publicAlternates(input.path, input.locale),
     robots: publicRobots(),
@@ -75,14 +86,15 @@ export function breadcrumbJsonLd(items: { name: string; path: string }[], locale
  * - SITE_INDEXABLE≠true：全ホスト全 Disallow（现行挙動）。
  * - indexable かつ リクエストホストが APP_BASE_URL のホストと一致：公開ルール（allow＋PRIVATE_PATHS＋sitemap）。
  * - indexable でも別ホスト（demo 等）：全 Disallow（重複コンテンツ・誤収録防止）。
- * hostHeader が無い場合は正本ホストとして扱う（CLI/内部チェック用）。
+ * - hostHeader が無い・空・空白のみの場合も全 Disallow（fail-open にしない：ホスト不明は公開しない）。
  */
 export function buildRobotsTxt(hostHeader: string | null | undefined): string {
   const denyAll = "User-agent: *\nDisallow: /\n";
   if (!siteIndexable()) return denyAll;
   const canonicalHost = baseUrl().host.toLowerCase();
   const host = hostHeader?.trim().toLowerCase();
-  if (host && host !== canonicalHost) return denyAll;
+  if (!host) return denyAll;
+  if (host !== canonicalHost) return denyAll;
   const lines = ["User-agent: *", "Allow: /", ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`), "", `Sitemap: ${absoluteUrl("/sitemap.xml")}`, ""];
   return lines.join("\n");
 }
