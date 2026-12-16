@@ -33,7 +33,7 @@ const clock = (minute: number) => formatHourLabel(minute % (24 * 60));
 
 /**
  * 店铺页 LocalBusiness JSON-LD（14.1.5）：只放页面上可见、且真实的信息。
- * 店舗型给到店地址；無店舗型不给地址（办公点/待机点不是到店地址），改给 areaServed。
+ * 店舗型给到店地址；無店舗型不给详细地址（办公点/待机点不是到店地址），只给到市级的 PostalAddress（都道府県＋市区町村，不含 streetAddress/postalCode），并给 areaServed。
  */
 export function shopJsonLd(shop: PublicShopView, prices: PriceListView | null, locale: Locale = "ja") {
   const amounts = prices?.courses.map((c) => c.amountYen) ?? [];
@@ -59,7 +59,15 @@ export function shopJsonLd(shop: PublicShopView, prices: PriceListView | null, l
             streetAddress: shop.location.address,
           },
         }
-      : { areaServed: shop.location.areas.map((name) => ({ "@type": "Place", name })) }),
+      : {
+          address: {
+            "@type": "PostalAddress",
+            addressCountry: "JP",
+            addressRegion: shop.prefecture,
+            addressLocality: shop.city,
+          },
+          areaServed: shop.location.areas.map((name) => ({ "@type": "Place", name })),
+        }),
   };
 }
 
