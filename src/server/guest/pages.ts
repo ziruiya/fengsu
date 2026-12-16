@@ -3,8 +3,7 @@ import { cache } from "react";
 import { getPool, query } from "../db";
 import { getCastPrimaryPhotos, type PublicCastPhoto } from "../content/submissions";
 import { getPublicShopBySlug, getShopById, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
-import { siteShopSlug } from "../site-shop";
-import { publicShops } from "./area";
+import { publicShopSql, siteShopSlug } from "../site-shop";
 import { businessDateOf } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { applyCastPrices, loadCastPriceOverrides } from "../pricing/cast-prices";
@@ -22,8 +21,9 @@ export const shopBySlug = cache(getPublicShopBySlug);
 export const siteShop = cache(async (locale: Locale = "ja"): Promise<PublicShopView | null> => {
   const slug = siteShopSlug();
   if (slug) return shopBySlug(slug, locale);
-  const shops = await publicShops(businessDateOf(new Date()), locale);
-  return shops[0] ?? null;
+  // フォールバックは日付に触れない軽い照会にする（generateMetadata のプリレンダで new Date() を引かないため）
+  const [row] = await query<{ slug: string }>(`SELECT s.slug FROM shops s WHERE ${publicShopSql("s")} ORDER BY s.slug LIMIT 1`);
+  return row ? shopBySlug(row.slug, locale) : null;
 });
 export const shopRowById = cache(getShopById);
 
