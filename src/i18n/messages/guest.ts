@@ -8,10 +8,12 @@ const standbyLabels = { ja: "今すぐ会える" };
  * 既に「翌」を含む・24時未満の閉店はそのまま返す（冪等）。
  */
 const descriptionHours = (hours: string): string => {
-  const m = /^(.+?)〜(\d{1,2}):(\d{2})$/.exec(hours.trim());
-  if (!m) return hours;
+  // 呼び出し側は常に文字列だが、辞典テスト等の汎用呼び出しでも壊れないよう文字列化してから判定する
+  const text = typeof hours === "string" ? hours : String(hours);
+  const m = /^(.+?)〜(\d{1,2}):(\d{2})$/.exec(text.trim());
+  if (!m) return text;
   const closeHour = Number(m[2]);
-  return closeHour >= 24 ? `${m[1]}〜翌${closeHour - 24}:${m[3]}` : hours;
+  return closeHour >= 24 ? `${m[1]}〜翌${closeHour - 24}:${m[3]}` : text;
 };
 const personsJa = (n: number) => `${n}名`;
 
