@@ -10,6 +10,14 @@ import { absoluteUrl } from "@/lib/site";
 import { LOCALES, type Locale } from "@/i18n/config";
 import { localizedPath, publicAlternates } from "@/i18n/routing";
 import { publicCastSql, publicShopSql } from "@/server/site-shop";
+import { latestOf } from "@/lib/seo-sitemap";
+import {
+  castLastModified,
+  couponsLastModified,
+  girlsLastModified,
+  priceLastModified,
+  scheduleLastModified,
+} from "@/server/guest/sitemap-data";
 
 /**
  * sitemap.xml（14.1.4）：每次请求按当前数据生成——新店、新女孩、新着陆页自动入图。
@@ -19,7 +27,8 @@ import { publicCastSql, publicShopSql } from "@/server/site-shop";
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
-  const [shops, casts, areas, stations, diaries, sitemapVideos] = await Promise.all([
+  const [shops, casts, areas, stations, diaries, sitemapVideos, scheduleAt, priceAt, girlsAt, couponsAt, castAt] =
+    await Promise.all([
     query<{ slug: string }>(`SELECT s.slug FROM shops s WHERE ${publicShopSql("s")} ORDER BY s.slug`),
     query<{ id: string }>(
       `SELECT c.id FROM casts c JOIN shops s ON s.id = c.home_shop_id
@@ -29,12 +38,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     listStationPaths(),
     listSitemapDiaries(),
     listSitemapVideos(),
+    scheduleLastModified(),
+    priceLastModified(),
+    girlsLastModified(),
+    couponsLastModified(),
+    castLastModified(),
   ]);
   const entry = (
     path: string,
     changeFrequency: "hourly" | "daily" | "weekly",
     priority: number,
     videosFor?: (locale: Locale) => SitemapVideoEntry[] | undefined,
+    // 実データの更新時刻のみ（SEO A13/A14）。無ければ lastmod 自体を出さない。
+    lastModified?: Date,
   ) =>
     LOCALES.map((locale) => {
       const videos = videosFor?.(locale);
@@ -42,6 +58,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         url: absoluteUrl(localizedPath(path, locale)),
         changeFrequency,
         priority,
+        ...(lastModified ? { lastModified } : {}),
         ...(videos?.length ? { videos } : {}),
         alternates: {
           languages: Object.fromEntries(
@@ -59,13 +76,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...areas.flatMap((a) => entry(a.path, "daily", 0.8)),
     ...stations.flatMap((a) => entry(a.path, "daily", 0.7)),
-    // 店铺トップはトップ（/）に統合（単店化 A 档 2026-12-17）：公開店舗があれば根パス 5 件を 1 組だけ出す
+    // 店铺トップはトップ（/）に統合（単店化 A 档 2026-12-17）：公開店舗があれば根パス 6 件を 1 組だけ出す
     ...(shops.length > 0
       ? [
-          ...entry("/", "daily", 1),
-          ...entry("/girls", "hourly", 0.8),
-          ...entry("/schedule", "hourly", 0.8),
-          ...entry("/price", "weekly", 0.7),
+          // トップは出勤・女の子・日記の最新実更新を反映。店舗情報は実時刻が無いので lastmod 省略（A14）。
+          ...entry("/", "daily", 1, undefined, latestOf(scheduleAt, girlsAt, ...diaries.map((d) => d.publishedAt))),
+          ...entry("/girls", "hourly", 0.8, undefined, girlsAt ?? undefined),
+          // 出勤页 lastmod は shifts の実作成/承認時刻のみ（A13、構築時刻で偽造しない）
+          ...entry("/schedule", "hourly", 0.8, undefined, scheduleAt ?? undefined),
+          ...entry("/price", "weekly", 0.7, undefined, priceAt ?? undefined),
+          ...entry("/coupons", "weekly", 0.6, undefined, couponsAt ?? undefined),
           ...entry("/info", "weekly", 0.6),
         ]
       : []),
@@ -74,7 +94,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: d.publishedAt,
     }))),
     ...casts.flatMap((c) =>
-      entry(`/girl/${c.id}`, "daily", 0.7, (locale) => videosByLocale.get(locale)?.get(c.id)),
+      entry(`/girl/${c.id}`, "daily", 0.7, (locale) => videosByLocale.get(locale)?.get(c.id), castAt.get(c.id)),
     ),
   ];
 }

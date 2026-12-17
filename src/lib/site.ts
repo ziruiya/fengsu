@@ -100,7 +100,16 @@ export function buildRobotsTxt(hostHeader: string | null | undefined): string {
   const host = hostHeader?.trim().toLowerCase();
   if (!host) return denyAll;
   if (host !== canonicalHost) return denyAll;
-  const lines = ["User-agent: *", "Allow: /", ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`), "", `Sitemap: ${absoluteUrl("/sitemap.xml")}`, ""];
+  const lines = [
+    "User-agent: *",
+    "Allow: /",
+    ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`),
+    "",
+    `Sitemap: ${absoluteUrl("/sitemap.xml")}`,
+    // 画像 sitemap（SEO A8）：image:title を出すため主 sitemap と分けて宣言する
+    `Sitemap: ${absoluteUrl("/sitemap-images.xml")}`,
+    "",
+  ];
   return lines.join("\n");
 }
 
