@@ -40,7 +40,7 @@ test.describe("客人端", () => {
     for (const name of ["小牧店", "岐阜店", "名古屋店", "18歳未満"]) expect(html).toContain(name);
   });
 
-  test("首页三店区块 → 女孩页（按店分段出勤）（店舗トップは単店化 A 档でホームへ統合）", async ({ page }) => {
+  test("首页三店区块 → 女孩页（出勤只显示本店）（店舗トップは単店化 A 档でホームへ統合）", async ({ page }) => {
     await page.goto("/");
     await enterSite(page);
     for (const name of ["小牧店", "岐阜店", "名古屋店"]) {
@@ -53,11 +53,12 @@ test.describe("客人端", () => {
     await expect(nagoyaSection).toBeVisible();
     await expect(nagoyaSection.getByRole("link", { name: /料金/ })).toHaveAttribute("href", "/price");
 
-    // 跨店女孩：个人页全连锁一个，出勤按店铺分段
+    // 单店化 B-1：女孩个人页出勤只显示本店，不出现其他店
     await page.goto(`/girl/${state().castIds.aoi}`);
     const schedule = page.locator("section", { has: page.getByRole("heading", { name: /出勤予定/ }) });
     await expect(schedule).toContainText("小牧店");
-    await expect(schedule).toContainText("名古屋店");
+    await expect(schedule).not.toContainText("名古屋店");
+    await expect(schedule).not.toContainText("岐阜店");
   });
 
   test("旧店舗パス /shop/<slug> はトップへ 301（単店化 A 档 2026-12-17）", async ({ page }) => {
@@ -197,7 +198,7 @@ test.describe("管理端", () => {
   test("出勤双控：女孩申请→店员不能批、店长批准才确定；店员代理登録（理由必填）→店长批准；店长代理登録同时批准即确定", async ({ browser }) => {
     const s = state();
     const mio = await stageName("mio");
-    const yui = await stageName("yui");
+    const rin = await stageName("rin");
 
     // ① 女孩本人申请（所属店小牧）
     const cast = await loginAs(browser, "cast.mio");
@@ -236,11 +237,11 @@ test.describe("管理端", () => {
 
     // ③ 店长代理登録本店女孩并同时批准 → 即确定，出勤一览可见
     const gifu = await loginAs(browser, "gifu.manager");
-    const entered = await proxyShift(gifu, "gifu", { cast: "yui", from: "14:00", to: "18:00", reason: "店長代理登録（E2E）" });
+    const entered = await proxyShift(gifu, "gifu", { cast: "rin", from: "14:00", to: "18:00", reason: "店長代理登録（E2E）" });
     expect(entered.get("ok")).toBe("shift_entered_confirmed");
-    expect((await shiftAt("gifu", "yui", s.day, "14:00")).status).toBe("confirmed");
+    expect((await shiftAt("gifu", "rin", s.day, "14:00")).status).toBe("confirmed");
     await gifu.goto(shiftsUrl("gifu"));
-    await expect(gifu.locator("tr", { hasText: yui }).filter({ hasText: "14:00〜18:00" })).toBeVisible();
+    await expect(gifu.locator("tr", { hasText: rin }).filter({ hasText: "14:00〜18:00" })).toBeVisible();
   });
   test("掲載審査：女孩投稿照片 → 店长看私有预览后承認公开 → 客人端女孩页出现 → 取り下げ后公开地址 404；另一张却下后本人看到理由", async ({ browser, request }) => {
     const s = state();
