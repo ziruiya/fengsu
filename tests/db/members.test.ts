@@ -123,11 +123,11 @@ d("会员与积分", () => {
     ]);
   });
 
-  it("同法人跨店抵扣与预览、快照同源，取消退回一次并保留流水", async () => {
+  it("本站抵扣与预览、快照同源，取消退回一次并保留流水", async () => {
     const m = await member();
     const origin = await book(await draft(), m);
     await grant(m.id, origin.id, "future");
-    const ctx = await draft("nagoya", "mei");
+    const ctx = await draft();
     const normal = await previewBooking(ctx.ref, ctx.selection, new Date(), "ja", m);
     const preview = await previewBooking(ctx.ref, { ...ctx.selection, points: 100 }, new Date(), "ja", m);
     if (!normal.ok || !preview.ok) throw new Error("quote unavailable");

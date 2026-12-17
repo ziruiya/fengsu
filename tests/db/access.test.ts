@@ -45,18 +45,11 @@ d("角色与单店管理端（B-2：角色单店全局）", () => {
     expect(await loadUserBySessionToken(token)).toBeNull();
   });
 
-  it("本站解析：SITE_SHOP_SLUG 未设定时确定性落到最早创建的店（种子为小牧）", async () => {
-    const saved = process.env.SITE_SHOP_SLUG;
-    try {
-      delete process.env.SITE_SHOP_SLUG;
-      expect((await getSiteShop())?.slug).toBe("komaki");
-      process.env.SITE_SHOP_SLUG = "komaki";
-      expect((await getSiteShop())?.slug).toBe("komaki");
-      expect((await getSiteShop())?.id).toBe(s.shopIds.komaki);
-    } finally {
-      if (saved === undefined) delete process.env.SITE_SHOP_SLUG;
-      else process.env.SITE_SHOP_SLUG = saved;
-    }
+  it("本站解析（B-3）：唯一公开店即本站（种子为小牧），演示店非公开", async () => {
+    expect((await getSiteShop())?.slug).toBe("komaki");
+    expect((await getSiteShop())?.id).toBe(s.shopIds.komaki);
+    expect((await listPublicShops(s.startDate)).map((x) => x.slug)).toEqual(["komaki"]);
+    expect(await getPublicShopBySlug("gifu")).toBeNull();
   });
 
   it("现有管理员账号全部可进本站管理端（角色不再带店铺维度）", async () => {
@@ -141,21 +134,21 @@ d("角色与单店管理端（B-2：角色单店全局）", () => {
   });
 
   it("业态开关：無店舗型前台不输出地址、改显示派遣エリア；切回即恢复", async () => {
-    await query("UPDATE shops SET business_type = 'store' WHERE slug = 'nagoya'");
-    const before = (await getPublicShopBySlug("nagoya"))!;
+    await query("UPDATE shops SET business_type = 'store' WHERE slug = 'komaki'");
+    const before = (await getPublicShopBySlug("komaki"))!;
     expect(before.location.mode).toBe("address");
-    await query("UPDATE shops SET business_type = 'dispatch' WHERE slug = 'nagoya'");
-    const after = (await getPublicShopBySlug("nagoya"))!;
-    expect(after.location).toEqual({ mode: "dispatch", areas: ["名古屋市中区", "名古屋市中村区", "名古屋市東区"] });
+    await query("UPDATE shops SET business_type = 'dispatch' WHERE slug = 'komaki'");
+    const after = (await getPublicShopBySlug("komaki"))!;
+    expect(after.location).toEqual({ mode: "dispatch", areas: ["小牧市", "春日井市", "犬山市"] });
     expect(JSON.stringify(after)).not.toContain("架空の住所");
-    await query("UPDATE shops SET business_type = 'store' WHERE slug = 'nagoya'");
-    expect((await getPublicShopBySlug("nagoya"))?.location.mode).toBe("address");
-    await query("UPDATE shops SET business_type = 'dispatch' WHERE slug = 'nagoya'");
+    await query("UPDATE shops SET business_type = 'store' WHERE slug = 'komaki'");
+    expect((await getPublicShopBySlug("komaki"))?.location.mode).toBe("address");
+    await query("UPDATE shops SET business_type = 'dispatch' WHERE slug = 'komaki'");
   });
 
-  it("首页店铺列表：三店、今日出勤人数 > 0、无内部字段", async () => {
+  it("首页店铺列表：只有本站一家、今日出勤人数 > 0、无内部字段", async () => {
     const list = await listPublicShops(s.startDate);
-    expect(list).toHaveLength(3);
+    expect(list.map((x) => x.slug)).toEqual(["komaki"]);
     expect(list.every((x) => x.todayCastCount > 0)).toBe(true);
     expect(JSON.stringify(list)).not.toContain("corporation");
   });

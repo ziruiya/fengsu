@@ -35,23 +35,25 @@ test.describe("客人端", () => {
     // 首页 h1 是封面标题（旧「店舗一覧」見出しは封面に統合済み；文案は店舗ブランチで差し替え可）
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-    // 未带 cookie 的原始 HTML 同样含店名正文与 18 禁标示
+    // 未带 cookie 的原始 HTML 同样含本站店名正文与 18 禁标示；演示店（非公开）不出现（单店化 B-3）
     const html = await (await request.get("/")).text();
-    for (const name of ["小牧店", "岐阜店", "名古屋店", "18歳未満"]) expect(html).toContain(name);
+    for (const name of ["小牧店", "18歳未満"]) expect(html).toContain(name);
+    for (const name of ["岐阜店", "名古屋店"]) expect(html).not.toContain(name);
   });
 
-  test("首页三店区块 → 女孩页（出勤只显示本店）（店舗トップは単店化 A 档でホームへ統合）", async ({ page }) => {
+  test("首页单店区块 → 女孩页（出勤只显示本店）（店舗トップは単店化でホームへ統合）", async ({ page }) => {
     await page.goto("/");
     await enterSite(page);
-    for (const name of ["小牧店", "岐阜店", "名古屋店"]) {
-      await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "小牧店", exact: true })).toBeVisible();
+    for (const name of ["岐阜店", "名古屋店"]) {
+      await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
     }
-    // 封面の店名リンクは首页内の各店セクションへのアンカー。旧「店舗ページへ」導線はトップ統合で廃止し、
+    // 封面の店名リンクは首页内の本站セクションへのアンカー。
     // セクション内の料金リンクは根パス /price を指す（店舗ページ各タブは単店サイトの根パスに集約）
-    await page.getByRole("link", { name: "名古屋店", exact: true }).click();
-    const nagoyaSection = page.locator("section[aria-label='名古屋店']").first();
-    await expect(nagoyaSection).toBeVisible();
-    await expect(nagoyaSection.getByRole("link", { name: /料金/ })).toHaveAttribute("href", "/price");
+    await page.getByRole("link", { name: "小牧店", exact: true }).click();
+    const komakiSection = page.locator("section[aria-label='小牧店']").first();
+    await expect(komakiSection).toBeVisible();
+    await expect(komakiSection.getByRole("link", { name: /料金/ })).toHaveAttribute("href", "/price");
 
     // 单店化 B-1：女孩个人页出勤只显示本店，不出现其他店
     await page.goto(`/girl/${state().castIds.aoi}`);
@@ -70,7 +72,7 @@ test.describe("客人端", () => {
 
   test("5 步网页预约 → 受理页（予約番号・確認期限・お店の電話）→ 另一台设备凭予約番号＋电话下 4 位查询并取消", async ({ page, browser }) => {
     const phone = "09012120004";
-    const g = await guestReserveToConfirm(page, "nagoya", "mei", "22:00", { phone, name: "照会取消の客" });
+    const g = await guestReserveToConfirm(page, "komaki", "sakura", "12:00", { phone, name: "照会取消の客", date: state().seedDay });
     expect(g.confirmTotal).toBe(g.topTotal);
     const r = await guestSubmit(page);
     expect(r.ok, r.message).toBe(true);
@@ -89,7 +91,7 @@ test.describe("客人端", () => {
     await other.locator("form", { has: other.locator("input[name=ref]") }).getByRole("button", { name: "照会する" }).click();
     const cancel = other.getByRole("button", { name: "このご予約をキャンセルする" });
     await expect(cancel).toBeVisible();
-    await expect(other.locator("main")).toContainText("名古屋店");
+    await expect(other.locator("main")).toContainText("小牧店");
     await cancel.click();
     await expect(other.getByRole("status")).toContainText("キャンセルしました。");
     expect((await bookingByRef(r.bookingRef!)).status).toBe("cancelled_by_customer");
@@ -104,22 +106,22 @@ test.describe("客人端", () => {
   });
 
   test("無店舗型：派遣エリア未选不能进下一步；选后预约成功，单据带派遣エリア", async ({ page }) => {
-    const gifu = state().shopIds.gifu;
-    try {
-      await sql("UPDATE shops SET business_type = 'dispatch' WHERE id = $1", [gifu]);
-      const g = await guestReserveToConfirm(page, "gifu", "yui", "16:30", { phone: "09012120006", name: "派遣エリアの客", dispatchArea: true });
-      expect(g.confirmTotal).toBe(g.topTotal);
-      const r = await guestSubmit(page);
-      expect(r.ok, r.message).toBe(true);
-      const [b] = await sql<{ dispatch_area_id: string | null; shop_id: string }>(
-        "SELECT dispatch_area_id, shop_id FROM bookings WHERE id = $1",
-        [(await bookingByRef(r.bookingRef!)).id],
-      );
-      expect(b.shop_id).toBe(gifu);
-      expect(b.dispatch_area_id).not.toBeNull();
-    } finally {
-      await sql("UPDATE shops SET business_type = 'store' WHERE id = $1", [gifu]);
-    }
+    const komaki = state().shopIds.komaki;
+    const g = await guestReserveToConfirm(page, "komaki", "aoi", "19:00", {
+      phone: "09012120006",
+      name: "派遣エリアの客",
+      dispatchArea: true,
+      date: state().seedDay,
+    });
+    expect(g.confirmTotal).toBe(g.topTotal);
+    const r = await guestSubmit(page);
+    expect(r.ok, r.message).toBe(true);
+    const [b] = await sql<{ dispatch_area_id: string | null; shop_id: string }>(
+      "SELECT dispatch_area_id, shop_id FROM bookings WHERE id = $1",
+      [(await bookingByRef(r.bookingRef!)).id],
+    );
+    expect(b.shop_id).toBe(komaki);
+    expect(b.dispatch_area_id).not.toBeNull();
   });
 
   test("フリー预约（女孩おまかせ）：只能选能接这一格的女孩，成单后落到本店出勤中的某位", async ({ page }) => {

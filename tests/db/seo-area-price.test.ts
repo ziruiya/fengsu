@@ -26,11 +26,8 @@ d("区域页确定信息（Dot P0 对账：件数基础数据・起价・交通�
     expect(komaki!.areaFeeYen).toBe(0);
   });
 
-  it("岐阜区域页：交通費は岐阜市の行から引く（0）", async () => {
-    const page = await getAreaPage("gifu", null, new Date("2026-12-13T03:00:00Z"));
-    const gifu = page!.shops.find((s) => s.slug === "gifu");
-    expect(gifu).toBeDefined();
-    expect(gifu!.areaFeeYen).toBe(0);
-    expect(gifu!.minCourseYen).not.toBeNull();
+  it("演示店（岐阜・非公开）的区域页不生成（单店化 B-3）", async () => {
+    expect(await getAreaPage("gifu", null, new Date("2026-12-13T03:00:00Z"))).toBeNull();
+    expect(await getAreaPage("nagoya", null, new Date("2026-12-13T03:00:00Z"))).toBeNull();
   });
 });
