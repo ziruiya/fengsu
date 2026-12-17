@@ -13,6 +13,7 @@ import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
+import { getShopPriceList } from "@/server/pricing/display";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/info">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -42,6 +43,11 @@ async function Info({ params }: { params: PageProps<"/[lang]/info">["params"] })
   const shop = await siteShop(locale);
   if (!shop) notFound();
   const stations = await listShopStations(shop.id, locale);
+  const prices = await getShopPriceList(shop.id, new Date(), locale);
+  const cheapest = prices?.courses.reduce(
+    (min, c) => (min === null || c.amountYen < min.amountYen ? c : min),
+    null as NonNullable<typeof prices>["courses"][number] | null,
+  );
   const m = guestMessages[locale];
   const t = m.shop;
   const href = (p: string) => localizedPath(p, locale);
@@ -60,16 +66,18 @@ async function Info({ params }: { params: PageProps<"/[lang]/info">["params"] })
       <dl className="g-dl">
         <dt>{t.name}</dt>
         <dd>{shop.name}</dd>
-        <dt>{t.genre}</dt>
-        <dd>{shop.genre}</dd>
         <dt>{t.hours}</dt>
         <dd>{formatGuestBusinessHours(shop.openMinute, shop.closeMinute)}</dd>
-        <dt>{t.phone}</dt>
-        <dd>
-          <a href={`tel:${shop.phone.replace(/[^0-9+]/g, "")}`} className="g-link">
-            {shop.phone}
-          </a>
-        </dd>
+        {cheapest && (
+          <>
+            <dt>{t.infoBar.cheapest}</dt>
+            <dd className="tabular-nums">
+              {t.infoBar.courseFrom(cheapest.minutes, commonMessages[locale].yen(cheapest.amountYen))}
+            </dd>
+          </>
+        )}
+        <dt>{t.genre}</dt>
+        <dd>{shop.genre}</dd>
         {shop.location.mode === "address" ? (
           <>
             <dt>{t.address}</dt>
@@ -81,6 +89,16 @@ async function Info({ params }: { params: PageProps<"/[lang]/info">["params"] })
             <dd>{shop.location.areas.length ? shop.location.areas.join(commonMessages[locale].listSep) : t.preparing}</dd>
           </>
         )}
+        <dt>{t.area}</dt>
+        <dd>
+          {shop.areaSlug ? (
+            <Link href={href(`/area/${shop.areaSlug}`)} className="g-link">
+              {t.areaLink(shop.prefecture, shop.city)}
+            </Link>
+          ) : (
+            `${shop.prefecture}${shop.city}`
+          )}
+        </dd>
         {stations.length > 0 && (
           <>
             <dt>{shop.location.mode === "address" ? t.nearestStation : t.dispatchStation}</dt>
@@ -98,15 +116,13 @@ async function Info({ params }: { params: PageProps<"/[lang]/info">["params"] })
             </dd>
           </>
         )}
-        <dt>{t.area}</dt>
+        <dt>{t.holiday}</dt>
+        <dd>{t.infoBar.noHoliday}</dd>
+        <dt>{t.phone}</dt>
         <dd>
-          {shop.areaSlug ? (
-            <Link href={href(`/area/${shop.areaSlug}`)} className="g-link">
-              {t.areaLink(shop.prefecture, shop.city)}
-            </Link>
-          ) : (
-            `${shop.prefecture}${shop.city}`
-          )}
+          <a href={`tel:${shop.phone.replace(/[^0-9+]/g, "")}`} className="g-link">
+            {shop.phone}
+          </a>
         </dd>
       </dl>
       <RelatedLinks

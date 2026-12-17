@@ -72,14 +72,17 @@ async function Coupons({ params }: Pick<Props, "params">) {
     </section>}
     {!campaigns.length && <p className="g-info">{t.empty}</p>}
     {!holder && campaigns.length > 0 && <p className="g-info">{t.loginHelp}</p>}
-    {campaigns.map((campaign) => <section key={campaign.id} className="g-card space-y-2 p-3">
-      <h2 className="font-bold">{campaign.title} · −{commonMessages[locale].yen(campaign.discount_yen)}</h2>
-      <p>{t.types[campaign.kind]} · {t.expiry} {formatTokyo(campaign.expires_at)}</p>
-      <p>{[
-        campaign.stackable ? t.stack : t.cannotStack,
-        campaign.declaration_required ? t.declare : null,
-        ...COUPON_EXCLUSIONS.filter((rule) => campaign.exclusions.includes(rule)).map((rule) => t.exclusions[rule]),
-      ].filter(Boolean).join(" · ")}</p>
+    {campaigns.map((campaign) => <section key={campaign.id} className="g-card space-y-2 p-4">
+      <h2 className="font-display text-xl leading-7 font-bold">{campaign.title}</h2>
+      <p className="text-[26px] leading-8 font-bold text-accent tabular-nums">−{commonMessages[locale].yen(campaign.discount_yen)}</p>
+      <p className="text-sm text-muted">{t.types[campaign.kind]} · {t.expiry} {formatTokyo(campaign.expires_at)}</p>
+      <ul className="list-disc space-y-1 pl-5 text-sm">
+        <li>{campaign.stackable ? t.stack : t.cannotStack}</li>
+        {campaign.declaration_required && <li>{t.declare}</li>}
+        {COUPON_EXCLUSIONS.filter((rule) => campaign.exclusions.includes(rule)).map((rule) => (
+          <li key={rule}>{t.exclusions[rule]}</li>
+        ))}
+      </ul>
       <CouponForm action={claimCoupon.bind(null, locale, shop.slug, campaign.id)} submit={t.claim}>
         <details open={!holder}>
           <summary>{t.credentials}</summary>
