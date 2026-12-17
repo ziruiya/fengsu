@@ -311,6 +311,8 @@ export const guestMessages = defineMessages({
       closedSr: "受付不可",
     },
     price: {
+      basicCaption: "基本料金",
+      admissionLabel: "入会金",
       courseCaption: "コース料金",
       nominationCaption: "指名料（特別指名料は各キャストのページに記載）",
       surchargeCaption: "時間帯料金（開始時刻で判定）",
