@@ -55,16 +55,16 @@ export const guestMessages = defineMessages({
       intro: {
         heading: "小牧・名古屋対応の18歳19歳専門デリヘル",
         body: (shop: string) =>
-          `「${shop}」は、18歳・19歳の女の子に特化したデリバリーヘルスです。小牧市を拠点に、名古屋市全域を含む対応エリアへ女の子を派遣いたします。初めての方も、まずはお気軽にお電話ください。`,
+          `「${shop}」は、18歳・19歳を中心に、若くて初々しい女の子が在籍するデリバリーヘルスです。小牧市を拠点に、名古屋市全域とその周辺エリアへお伺いします。会員登録は不要。初めての方も、まずはお気軽にお電話ください♪`,
         infoHeading: "営業情報と対応エリア",
         hours: "営業時間",
         phone: "電話番号",
         areas: "対応エリア",
         firstHeading: "初めての方へ（ご予約は3ステップ）",
         steps: [
-          "出勤情報・女の子一覧から、お好みの女の子をお選びください。",
-          "お電話で空き状況をご確認のうえ、ご予約ください（会員登録は不要です）。",
-          "ご指定の場所（ご自宅・ホテル等）で、女の子の到着をお待ちください。",
+          "女の子一覧・出勤情報から、気になる女の子をお選びください。",
+          "空き時間からそのままネット予約できます（会員登録不要）。お急ぎの方はお電話 090-3589-1818 が確実です。",
+          "ご指定の場所（ご自宅・ホテル等）でお待ちください。ご予約後、店舗から確認のお電話をいたします。",
         ],
       },
       heading: "店舗一覧",
@@ -273,7 +273,7 @@ export const guestMessages = defineMessages({
       height: "身長",
       sizes: "スリーサイズ",
       availability: "空き時間・ネット予約",
-      availabilityNote: (date: string) => `${date}の出勤店舗ごとの空き状況です。○を押すと、日時・店舗が入った状態で予約に進みます。`,
+      availabilityNote: (date: string) => `${date}の空き状況です。○を押すと、その日時で予約に進めます♪`,
       schedule: "出勤予定（店舗別）",
       shopComment: "店長コメント",
       appeal: "アピールコメント",
@@ -312,6 +312,9 @@ export const guestMessages = defineMessages({
     },
     price: {
       basicCaption: "基本料金",
+      basicIntro: "ご予約の合計は、コース料金に指名料・特別指名料を加えた金額です。時間帯料金・オプション・交通費は別途となります（いずれも税込表示）。",
+      areaProvisional: "交通費はエリアにより異なります。正確な金額はご予約時にご案内いたしますので、まずはお気軽にお問い合わせください。",
+      campaignNote: "通常60分コースと同じ料金で、10分長くお楽しみいただけるお得なコースです",
       admissionLabel: "入会金",
       courseCaption: "コース料金",
       nominationCaption: "指名料（特別指名料は各キャストのページに記載）",
@@ -325,7 +328,7 @@ export const guestMessages = defineMessages({
       admission: (yen: string) => `入会金（初回のみ）：${yen}`,
       version: (v: number) => `料金版 v${v}（税込・テスト価格）`,
       course: "コース",
-      castNote: (v: number) => `指名料・特別指名料込みの合計（時間帯料金・オプション・交通費は別途）。料金版 v${v}（税込・テスト価格）`,
+      castNote: (v: number) => `表示はコース料金に指名料・特別指名料を加えた合計です（時間帯料金・オプション・交通費は別途）。料金版 v${v}（税込・テスト価格）`,
       dayKind: { all: "毎日", weekday: "平日", weekend_holiday: "土日祝" },
     },
     reserve: {

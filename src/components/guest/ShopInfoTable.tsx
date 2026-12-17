@@ -44,9 +44,7 @@ export function ShopInfoTable({
         <dt>{t.dispatchArea}</dt>
         <dd>
           {shop.location.mode === "dispatch"
-            ? shop.location.areas.length
-              ? shop.location.areas.join(commonMessages[locale].listSep)
-              : t.preparing
+            ? guestMessages[locale].price.areaProvisional
             : shop.location.address}
         </dd>
         <dt>{t.holiday}</dt>
