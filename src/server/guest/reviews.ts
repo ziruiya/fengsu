@@ -2,6 +2,7 @@ import "server-only";
 import { canAccessSiteShop, type SessionUser } from "../authz";
 import { getCastPrimaryPhotos } from "../content/submissions";
 import { query, withTransaction } from "../db";
+import { getSiteShop, siteCastCondition } from "../shops";
 import { findByCredential, type Credential } from "./booking";
 import type { Locale } from "@/i18n/config";
 
@@ -86,10 +87,15 @@ export async function memberReviewStatuses(memberId: string) {
 export async function listPublicReviews(scope: { castId: string } | { shopId: string }, page: number, locale: Locale = "ja") {
   const column = "castId" in scope ? "cast_id" : "shop_id";
   const id = "castId" in scope ? scope.castId : scope.shopId;
+  const site = await getSiteShop();
   const [result] = await query<{ count: number; average: number | null; reviews: {
     id: string; rating: number; body: string; shop: string; cast: string; dimensions: { label: string; rating: number }[];
   }[] }>(
-    `WITH reviews AS MATERIALIZED (SELECT * FROM public_booking_reviews WHERE ${column} = $1),
+    // B-3 返工：所属店非公开（演示店）的女孩，其评价正文/评分不进客人端列表与均分（count/average 同口径）
+    `WITH reviews AS MATERIALIZED (
+       SELECT r.* FROM public_booking_reviews r
+         JOIN casts c ON c.id = r.cast_id JOIN shops home ON home.id = c.home_shop_id
+        WHERE r.${column} = $1 AND ${siteCastCondition("c", "home", "$4")}),
       page AS (SELECT * FROM reviews ORDER BY created_at DESC, id DESC LIMIT 10 OFFSET $2),
       entries AS (
         SELECT p.*, fs_l10n(s.name, s.name_zh, $3) AS shop, c.stage_name AS cast_name,
@@ -101,7 +107,7 @@ export async function listPublicReviews(scope: { castId: string } | { shopId: st
       SELECT count(*)::int AS count, round(avg(rating), 1)::float AS average,
         ARRAY(SELECT jsonb_build_object('id', id, 'rating', rating, 'body', body, 'shop', shop, 'cast', cast_name, 'dimensions', dimensions)
                 FROM entries ORDER BY created_at DESC, id DESC) AS reviews FROM reviews`,
-    [id, (page - 1) * 10, locale],
+    [id, (page - 1) * 10, locale, site?.id ?? null],
   );
   return result;
 }
@@ -111,7 +117,9 @@ export async function getShopCastRanking(shopId: string, limit = 5) {
     `SELECT r.cast_id AS "castId", c.stage_name AS "stageName",
             count(*)::int AS count, round(avg(r.rating), 1)::float AS average
        FROM public_booking_reviews r JOIN casts c ON c.id = r.cast_id
+       JOIN shops home ON home.id = c.home_shop_id
       WHERE r.shop_id = $1 AND c.status = 'active' AND c.profile_public
+        AND ${siteCastCondition("c", "home", "$1")}
       GROUP BY r.cast_id, c.stage_name
       ORDER BY count DESC, average DESC, r.cast_id ASC LIMIT $2`,
     [shopId, limit],
