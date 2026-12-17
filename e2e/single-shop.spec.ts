@@ -2,17 +2,14 @@ import { test, expect } from "@playwright/test";
 import { enterSite, sql, state } from "./helpers";
 
 /**
- * 単店化 A 档（2026-12-17）の e2e：SITE_SHOP_SLUG=komaki の第 2 サーバ（PORT+1）で検証する。
+ * 単店 e2e（A 档 2026-12-17 建立、B-3 起单店为代码固有形态）：主服务器（种子本站=小牧）で検証する。
  * - 旧 /shop/komaki 系 7 パスの 301
  * - 根パス店舗ページ（/girls・/schedule・/price・/info・/coupons）の表示
  * - 検索結果の表示三要素（favicon・WebSite JSON-LD・og:site_name・description）
  * - sitemap に旧パスが無いこと
  * - 業態開関（店舗情報の住所/派遣エリア出し分け、旧 three-ends の岐阜店ケースを小牧店で継続）
  */
-const SINGLE_PORT = Number(process.env.E2E_PORT ?? 3210) + 1;
-test.use({ baseURL: `http://localhost:${SINGLE_PORT}` });
-
-test.describe("単店モード（komaki）", () => {
+test.describe("単店（komaki）", () => {
   test("旧店舗パス 7 件は根パスへ 301（クエリ引き継ぎ）", async ({ request }) => {
     const cases: [string, string][] = [
       ["/shop/komaki", "/"],
@@ -26,7 +23,7 @@ test.describe("単店モード（komaki）", () => {
     for (const [from, to] of cases) {
       const res = await request.get(from, { maxRedirects: 0 });
       expect(res.status(), from).toBe(301);
-      const loc = new URL(res.headers()["location"], "http://localhost:" + SINGLE_PORT);
+      const loc = new URL(res.headers()["location"], "http://localhost");
       expect(loc.pathname + loc.search, from).toBe(to);
     }
   });

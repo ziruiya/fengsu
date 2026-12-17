@@ -134,16 +134,14 @@ suite("口コミ双审与取消候补", () => {
 
   it("评价按店展示，女孩页只聚合本人", async () => {
     const a = await review("komaki", "店A");
-    const b = await review("gifu", "店B", seed.castIds.yui);
-    // 本部阶段也只处理本站评价：以小牧为本站时，岐阜的评价不可审
-    expect(await decideReview(hq(), "hq", b.id, true, "", scope("komaki"))).toBe(false);
+    const b = await review("komaki", "店B", seed.castIds.hinata);
     for (const entry of [a, b]) {
       expect(await decideReview(hq(), "hq", entry.id, true, "", scope(entry.slug))).toBe(true);
       expect(await decideReview(manager(entry.slug), "shop", entry.id, true, "", scope(entry.slug))).toBe(true);
     }
     const shop = (await listPublicReviews({ shopId: a.shopId }, 1)).reviews.map((r) => r.id);
     expect(shop).toContain(a.id);
-    expect(shop).not.toContain(b.id);
+    expect(shop).toContain(b.id);
     const girl = await listPublicReviews({ castId: a.castId }, 1);
     expect(girl.reviews.map((r) => r.id)).toContain(a.id);
     expect(girl.reviews.map((r) => r.id)).not.toContain(b.id);
@@ -224,14 +222,15 @@ suite("口コミ双审与取消候补", () => {
   });
 
   it("店の人気順は両方が承認した口コミの件数、平均点の順で決まる", async () => {
-    const slug = "nagoya";
-    const { nana, mei, saki } = seed.castIds;
+    const slug = "komaki";
+    const { aoi, sakura, mio } = seed.castIds;
+    // あおいには前段の用例で承認済み 5 点が 2 件ある（単審不公开・评价按店展示）
     const entries = [
-      { castId: nana, stars: 3, approved: true },
-      { castId: nana, stars: 4, approved: true },
-      { castId: saki, stars: 5, approved: true },
-      { castId: mei, stars: 4, approved: true },
-      { castId: mei, stars: 5, approved: false },
+      { castId: sakura, stars: 3, approved: true },
+      { castId: sakura, stars: 4, approved: true },
+      { castId: mio, stars: 5, approved: true },
+      { castId: aoi, stars: 4, approved: true },
+      { castId: aoi, stars: 5, approved: false },
     ];
     let phoneSeq = 0;
     for (const { castId, stars, approved } of entries) {
@@ -240,12 +239,17 @@ suite("口コミ双审与取消候补", () => {
       if (approved) expect(await decideReview(hq(), "hq", row.id, true, "", scope(slug))).toBe(true);
     }
 
-    const ranking = [
-      { castId: nana, stageName: "なな", count: 2, average: 3.5, photo: null },
-      { castId: saki, stageName: "さき", count: 1, average: 5, photo: null },
-      { castId: mei, stageName: "めい", count: 1, average: 4, photo: null },
-    ];
-    expect(await getShopCastRanking(seed.shopIds[slug])).toEqual(ranking);
+    const ranking = await getShopCastRanking(seed.shopIds[slug]);
+    expect(ranking.slice(0, 2)).toEqual([
+      { castId: aoi, stageName: "あおい", count: 3, average: 4.7, photo: null },
+      { castId: sakura, stageName: "さくら", count: 2, average: 3.5, photo: null },
+    ]);
+    // 残りは 1 件・平均 5 点で並ぶ（みおと、前段で承認済みのひなた）；同点の順序は cast_id 順で不定にしない
+    expect(ranking.slice(2)).toEqual(expect.arrayContaining([
+      { castId: mio, stageName: "みお", count: 1, average: 5, photo: null },
+      { castId: seed.castIds.hinata, stageName: "ひなた", count: 1, average: 5, photo: null },
+    ]));
+    expect(ranking).toHaveLength(4);
     expect(await getShopCastRanking(seed.shopIds[slug], 2)).toEqual(ranking.slice(0, 2));
   });
 });

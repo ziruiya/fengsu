@@ -190,29 +190,29 @@ d("客人端预约与查询", () => {
 
   it("フリー：系统在能接这一格的女孩里自动分配；指名と組み合わせ不可", async () => {
     const date = nextDate();
-    await addShift("gifu", "yui", date, "12:00", "18:00");
-    await addShift("gifu", "rin", date, "12:00", "18:00");
-    const r = ref("gifu", "free", date, "15:00");
-    const bad = await previewBooking(r, sel("gifu", 70, { nomination: "main" }));
+    await addShift("komaki", "aoi", date, "12:00", "18:00");
+    await addShift("komaki", "hinata", date, "12:00", "18:00");
+    const r = ref("komaki", "free", date, "15:00");
+    const bad = await previewBooking(r, sel("komaki", 60, { nomination: "main" }));
     expect(bad.ok).toBe(false);
-    const a = await book(r, sel("gifu", 70, { nomination: "free" }));
-    const b = await book(r, sel("gifu", 70, { nomination: "free" }));
+    const a = await book(r, sel("komaki", 60, { nomination: "free" }));
+    const b = await book(r, sel("komaki", 60, { nomination: "free" }));
     const casts = await sql<{ cast_id: string }>(
       `SELECT cast_id FROM bookings WHERE booking_no = ANY($1::bigint[]) ORDER BY booking_no`,
       [[a, b].map((x) => parseBookingRef(x.bookingRef)!.bookingNo)],
     );
     expect(new Set(casts.map((c) => c.cast_id)).size).toBe(2);
-    const third = await submitBooking(r, sel("gifu", 70, { nomination: "free" }), contact(), randomUUID());
+    const third = await submitBooking(r, sel("komaki", 60, { nomination: "free" }), contact(), randomUUID());
     expect(third.ok).toBe(false);
   });
 
   it("免登录查询：予約番号＋電話番号下4桁；确认番号或下4桁错都查不到；失败次数达上限后锁定", async () => {
     const date = nextDate();
-    await addShift("nagoya", "nana", date, "12:00", "18:00");
-    const res = await book(ref("nagoya", "nana", date, "13:00"), sel("nagoya", 60));
+    await addShift("komaki", "aoi", date, "12:00", "18:00");
+    const res = await book(ref("komaki", "aoi", date, "13:00"), sel("komaki", 60));
     const ok = await lookupBooking(credOf(res.bookingRef));
     expect(ok.ok && ok.view.phoneMasked).toBe("*******5678");
-    expect(ok.ok && ok.view.castName).toBe("なな");
+    expect(ok.ok && ok.view.castName).toBe("あおい");
 
     const { bookingNo, pin } = parseBookingRef(res.bookingRef)!;
     const wrongPin = `${bookingNo}-${pin === "0000" ? "0001" : "0000"}`;
@@ -228,8 +228,8 @@ d("客人端预约与查询", () => {
     const key = Buffer.from("client-x");
     for (let i = 0; i < LOOKUP_LIMITS.perClient; i++) await lookupBooking(credOf(`${900000 + i}-0000`, "0000", key));
     const date = nextDate();
-    await addShift("nagoya", "mei", date, "12:00", "18:00");
-    const res = await book(ref("nagoya", "mei", date, "13:00"), sel("nagoya", 60));
+    await addShift("komaki", "hinata", date, "12:00", "18:00");
+    const res = await book(ref("komaki", "hinata", date, "13:00"), sel("komaki", 60));
     expect(await lookupBooking(credOf(res.bookingRef, "5678", key))).toEqual({ ok: false, error: "locked" });
     expect((await lookupBooking(credOf(res.bookingRef, "5678", Buffer.from("client-y")))).ok).toBe(true);
   });
@@ -291,55 +291,45 @@ d("客人端预约与查询", () => {
   });
 
   it("エリア着陆页只为真实存在的组合生成（業種未定不生成组合页）", async () => {
-    const area = await getAreaPage("nagoya", null);
-    expect(area?.shops.map((x) => x.slug)).toEqual(["nagoya"]);
-    expect(area?.genreLinks.map((x) => x.path)).toEqual(["/area/nagoya/delihel"]);
+    const area = await getAreaPage("komaki", null);
+    expect(area?.shops.map((x) => x.slug)).toEqual(["komaki"]);
+    expect(area?.genreLinks.map((x) => x.path)).toEqual(["/area/komaki/delihel"]);
     expect(area?.stations.map((x) => x.path)).toEqual([
-      "/station/nagoya-test",
-      "/station/nagoya-minami-test",
+      "/station/komaki-test",
+      "/station/komaki-kita-test",
       "/station/kasugai-test",
-      "/station/ichinomiya-test",
     ]);
-    expect((await getAreaPage("nagoya", "delihel"))?.genreLinks).toEqual([]);
-    expect(await getAreaPage("nagoya", "menesthe")).toBeNull();
+    expect((await getAreaPage("komaki", "delihel"))?.genreLinks).toEqual([]);
+    expect(await getAreaPage("komaki", "menesthe")).toBeNull();
     expect(await getAreaPage("nowhere", null)).toBeNull();
-    await sql(`UPDATE shops SET genre_slug = NULL WHERE slug = 'nagoya'`);
-    expect(await getAreaPage("nagoya", "delihel")).toBeNull();
-    expect((await listAreaPaths()).map((x) => x.path)).not.toContain("/area/nagoya/delihel");
-    await sql(`UPDATE shops SET genre_slug = 'delihel' WHERE slug = 'nagoya'`);
+    // 演示店（非公开）的エリア页不生成（单店化 B-3）
+    expect(await getAreaPage("nagoya", null)).toBeNull();
+    expect(await getAreaPage("gifu", null)).toBeNull();
+    await sql(`UPDATE shops SET genre_slug = NULL WHERE slug = 'komaki'`);
+    expect(await getAreaPage("komaki", "delihel")).toBeNull();
+    expect((await listAreaPaths()).map((x) => x.path)).not.toContain("/area/komaki/delihel");
+    await sql(`UPDATE shops SET genre_slug = 'delihel' WHERE slug = 'komaki'`);
   });
 
-  it("駅着陆页：聚合关联的公开店铺（店舗型给徒歩分）；无公开店铺或業種组合不存在则不生成", async () => {
-    await sql(`UPDATE shops SET business_type = 'store' WHERE slug IN ('komaki', 'nagoya')`);
+  it("駅着陆页：只聚合本站（店舗型给徒歩分）；无本站关联或業種组合不存在则不生成", async () => {
+    await sql(`UPDATE shops SET business_type = 'store' WHERE slug = 'komaki'`);
+    // 春日井站同时关联演示店名古屋：客人端只列本站小牧（单店化 B-3）
     const p = await getStationPage("kasugai-test", null);
-    expect(p?.shops.map((x) => [x.slug, x.walkMinutes])).toEqual([
-      ["komaki", 15],
-      ["nagoya", 20],
-    ]);
+    expect(p?.shops.map((x) => [x.slug, x.walkMinutes])).toEqual([["komaki", 15]]);
     expect(await getStationPage("kasugai-test", "soap")).toBeNull();
     expect(p?.nearby.map((x) => x.path)).toEqual([
       "/station/komaki-test",
       "/station/komaki-kita-test",
-      "/station/nagoya-test",
-      "/station/nagoya-minami-test",
-      "/station/ichinomiya-test",
     ]);
-    // 跨业种共用站：組合页只列该业种的店，并互相导线
-    const ichi = await getStationPage("ichinomiya-test", null);
-    expect(ichi?.genreLinks.map((x) => x.path).sort()).toEqual(["/station/ichinomiya-test/delihel"]);
-    expect(await getStationPage("ichinomiya-test", "menesthe")).toBeNull();
-    const ichiHealth = await getStationPage("ichinomiya-test", "delihel");
-    expect(ichiHealth?.shops.map((x) => x.slug).sort()).toEqual(["gifu", "nagoya"]);
-    expect(ichiHealth?.genreLinks.map((x) => x.path)).toEqual([]);
+    // 只关联演示店的车站不生成页面
+    expect(await getStationPage("ichinomiya-test", null)).toBeNull();
+    expect(await getStationPage("gifu-test", null)).toBeNull();
+    expect((await listStationPaths()).map((x) => x.path)).not.toContain("/station/gifu-test");
     // 没有店关联的车站不生成页面
     expect(await getStationPage("inuyama-test", null)).toBeNull();
     expect((await listStationPaths()).map((x) => x.path)).not.toContain("/station/inuyama-test");
-    await sql(`UPDATE shops SET business_type = 'dispatch' WHERE slug = 'nagoya'`);
-    expect((await getStationPage("kasugai-test", null))?.shops.find((x) => x.slug === "nagoya")?.walkMinutes).toBeNull();
+    // 無店舗型不显示徒歩分
     await sql(`UPDATE shops SET business_type = 'dispatch' WHERE slug = 'komaki'`);
-    await sql(`UPDATE shops SET is_public = false WHERE slug = 'gifu'`);
-    expect(await getStationPage("gifu-test", null)).toBeNull();
-    expect((await listStationPaths()).map((x) => x.path)).not.toContain("/station/gifu-test");
-    await sql(`UPDATE shops SET is_public = true WHERE slug = 'gifu'`);
+    expect((await getStationPage("kasugai-test", null))?.shops.find((x) => x.slug === "komaki")?.walkMinutes).toBeNull();
   });
 });

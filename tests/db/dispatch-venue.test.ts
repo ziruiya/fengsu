@@ -9,7 +9,7 @@ import { closePool, query } from "@/server/db";
 import { submitBooking, type Selection } from "@/server/guest/booking";
 import { shopJsonLd } from "@/server/guest/seo";
 import type { SeedResult } from "@/server/seed";
-import { getPublicShopBySlug, getShopById } from "@/server/shops";
+import { getPublicShopBySlug, getShopById, toPublicShopView } from "@/server/shops";
 import { loadUserById } from "@/server/users";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
@@ -48,16 +48,19 @@ db("無店舗型の派遣先", () => {
     ref, { ...selection, venue }, { phone: "00001234567", name: null, note: null }, randomUUID(),
   );
 
-  it("三店の公開ビューと構造化データに内部住所を出さない", async () => {
+  it("公開ビューと構造化データに内部住所を出さない；客人端 slug 只认本站", async () => {
     for (const slug of ["komaki", "gifu", "nagoya"]) {
       const shop = (await getShopById(seed.shopIds[slug]))!;
       expect(shop.business_type).toBe("dispatch");
       expect(shop.public_address).toBeTruthy();
-      const view = (await getPublicShopBySlug(slug))!;
+      const view = toPublicShopView(shop, []);
       expect(view.location.mode).toBe("dispatch");
       expect(JSON.stringify(view)).not.toContain(shop.public_address!);
       expect(JSON.stringify(shopJsonLd(view, null))).not.toContain("streetAddress");
     }
+    expect(await getPublicShopBySlug("komaki")).not.toBeNull();
+    expect(await getPublicShopBySlug("gifu")).toBeNull();
+    expect(await getPublicShopBySlug("nagoya")).toBeNull();
   });
 
   it("派遣先の種別、ホテル名、自宅の住所を検証する", async () => {

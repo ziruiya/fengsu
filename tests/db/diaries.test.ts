@@ -149,9 +149,9 @@ d("日記の投稿・審査・掲載", () => {
     expect(await getDiary(seed.castIds.nana, id)).toBeNull();
   });
 
-  it("新着日記は店舗横断で並び、公開対象と承認状態を守る", async () => {
-    const otherOwner = (await loadUserById(seed.userIds["cast.nana"])) as CastViewer;
-    const otherReviewer = (await loadUserById(seed.userIds["nagoya.manager"]))!;
+  it("新着日記は本站の女孩で並び、公開対象と承認状態を守る（単店化 B-3）", async () => {
+    const otherOwner = (await loadUserById(seed.userIds["cast.hinata"])) as CastViewer;
+    const otherReviewer = (await loadUserById(seed.userIds["komaki.manager"]))!;
     const { submissionId: first } = await submitDiary(owner, input);
     const { submissionId: second } = await submitDiary(otherOwner, input);
     const { submissionId: limited } = await submitDiary(otherOwner, { ...input, audience: "favorites" });
