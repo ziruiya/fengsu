@@ -135,6 +135,12 @@ export const guestMessages = defineMessages({
             `空き時間をご確認のうえ、お電話 ${phone} でご予約ください。`,
             "ご指定の場所（ご自宅・ホテル等）でお待ちください。ご予約後、店舗から確認のお電話をいたします。",
           ],
+          localGuideHeading: "一宮市内への派遣について",
+          localGuide: [
+            "尾張一宮駅は、JR東海道本線と名鉄名古屋本線・尾西線が乗り入れる一宮市の中心駅です。名古屋駅からはJR東海道本線の快速・新快速で約10分と近く、名古屋方面からお越しの方にもご利用いただきやすい立地です。駅周辺にはビジネスホテルが集まっており、出張やご旅行で一宮に滞在中の方からのご予約も多くいただいています。",
+            "派遣先は、一宮市内のご自宅・マンションのほか、尾張一宮駅前や市内各所のホテルなどが中心です。駅前エリアへはお電話から最短で手配を進められますが、到着までの時間は派遣先の場所や交通事情によって前後します。ご予約の際におおよその到着目安をお伝えしますので、時間に余裕を持ってお電話ください。",
+            "一宮市は真清田神社の門前町として知られ、駅の北側には商店街や飲食店が広がっています。市内でも場所によって道路の混み具合が変わるため、お急ぎの場合は早めのご連絡がおすすめです。初めての方も、女の子一覧・出勤情報で気になる女の子を確認してからお電話いただければ、空き状況をその場でご案内します。",
+          ],
           faqHeading: "よくあるご質問",
           faqs: (phone: string) => [
             { q: "会員登録は必要ですか？", a: "いいえ、会員登録は不要です。お電話一本でご予約いただけます。" },
@@ -147,13 +153,21 @@ export const guestMessages = defineMessages({
         description: (pref: string, city: string, genre: string, shops: string) =>
           `${pref}${city}の風俗・${genre}なら${shops}。本日の出勤、料金、派遣エリア、会員登録不要のネット予約。`,
         intro: (pref: string, city: string, genre: string, name: string, areas: string, hours: string) =>
-          `${pref}${city}の${genre}「${name}」です。${areas}へ派遣いたします。営業時間 ${hours}。本日の出勤中の女の子から、そのままネット予約（会員登録不要）できます。`,
+          `${pref}${city}の${genre}「${name}」です。${areas}へ派遣いたします。営業時間 ${hours}。本日の出勤中の女の子は、お電話でそのままご予約いただけます。`,
         dispatchAreas: "派遣エリア",
         todayHeading: "本日の出勤",
         priceHeading: "料金",
         shopTop: "店舗トップ",
-        reserve: "出勤情報・空き時間から予約",
+        reserve: "出勤情報・空き時間を見る",
       },
+    },
+    ichinomiyaGuide: {
+      heading: "一宮市について",
+      paragraphs: [
+        "一宮市は愛知県の北西部に位置する中核市です。市名は、尾張国の一宮である真清田神社に由来するとされ、真清田神社は尾張一宮駅から北へ徒歩圏内にある、市を代表する神社です。古くから毛織物を中心とした繊維産業で栄えた「繊維のまち」として知られ、その歴史は市内の博物館などでも触れることができます。",
+        "夏には日本三大七夕まつりの一つに数えられる「一宮七夕まつり」が、真清田神社周辺や本町商店街で開かれ、多くの人でにぎわいます。また、喫茶店で飲み物を注文するとトーストやゆで卵などが付く「モーニング」発祥の地の一つとしても知られ、市内にはモーニングを提供する喫茶店が数多くあります。",
+        "木曽川沿いの138タワーパーク（国営木曽三川公園）は、高さ138メートルのツインアーチ138を望む一宮のランドマークで、休日のお出かけ先として親しまれています。当店は、こうした一宮市内全域と周辺エリアへ女の子を派遣しています。市内でのご利用はもちろん、名古屋方面への派遣にも対応していますので、詳しくはお電話でお問い合わせください。",
+      ],
     },
     station: {
       title: (name: string, place: string) => `${name}周辺の店舗（${place}）`,
@@ -186,6 +200,7 @@ export const guestMessages = defineMessages({
         `${city}・名古屋市全域に対応する「${name}」の${genre}店舗詳細ページ。営業時間（${descriptionHours(hours)}）、電話番号、派遣エリアのご案内はこちら。今すぐお気軽にお電話ください。`,
       seoHeading: (city: string, genre: string, name: string) => `${city}${genre}店舗情報｜${name}`,
       girlsSeoTitle: (name: string, city: string, genre: string) => `在籍女の子一覧｜${city}${genre}・${name}`,
+      couponsSeoTitle: (name: string, city: string) => `${city}のクーポン｜${name}`,
       girlsSeoDescription: (name: string, city: string) =>
         `${city}・名古屋エリアに派遣中！18歳・19歳のフレッシュな女の子が多数在籍する「${name}」の女性一覧ページです。お好みのタイプの女の子を見つけて今すぐお電話ください。`,
       scheduleSeoTitle: (name: string, city: string, genre: string) => `本日の出勤情報｜${city}${genre}・${name}`,
@@ -273,7 +288,7 @@ export const guestMessages = defineMessages({
       walkMinutes: (n: number) => `（徒歩${n}分）`,
       area: "エリア",
       areaLink: (pref: string, city: string) => `${pref}${city}の店舗`,
-      girlsHeading: (n: number) => `女の子一覧（${n}名）`,
+      girlsHeading: (name: string, city: string, genre: string, n: number) => `${city}の${genre}「${name}」の女の子一覧（${n}名）`,
       girlsEmpty: "在籍情報は準備中です。",
       girlsNote: "基本料金＝最安コース＋指名料（特別指名料を含む）。",
       scheduleHeading: "出勤情報・空き状況",

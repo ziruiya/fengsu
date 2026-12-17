@@ -25,6 +25,7 @@ const DYNAMIC_SITEMAP_ROUTES = [
   "/station/[station]/[genre]",
   "/girl/[castId]",
   "/girl/[castId]/diary/[diaryId]",
+  "/column/[slug]", // 一宮本地专栏記事（sitemap は lib/column の記事一覧から出力）
 ];
 const PRIVATE_ROUTES = [
   "/available", // 空き時間の絞り込み結果（noindex、canonical は /schedule）

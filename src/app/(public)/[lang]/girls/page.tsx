@@ -57,7 +57,7 @@ async function Girls({ params }: { params: PageProps<"/[lang]/girls">["params"] 
           locale,
         )}
       />
-      <h1 className="text-xl font-bold">{m.shop.girlsHeading(cards.length)}</h1>
+      <h1 className="text-xl font-bold">{m.shop.girlsHeading(shop.name, shop.city, shop.genre, cards.length)}</h1>
       {cards.length === 0 ? (
         <p className="g-info">{m.shop.girlsEmpty}</p>
       ) : (
@@ -67,6 +67,7 @@ async function Girls({ params }: { params: PageProps<"/[lang]/girls">["params"] 
               key={c.castId}
               card={c}
               shopName={shop.name}
+              shopCity={shop.city}
               cutoffHour={shop.dayCutoffHour}
               locale={locale}
               businessDate={businessDateOf(new Date(), shop.dayCutoffHour)}

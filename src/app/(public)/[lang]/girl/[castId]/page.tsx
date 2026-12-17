@@ -25,7 +25,7 @@ import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { CastPriceTable } from "@/components/PriceTable";
-import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, JsonLd, Loading, RelatedLinks } from "@/components/guest/ui";
+import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, JsonLd, Loading, PhoneCtaBar, RelatedLinks } from "@/components/guest/ui";
 import { CastTimetable } from "@/components/guest/Timetable";
 import { CastGallery } from "@/components/guest/girl/CastGallery";
 import { getCurrentMember } from "@/lib/auth/member-session";
@@ -130,6 +130,7 @@ async function GirlContent({ params, searchParams }: Props) {
     return `${localizedPath(`/girl/${cast.castId}`, locale)}?${params}#diaries`;
   };
   const phoneMap = Object.fromEntries(phones.map((p) => [p.id, p.phone]));
+  const home = await homeShopMeta(cast.homeShop.id, locale);
   const homePhone = phoneMap[cast.homeShop.id];
 
   // 今日的徽章（全连锁）：工作中 > 次回 HH:MM～（店名）> 受付終了
@@ -156,7 +157,7 @@ async function GirlContent({ params, searchParams }: Props) {
       <JsonLd data={castJsonLd(cast, photos[0] ? absoluteUrl(photos[0].src) : null, locale)} />
       {photos.length > 0 && (
         <section aria-label={t.photos}>
-          <CastGallery photos={photos} altPrefix={cast.stageName} locale={locale} photoIndexOffset={1} />
+          <CastGallery photos={photos} altPrefix={`${cast.stageName}（${cast.homeShop.name}・${home.city}）`} locale={locale} photoIndexOffset={1} />
         </section>
       )}
       <header className="flex gap-4 pt-1">
@@ -172,6 +173,9 @@ async function GirlContent({ params, searchParams }: Props) {
           <h1 className="font-display text-[34px] leading-[42px] font-bold">
             {cast.stageName}
             <span className="ml-2 font-sans text-base font-normal text-muted">({cast.age})</span>
+            <span className="mt-1 block font-sans text-sm font-normal text-muted">
+              {home.city}の{home.genre}「{cast.homeShop.name}」在籍
+            </span>
           </h1>
           <p className="text-sm text-muted tabular-nums">{formatSizes(cast.heightCm, extras)}</p>
           {!PHONE_ONLY_MODE &&
@@ -185,6 +189,15 @@ async function GirlContent({ params, searchParams }: Props) {
               </Link>
             ))}
           {cast.catchCopy && <p className="font-display text-sm leading-relaxed">{cast.catchCopy}</p>}
+          {homePhone && (
+            <p className="text-sm">
+              ご予約・お問い合わせはお電話{" "}
+              <a href={`tel:${homePhone.replace(/[^0-9+]/g, "")}`} className="g-link font-bold">
+                {homePhone}
+              </a>{" "}
+              まで
+            </p>
+          )}
           <p className="text-xs text-muted">
             {t.home}
             <Link href={href("/")} className="g-link">
@@ -328,6 +341,7 @@ async function GirlContent({ params, searchParams }: Props) {
           { path: "/info", label: m.shop.related.info(cast.homeShop.name) },
         ]}
       />
+      {homePhone && <PhoneCtaBar phone={homePhone} locale={locale} />}
       {homePhone && (
         <CastActionBar phone={homePhone} reserveHref={href("/schedule")} locale={locale} castName={cast.stageName.replace(/[☆★]/g, "").replace(/【[^】]*】/g, "").trim()} />
       )}

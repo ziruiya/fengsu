@@ -30,8 +30,8 @@ export function HomeCoverHead({
             src="/common/motif-bell-flower.png"
             alt=""
             aria-hidden="true"
-            width={1600}
-            height={1600}
+            width={44}
+            height={44}
             sizes="44px"
             quality={80}
             loading="lazy"
@@ -88,9 +88,8 @@ export function HomeCoverVisual({
       <Image
         src={src}
         alt={alt}
-        width={640}
-        height={640}
-        sizes="(min-width: 520px) 520px, 100vw"
+        width={320}
+        height={320}
         quality={80}
         loading="lazy"
         className="mx-auto block aspect-square h-auto w-full max-w-[320px] rounded-[2px]"
@@ -102,9 +101,8 @@ export function HomeCoverVisual({
       <Image
         src={src}
         alt={alt}
-        width={640}
-        height={640}
-        sizes="(min-width: 520px) 520px, 100vw"
+        width={520}
+        height={520}
         quality={80}
         loading="eager"
         fetchPriority="high"

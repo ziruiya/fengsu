@@ -10,7 +10,7 @@ import { publicMetadata } from "@/lib/site";
 import { addDays, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, DateTabs, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
+import { Breadcrumbs, DateTabs, Loading, PhoneCtaBar, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { ShopTimetable } from "@/components/guest/Timetable";
 import { getCastPrimaryPhotos } from "@/server/content/submissions";
@@ -76,6 +76,7 @@ async function Schedule({ params, searchParams }: Pick<Props, "params" | "search
       />
       <ShopTabs current="schedule" locale={locale} />
       <h1 className="text-xl font-bold">{m.shop.scheduleHeading}</h1>
+      <PhoneCtaBar phone={shop.phone} locale={locale} />
 
       <div className="space-y-3">
         <form className="flex flex-wrap items-center gap-2">
@@ -107,6 +108,7 @@ async function Schedule({ params, searchParams }: Pick<Props, "params" | "search
         {!timetable.webOpenNow && <p className="g-info">{m.shop.webClosedNow}</p>}
         <ShopTimetable date={date} slots={timetable.slots} phone={shop.phone} locale={locale} />
       </section>
+      <PhoneCtaBar phone={shop.phone} locale={locale} />
       <RelatedLinks
         locale={locale}
         links={[

@@ -7,7 +7,7 @@
  */
 
 /** 客人端の静的公開ページ（sitemap に必ず入る。孤立页防卫テストがルート一覧と対账する） */
-export const PUBLIC_STATIC_PATHS = ["/", "/girls", "/schedule", "/price", "/coupons", "/info"] as const;
+export const PUBLIC_STATIC_PATHS = ["/", "/girls", "/schedule", "/price", "/coupons", "/info", "/column"] as const;
 
 export type ImageSitemapEntry = {
   loc: string;

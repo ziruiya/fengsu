@@ -84,12 +84,15 @@ export function Avatar({ name, shopName, size = "md" }: { name: string; shopName
 export function CastCard({
   card,
   shopName,
+  shopCity,
   cutoffHour,
   locale,
   businessDate,
 }: {
   card: ShopCastCard;
   shopName: string;
+  /** alt の地名（SEO 深審批 2026-12-17）：渡された場合のみ alt に市名を付ける */
+  shopCity?: string;
   cutoffHour: number;
   locale: Locale;
   /** 本日出勤時間の表示用（営業日）。渡された場合のみ本日の班次帯をカードに出す */
@@ -112,7 +115,7 @@ export function CastCard({
             height={card.photo.height}
             loading="lazy"
             className="aspect-[3/4] w-full rounded-[2px] object-cover"
-            alt={card.photo.caption ?? `${card.stageName}（${shopName}）`}
+            alt={card.photo.caption ?? (shopCity ? `${card.stageName}（${shopName}・${shopCity}）` : `${card.stageName}（${shopName}）`)}
           />
         ) : (
           <Avatar name={card.stageName} shopName={shopName} size="fill" />
@@ -371,6 +374,19 @@ export const telHref = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`
  * 店铺页底部固定操作条（手机）：拇指够得到的位置放「打电话」与「按空闲时间预约」两个主行动。
  * 平板以上改为页内普通一行，不遮正文。
  */
+/** 電話導線バー（SEO 深審批 2026-12-17）：番号表示＋tel: リンクを既存ボタン様式で出す */
+export function PhoneCtaBar({ phone, locale }: { phone: string; locale: Locale }) {
+  const t = guestUiMessages[locale].actionBar;
+  return (
+    <p>
+      <a href={telHref(phone)} className="g-btn g-btn-primary">
+        <PhoneIcon />
+        {t.call}（{phone}）
+      </a>
+    </p>
+  );
+}
+
 export function ShopActionBar({ phone, locale }: { phone: string; locale: Locale }) {
   const t = guestUiMessages[locale].actionBar;
   return (

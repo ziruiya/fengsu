@@ -38,6 +38,17 @@ export function IchinomiyaLanding({ shop, locale }: { shop: AreaShopItem; locale
         </section>
       )}
       <section className="space-y-3">
+        <h2 className="g-h2">{t.localGuideHeading}</h2>
+        {t.localGuide.map((paragraph) => (
+          <p key={paragraph.slice(0, 16)} className="text-sm leading-relaxed">{paragraph}</p>
+        ))}
+        <p className="text-sm">
+          <Link href={href(`/column/ichinomiya-station-guide`)} className="g-link">
+            尾張一宮駅周辺の派遣ガイド（コラム）
+          </Link>
+        </p>
+      </section>
+      <section className="space-y-3">
         <h2 className="g-h2">{t.priceHeading}</h2>
         <p className="text-sm leading-relaxed">
           {shop.minCourseYen != null ? t.priceBody(commonMessages[locale].yen(shop.minCourseYen)) : m.shop.pricePreparing}

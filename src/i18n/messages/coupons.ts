@@ -10,8 +10,9 @@ export const couponMessages = {
     scope: "法人内全店で利用可", shopOnly: "この店舗のみ", recipient: "会員の登録電話番号、またはお客様の予約番号",
     proof: "予約番号・PIN", last4: "電話番号の下4桁", credentials: "別の端末での予約情報で受け取る",
     held: "お持ちのクーポン", empty: "現在配布中のクーポンはありません。", schedule: "予約時間を選ぶ",
-    cannotStack: "併用不可", loginHelp: "クーポンは、お電話でのご予約の際にご利用いただけます。ご予約のお電話の際、クーポンご利用の旨をお伝えください。受け取りには、ご予約時にお伝えする予約番号が必要です。会員登録は不要です。",
-    types: { fixed: "一律割引", newcomer: "新人割", web: "WEB予約割", immediate: "即ヒメ割", review: "口コミ割（次回用）" },
+    cannotStack: "併用不可", loginHelp: "クーポンは、お電話でのご予約の際にご利用いただけます。お電話の際『クーポンを見た』とお伝えください。",
+    phoneNote: "ご利用はお電話で『クーポンを見た』とお伝えください。",
+    types: { fixed: "一律割引", newcomer: "新人割", web: "お電話割", immediate: "即ヒメ割", review: "口コミ割（次回用）" },
     exclusions: { main_nomination: "本指名除外", repeat_cast: "同じキャストの利用経験者を除外" },
   },
 } as const;

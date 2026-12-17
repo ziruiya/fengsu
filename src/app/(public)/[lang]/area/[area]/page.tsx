@@ -9,6 +9,8 @@ import type { Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, JsonLd, Loading } from "@/components/guest/ui";
+import Link from "next/link";
+import { localizedPath } from "@/i18n/routing";
 import { LandingLinks } from "@/components/guest/LandingLinks";
 import { AreaShopList } from "@/components/guest/AreaShopList";
 
@@ -63,6 +65,19 @@ async function Area({ params }: PageProps<"/[lang]/area/[area]">) {
       <h1 className="pt-1 text-2xl font-bold">{m.area.title(page.prefecture, page.city)}</h1>
       <p className="g-note">{m.area.resultCount(page.shops.length)}</p>
       <AreaShopList shops={page.shops} locale={locale} />
+      {page.areaSlug === "ichinomiya" && (
+        <section className="space-y-3">
+          <h2 className="g-h2">{m.ichinomiyaGuide.heading}</h2>
+          {m.ichinomiyaGuide.paragraphs.map((paragraph) => (
+            <p key={paragraph.slice(0, 16)} className="text-sm leading-relaxed">{paragraph}</p>
+          ))}
+          <p className="text-sm">
+            <Link href={localizedPath("/column/ichinomiya-station-guide", locale)} className="g-link">
+              尾張一宮駅周辺の派遣ガイド（コラム）
+            </Link>
+          </p>
+        </section>
+      )}
       <LandingLinks title={m.area.byGenre} links={page.genreLinks} locale={locale} />
       <LandingLinks title={m.area.stations} links={page.stations} locale={locale} />
     </article>

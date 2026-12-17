@@ -23,6 +23,7 @@ export function PickupSection({ cards, shop, locale }: {
               key={c.castId}
               card={c}
               shopName={shop.name}
+              shopCity={shop.city}
               cutoffHour={shop.dayCutoffHour}
               locale={locale}
               businessDate={businessDateOf(new Date(), shop.dayCutoffHour)}

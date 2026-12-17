@@ -18,6 +18,7 @@ import { localizedPath } from "@/i18n/routing";
 import { publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
 import { claimCoupon } from "./actions";
+import { PHONE_ONLY_MODE } from "@/lib/features";
 
 type Props = PageProps<"/[lang]/coupons">;
 
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!shop) return {};
   const m = guestMessages[locale];
   return publicMetadata({
-    title: m.shop.related.coupons(shop.name),
+    title: m.shop.couponsSeoTitle(shop.name, shop.city),
     description: `${shop.city}・${shop.genre}「${shop.name}」のクーポン・キャンペーン情報。割引額と有効期限、受け取り方を掲載しています。`,
     path: "/coupons",
     locale,
@@ -85,13 +86,17 @@ async function Coupons({ params }: Pick<Props, "params">) {
           <li key={rule}>{t.exclusions[rule]}</li>
         ))}
       </ul>
-      <CouponForm action={claimCoupon.bind(null, locale, shop.slug, campaign.id)} submit={t.claim}>
-        <details open={!holder}>
-          <summary>{t.credentials}</summary>
-          <label className="block">{t.proof}<input name="ref" maxLength={80} className="g-field" /></label>
-          <label className="block">{t.last4}<input name="last4" maxLength={8} inputMode="numeric" className="g-field" /></label>
-        </details>
-      </CouponForm>
+      {PHONE_ONLY_MODE ? (
+        <p className="g-info">{t.phoneNote}</p>
+      ) : (
+        <CouponForm action={claimCoupon.bind(null, locale, shop.slug, campaign.id)} submit={t.claim}>
+          <details open={!holder}>
+            <summary>{t.credentials}</summary>
+            <label className="block">{t.proof}<input name="ref" maxLength={80} className="g-field" /></label>
+            <label className="block">{t.last4}<input name="last4" maxLength={8} inputMode="numeric" className="g-field" /></label>
+          </details>
+        </CouponForm>
+      )}
     </section>)}
     <Link href={localizedPath("/schedule", locale)} className="g-btn g-btn-primary">{t.schedule}</Link>
     <RelatedLinks

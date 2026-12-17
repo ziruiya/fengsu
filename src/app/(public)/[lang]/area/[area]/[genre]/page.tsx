@@ -82,7 +82,7 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
       <h1 className="pt-1 text-2xl font-bold">{h1}</h1>
       <p className="g-note">{m.area.resultCount(page.shops.length)}</p>
       {sections.map(({ shop, data }) => (
-        <LandingShopSection key={shop.id} shop={shop} data={data} locale={locale} page={page} />
+        <LandingShopSection key={shop.id} shop={shop} data={data} locale={locale} page={page} condenseAreas={isIchinomiyaLanding(page.areaSlug, page.genreSlug)} />
       ))}
       {isIchinomiyaLanding(page.areaSlug, page.genreSlug) && page.shops[0] && <IchinomiyaLanding shop={page.shops[0]} locale={locale} />}
       <LandingLinks title={m.area.byGenre} links={page.genreLinks} locale={locale} />
@@ -96,18 +96,23 @@ function LandingShopSection({
   data,
   locale,
   page,
+  condenseAreas = false,
 }: {
   shop: AreaShopItem;
   data: Awaited<ReturnType<typeof getHomeShopCasts>>;
   locale: Locale;
   page: { prefecture: string; city: string; genre: string | null };
+  /** 一宮着地页：地名清单は IchinomiyaLanding の「派遣エリア案内」に集約し、ここでは全域表記にする（深審批 2026-12-17） */
+  condenseAreas?: boolean;
 }) {
   const m = guestMessages[locale];
   const t = m.area.landing;
   const href = (p: string) => localizedPath(p, locale);
   const areas =
     shop.location.mode === "dispatch"
-      ? shop.location.areas.join(commonMessages[locale].listSep)
+      ? condenseAreas
+        ? `${page.city}全域・周辺エリア`
+        : shop.location.areas.join(commonMessages[locale].listSep)
       : shop.location.address;
   return (
     <section aria-label={shop.name} className="space-y-4">
@@ -126,7 +131,7 @@ function LandingShopSection({
           formatGuestBusinessHours(shop.openMinute, shop.closeMinute),
         )}
       </p>
-      {shop.location.mode === "dispatch" && shop.location.areas.length > 0 && (
+      {!condenseAreas && shop.location.mode === "dispatch" && shop.location.areas.length > 0 && (
         <p className="text-sm">
           <span className="font-bold">{t.dispatchAreas}：</span>
           {shop.location.areas.join(commonMessages[locale].listSep)}
@@ -146,6 +151,7 @@ function LandingShopSection({
                 key={c.castId}
                 card={c}
                 shopName={shop.name}
+                shopCity={page.city}
                 cutoffHour={shop.dayCutoffHour}
                 locale={locale}
               />
