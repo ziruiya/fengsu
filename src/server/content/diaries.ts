@@ -1,18 +1,18 @@
 import "server-only";
 import { query } from "../db";
-import { publicCastSql } from "../site-shop";
+import { getSiteShop, siteCastCondition } from "../shops";
 import { diaryAudienceSql, type DiaryPayload } from "./diary-policy";
 import { publicMediaUrl } from "./submissions";
 
 export const DIARY_PAGE_SIZE = 10;
 
-// 函数而不是常量：一店一站的条件来自运行时环境变量（SITE_SHOP_SLUG）
-const publishedDiariesSql = () => `
+// 本站 shop_id 占位符由调用方传入（单店化 B-3：按解析出的本站过滤，见 shops.ts getSiteShop）
+const publishedDiariesSql = (sitePlaceholder: string) => `
   FROM content_submissions s
   JOIN casts c ON c.id = s.cast_id
   JOIN shops sh ON sh.id = c.home_shop_id
   WHERE s.kind = 'diary' AND s.status = 'approved'
-    AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "sh")}
+    AND c.status = 'active' AND c.profile_public AND ${siteCastCondition("c", "sh", sitePlaceholder)}
 `;
 
 type DiarySummary = {
@@ -33,40 +33,45 @@ export async function listDiaries(
   offset = 0,
 ): Promise<DiarySummary[]> {
   if (!castIds.length) return [];
+  const site = await getSiteShop();
   return query<DiarySummary>(
-    `SELECT ${summary} ${publishedDiariesSql()}
+    `SELECT ${summary} ${publishedDiariesSql("$5")}
        AND s.cast_id = ANY($2::uuid[]) AND ${diaryAudienceSql("$1")}
      ORDER BY s.reviewed_at DESC, s.id DESC LIMIT $3 OFFSET $4`,
-    [memberId ?? null, castIds, limit, offset],
+    [memberId ?? null, castIds, limit, offset, site?.id ?? null],
   );
 }
 
-export function listLatestDiaries(memberId: string | undefined, limit: number): Promise<DiarySummary[]> {
+export async function listLatestDiaries(memberId: string | undefined, limit: number): Promise<DiarySummary[]> {
+  const site = await getSiteShop();
   return query<DiarySummary>(
-    `SELECT ${summary} ${publishedDiariesSql()}
+    `SELECT ${summary} ${publishedDiariesSql("$3")}
        AND ${diaryAudienceSql("$1")}
      ORDER BY s.reviewed_at DESC, s.id DESC LIMIT $2`,
-    [memberId ?? null, limit],
+    [memberId ?? null, limit, site?.id ?? null],
   );
 }
 
 export async function getDiary(castId: string, id: string, memberId?: string) {
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   if (!uuid.test(castId) || !uuid.test(id)) return null;
+  const site = await getSiteShop();
   const [row] = await query<DiarySummary & Pick<DiaryPayload, "body" | "audience"> & { publicKey: string | null }>(
     `SELECT ${summary}, s.payload ->> 'body' AS body, s.payload ->> 'audience' AS audience,
             s.public_key AS "publicKey"
-       ${publishedDiariesSql()}
+       ${publishedDiariesSql("$4")}
        AND s.cast_id = $2 AND s.id = $3 AND ${diaryAudienceSql("$1")}`,
-    [memberId ?? null, castId, id],
+    [memberId ?? null, castId, id, site?.id ?? null],
   );
   return row ? { ...row, imageUrl: row.publicKey ? publicMediaUrl(row.publicKey, "w640") : null } : null;
 }
 
-export function listSitemapDiaries() {
+export async function listSitemapDiaries() {
+  const site = await getSiteShop();
   return query<{ id: string; castId: string; publishedAt: Date }>(
     `SELECT s.id, s.cast_id AS "castId", s.reviewed_at AS "publishedAt"
-       ${publishedDiariesSql()} AND s.payload ->> 'audience' = 'public'`,
+       ${publishedDiariesSql("$1")} AND s.payload ->> 'audience' = 'public'`,
+    [site?.id ?? null],
   );
 }
 

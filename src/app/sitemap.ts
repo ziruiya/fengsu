@@ -9,7 +9,7 @@ import { listStationPaths } from "@/server/guest/station";
 import { absoluteUrl } from "@/lib/site";
 import { LOCALES, type Locale } from "@/i18n/config";
 import { localizedPath, publicAlternates } from "@/i18n/routing";
-import { publicCastSql, publicShopSql } from "@/server/site-shop";
+import { getSiteShop, siteCastCondition, siteShopCondition } from "@/server/shops";
 import { latestOf } from "@/lib/seo-sitemap";
 import {
   castLastModified,
@@ -20,19 +20,21 @@ import {
 } from "@/server/guest/sitemap-data";
 
 /**
- * sitemap.xml（14.1.4）：每次请求按当前数据生成——新店、新女孩、新着陆页自动入图。
+ * sitemap.xml（14.1.4）：每次请求按当前数据生成——本站的新女孩、新着陆页自动入图（单店化 B-3：只含本站）。
  * 只含公开内容页（预约流程/查询/筛选结果页不入图）。
  * 女孩页条目带视频扩展（公开中视频，family_friendly=no；无公开写真的女孩不入图，见 lib/video-sitemap）。
  * 只列日语 URL（无前缀），每条带 hreflang（x-default＝日语，2026-12-13 单语言定版）。
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
+  const siteId = (await getSiteShop())?.id ?? null;
   const [shops, casts, areas, stations, diaries, sitemapVideos, scheduleAt, priceAt, girlsAt, couponsAt, castAt] =
     await Promise.all([
-    query<{ slug: string }>(`SELECT s.slug FROM shops s WHERE ${publicShopSql("s")} ORDER BY s.slug`),
+    query<{ slug: string }>(`SELECT s.slug FROM shops s WHERE ${siteShopCondition("s", "$1")} ORDER BY s.slug`, [siteId]),
     query<{ id: string }>(
       `SELECT c.id FROM casts c JOIN shops s ON s.id = c.home_shop_id
-        WHERE c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")} ORDER BY c.home_shop_id, c.sort, c.stage_name`,
+        WHERE c.status = 'active' AND c.profile_public AND ${siteCastCondition("c", "s", "$1")} ORDER BY c.home_shop_id, c.sort, c.stage_name`,
+      [siteId],
     ),
     listAreaPaths(),
     listStationPaths(),

@@ -8,7 +8,6 @@ import { itemListJsonLd, publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, CastCard, CastGrid, JsonLd, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
-import { homeNavLabel } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/girls">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -45,7 +44,7 @@ async function Girls({ params }: { params: PageProps<"/[lang]/girls">["params"] 
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: homeNavLabel(m.nav), path: "/" },
+          { name: m.nav.top, path: "/" },
           { name: m.nav.girls, path: "/girls" },
         ]}
       />

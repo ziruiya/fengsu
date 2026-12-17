@@ -16,7 +16,6 @@ import { Breadcrumbs, CastCard, CastGrid, JsonLd, Loading } from "@/components/g
 import { LandingLinks } from "@/components/guest/LandingLinks";
 import { KomakiLanding } from "@/components/guest/KomakiLanding";
 import { isKomakiLanding } from "@/server/guest/seo";
-import { homeNavLabel } from "@/server/site-shop";
 
 /**
  * 地区关键词落地页（「＜地域＞ 風俗」「＜地域＞ デリヘル」）。
@@ -68,7 +67,7 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: homeNavLabel(m.nav), path: "/" },
+          { name: m.nav.top, path: "/" },
           { name: m.area.crumb(page.city), path: `/area/${page.areaSlug}` },
           { name: heading, path: `/area/${page.areaSlug}/${genre}` },
         ]}

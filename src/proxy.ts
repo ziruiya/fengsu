@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { query } from "@/server/db";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { splitLocalePath } from "@/i18n/routing";
-import { publicCastSql, publicShopSql } from "@/server/site-shop";
+import { getSiteShop, siteCastCondition, siteShopCondition } from "@/server/shops";
 
 /**
  * 客人端（公开页）的入口，三件事：
@@ -48,28 +48,29 @@ export function legacyShopRedirect(path: string): string | null {
 }
 
 async function exists(kind: string, a: string, b?: string): Promise<boolean> {
+  const siteId = (await getSiteShop())?.id ?? null;
   switch (kind) {
     case "girl":
       if (!UUID_RE.test(a)) return false;
       return (
         await query(
           `SELECT 1 FROM casts c JOIN shops s ON s.id = c.home_shop_id
-            WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")}`,
-          [a],
+            WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND ${siteCastCondition("c", "s", "$2")}`,
+          [a, siteId],
         )
       ).length > 0;
     case "area":
       if (!SLUG_RE.test(a) || (b !== undefined && !SLUG_RE.test(b))) return false;
       return (
-        await query(`SELECT 1 FROM shops s WHERE ${publicShopSql("s")} AND s.area_slug = $1 AND ($2::text IS NULL OR s.genre_slug = $2)`, [a, b ?? null])
+        await query(`SELECT 1 FROM shops s WHERE ${siteShopCondition("s", "$3")} AND s.area_slug = $1 AND ($2::text IS NULL OR s.genre_slug = $2)`, [a, b ?? null, siteId])
       ).length > 0;
     case "station":
       if (!SLUG_RE.test(a) || (b !== undefined && !SLUG_RE.test(b))) return false;
       return (
         await query(
           `SELECT 1 FROM stations st JOIN shop_stations ss ON ss.station_id = st.id JOIN shops s ON s.id = ss.shop_id
-            WHERE st.slug = $1 AND ${publicShopSql("s")} AND ($2::text IS NULL OR s.genre_slug = $2)`,
-          [a, b ?? null],
+            WHERE st.slug = $1 AND ${siteShopCondition("s", "$3")} AND ($2::text IS NULL OR s.genre_slug = $2)`,
+          [a, b ?? null, siteId],
         )
       ).length > 0;
     default:

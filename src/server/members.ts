@@ -3,23 +3,27 @@ import { getPool, query, withTransaction } from "./db";
 import { hashPassword, verifyPassword } from "./password";
 import { hashToken, SESSION_TTL_HOURS } from "./users";
 import type { PoolClient } from "pg";
-import { publicCastSql } from "./site-shop";
+import { getSiteShop, siteCastCondition } from "./shops";
 
 export type Member = { id: string; corporation_id: string; phone: string; name: string };
 
 export async function memberCorporations() {
+  const site = await getSiteShop();
   return query<{ id: string; name: string }>(
     `SELECT DISTINCT c.id, c.name FROM corporations c JOIN shops s ON s.corporation_id = c.id
-      WHERE s.is_public ORDER BY c.name, c.id`,
+      WHERE s.is_public AND s.id = $1::uuid ORDER BY c.name, c.id`,
+    [site?.id ?? null],
   );
 }
 
 export async function memberRegistrationCorporations() {
+  const site = await getSiteShop();
   return query<{ id: string; name: string; smsRequired: boolean }>(
     `SELECT c.id, c.name, e.sms_verification_required AS "smsRequired"
        FROM corporations c JOIN effective_member_settings e ON e.corporation_id = c.id
-      WHERE EXISTS (SELECT 1 FROM shops s WHERE s.corporation_id = c.id AND s.is_public)
+      WHERE EXISTS (SELECT 1 FROM shops s WHERE s.corporation_id = c.id AND s.is_public AND s.id = $1::uuid)
       ORDER BY c.name, c.id`,
+    [site?.id ?? null],
   );
 }
 
@@ -29,10 +33,11 @@ export async function registerMember(
   input: { corporationId: string; phone: string; name: string; password: string; smsCode: string },
   verifySms?: SmsVerifier,
 ): Promise<{ id: string } | "sms" | "invalid"> {
+  const site = await getSiteShop();
   const [settings] = await query<{ sms_verification_required: boolean }>(
     `SELECT sms_verification_required FROM effective_member_settings e WHERE corporation_id = $1
-      AND EXISTS (SELECT 1 FROM shops WHERE corporation_id = e.corporation_id AND is_public)`,
-    [input.corporationId],
+      AND EXISTS (SELECT 1 FROM shops WHERE corporation_id = e.corporation_id AND is_public AND id = $2::uuid)`,
+    [input.corporationId, site?.id ?? null],
   );
   if (!settings) return "invalid";
   const smsVerified = settings.sms_verification_required && !!(await verifySms?.(input.phone, input.smsCode));
@@ -108,22 +113,24 @@ export async function memberPoints(memberId: string) {
 }
 
 export async function listFavorites(memberId: string) {
+  const site = await getSiteShop();
   return query<{ id: string; stage_name: string }>(
     `SELECT c.id, c.stage_name FROM member_favorites f
        JOIN casts c ON c.id = f.cast_id JOIN shops s ON s.id = c.home_shop_id
-      WHERE f.member_id = $1 AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")}
+      WHERE f.member_id = $1 AND c.status = 'active' AND c.profile_public AND ${siteCastCondition("c", "s", "$2")}
       ORDER BY f.created_at DESC`,
-    [memberId],
+    [memberId, site?.id ?? null],
   );
 }
 
 export async function setFavorite(memberId: string, castId: string, saved: boolean) {
   if (saved) {
+    const site = await getSiteShop();
     await query(
       `INSERT INTO member_favorites (member_id, cast_id)
        SELECT $1, c.id FROM casts c JOIN shops s ON s.id = c.home_shop_id
-        WHERE c.id = $2 AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")} ON CONFLICT DO NOTHING`,
-      [memberId, castId],
+        WHERE c.id = $2 AND c.status = 'active' AND c.profile_public AND ${siteCastCondition("c", "s", "$3")} ON CONFLICT DO NOTHING`,
+      [memberId, castId, site?.id ?? null],
     );
   } else {
     await query("DELETE FROM member_favorites WHERE member_id = $1 AND cast_id = $2", [memberId, castId]);

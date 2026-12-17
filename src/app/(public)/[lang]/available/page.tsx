@@ -12,7 +12,6 @@ import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Avatar, Breadcrumbs, formatSizes, Loading, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
-import { homeNavLabel } from "@/server/site-shop";
 
 type Props = PageProps<"/[lang]/available">;
 
@@ -63,7 +62,7 @@ async function Available({ params, searchParams }: Props) {
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: homeNavLabel(m.nav), path: "/" },
+          { name: m.nav.top, path: "/" },
           { name: m.nav.schedule, path: "/schedule" },
           { name: t.heading(`${formatBusinessDateShort(date, locale)} ${formatGuestDisplayHourLabel(start, date)}`), path: "/available" },
         ]}

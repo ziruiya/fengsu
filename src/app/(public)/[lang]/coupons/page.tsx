@@ -18,7 +18,6 @@ import { commonMessages } from "@/i18n/messages/common";
 import { localizedPath } from "@/i18n/routing";
 import { publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
-import { homeNavLabel } from "@/server/site-shop";
 import { claimCoupon } from "./actions";
 
 type Props = PageProps<"/[lang]/coupons">;
@@ -59,7 +58,7 @@ async function Coupons({ params }: Pick<Props, "params">) {
     <Breadcrumbs
       locale={locale}
       items={[
-        { name: homeNavLabel(m.nav), path: "/" },
+        { name: m.nav.top, path: "/" },
         { name: m.nav.coupons, path: "/coupons" },
       ]}
     />

@@ -5,7 +5,7 @@ import { absoluteUrl, siteIndexable } from "@/lib/site";
 import { buildImageSitemapXml, type ImageSitemapEntry } from "@/lib/seo-sitemap";
 import { query } from "@/server/db";
 import { castImageSitemapEntries } from "@/server/guest/sitemap-data";
-import { publicShopSql } from "@/server/site-shop";
+import { getSiteShop, siteShopCondition } from "@/server/shops";
 
 /**
  * 画像 sitemap（SEO A8）：女の子写真＋店舗主视觉。
@@ -19,8 +19,10 @@ export async function GET(): Promise<Response> {
   if (!siteIndexable()) {
     return new Response("Not Found", { status: 404, headers: { "cache-control": "no-store" } });
   }
+  const siteId = (await getSiteShop())?.id ?? null;
   const shops = await query<{ slug: string; name: string; city: string; genre: string }>(
-    `SELECT s.slug, s.name, s.city, s.genre FROM shops s WHERE ${publicShopSql("s")} ORDER BY s.slug`,
+    `SELECT s.slug, s.name, s.city, s.genre FROM shops s WHERE ${siteShopCondition("s", "$1")} ORDER BY s.slug`,
+    [siteId],
   );
   const entries: ImageSitemapEntry[] = [];
   if (shops.length > 0) {

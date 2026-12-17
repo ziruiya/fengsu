@@ -9,7 +9,7 @@ import { applyCastPrices } from "../pricing/cast-prices";
 import { createPriceQuote, loadEffectivePriceBook } from "../pricing/repo";
 import { resolveCoupons, type CouponHolder } from "../pricing/coupons";
 import { toPriceListView } from "../pricing/display";
-import { getPublicShopBySlug, getShopById, type PublicShopView } from "../shops";
+import { getPublicShopBySlug, getShopById, siteCastCondition, type PublicShopView } from "../shops";
 import { loadBookingSettings, loadCastRanges, webWindowFor, type BookingSettings } from "./timetable";
 import { markFor, type SlotInput } from "@/lib/availability";
 import { formatBookingRef, guestCancelDecision, maskPhone, type CancelDecision } from "@/lib/guest-booking";
@@ -80,7 +80,9 @@ async function loadDraft(
   if (ref.cast === FREE) {
     const rows = await query<{ cast_id: string }>(
       `SELECT sh.cast_id FROM shifts sh JOIN casts c ON c.id = sh.cast_id
+         JOIN shops home ON home.id = c.home_shop_id
         WHERE sh.shop_id = $1 AND sh.status = 'confirmed' AND c.status = 'active' AND c.profile_public
+          AND ${siteCastCondition("c", "home", "$1")}
           AND sh.period @> $2::timestamptz
         ORDER BY (c.home_shop_id <> $1), c.sort, c.stage_name`,
       [shop.id, start],
@@ -90,7 +92,9 @@ async function loadDraft(
     if (!UUID_RE.test(ref.cast)) return { ok: false, error: "cast_not_found" };
     const [c] = await query<{ id: string; stage_name: string; age: number }>(
       `SELECT c.id, c.stage_name, c.age FROM casts c JOIN shops s ON s.corporation_id = c.corporation_id
-        WHERE c.id = $1 AND s.id = $2 AND c.status = 'active' AND c.profile_public`,
+         JOIN shops home ON home.id = c.home_shop_id
+        WHERE c.id = $1 AND s.id = $2 AND c.status = 'active' AND c.profile_public
+          AND ${siteCastCondition("c", "home", "$2")}`,
       [ref.cast, shop.id],
     );
     if (!c) return { ok: false, error: "cast_not_found" };

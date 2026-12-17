@@ -1,11 +1,10 @@
 import "server-only";
 import { query } from "../db";
-import { type PublicShopListItem } from "../shops";
+import { getSiteShop, siteShopCondition, type PublicShopListItem } from "../shops";
 import { publicShops } from "./area";
 import { businessDateOf } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { guestMessages } from "@/i18n/messages/guest";
-import { publicShopSql } from "../site-shop";
 
 export type StationShop = PublicShopListItem & { walkMinutes: number | null };
 export type LandingLink = { path: string; label: string };
@@ -90,12 +89,13 @@ export async function stationsOfShops(
 
 /** 存在的车站着陆页路径（sitemap / 店舗情報的导线） */
 export async function listStationPaths(locale: Locale = "ja"): Promise<{ path: string; label: string }[]> {
+  const site = await getSiteShop();
   const rows = await query<{ slug: string; name: string; genre_slug: string | null; genre: string }>(
     `SELECT DISTINCT st.slug, fs_l10n(st.name, st.name_zh, $1) AS name, s.genre_slug,
             fs_l10n(s.genre, s.genre_zh, $1) AS genre, st.sort
        FROM stations st JOIN shop_stations ss ON ss.station_id = st.id JOIN shops s ON s.id = ss.shop_id
-      WHERE ${publicShopSql("s")} ORDER BY st.sort, st.slug`,
-    [locale],
+      WHERE ${siteShopCondition("s", "$2")} ORDER BY st.sort, st.slug`,
+    [locale, site?.id ?? null],
   );
   const t = guestMessages[locale].station;
   const out = new Map<string, string>();
