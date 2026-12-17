@@ -4,8 +4,13 @@ import { hashPassword } from "./password";
 import { seedGuestSite } from "./seed-guest";
 
 /**
- * 试点三店的虚构测试数据。全部为虚构：店名后缀、人名、电话、地址都不对应真实主体。
+ * 虚构测试数据。全部为虚构：店名后缀、人名、电话、地址都不对应真实主体。
  * 电话一律用 000- 开头的不可拨号码；地址只到市区町村并注明「架空」。
+ *
+ * 单店化 B-3：种子是单店形态——只有小牧 is_public=true（本站），岐阜/名古屋以
+ * is_public=false 的演示店存在。选这条而不是把演示数据并入小牧的理由：管理端/计价/结算等
+ * 大量测试仍以演示店 id 为夹具验证本站隔离与跨店数据不串扰，删店会让这些断言失去对象；
+ * 非公开演示店在客人端与管理端均不可见，正好与生产部署形态（演示店置非公开）一致。
  *
  * 出勤按「种子运行当天的营业日」起 7 天生成，开发时打开页面就有数据。
  */
@@ -60,6 +65,8 @@ type CastSeed = {
 };
 type ShopSeed = {
   slug: string;
+  /** 只有本站（小牧）公开；演示店非公开，客人端/管理端均不可见（单店化 B-3） */
+  isPublic: boolean;
   name: string;
   genre: string;
   prefecture: string;
@@ -88,6 +95,7 @@ type ShopSeed = {
 export const PILOT_SHOPS: ShopSeed[] = [
   {
     slug: "komaki",
+    isPublic: true,
     concept: "小牧の住宅街からほど近く、落ち着いた時間をお届けする出張専門店です。ご希望の時間と派遣先をお知らせいただければ、受付スタッフが空き状況をご案内します。初めての方も、まずはお電話でご相談ください。",
     conceptZh: "位于小牧住宅区附近的出张派遣专门店，为您送上安稳舒适的时光。告诉我们希望的时间与派遣地点，接待人员会为您介绍空档情况。初次使用的客人也欢迎先来电咨询。",
     name: "小牧店",
@@ -127,6 +135,7 @@ export const PILOT_SHOPS: ShopSeed[] = [
   },
   {
     slug: "gifu",
+    isPublic: false,
     concept: "岐阜の街に寄り添う、和の趣を大切にした出張専門店です。派遣先のエリアに合わせて交通費を明示し、追加のご相談にも丁寧にお答えします。ゆったりとしたひとときをお過ごしください。",
     conceptZh: "扎根岐阜的出张派遣专门店，重视和风情趣。会按派遣区域明示交通费，其他咨询也会认真答复。愿您度过一段悠然时光。",
     name: "岐阜店",
@@ -168,6 +177,7 @@ export const PILOT_SHOPS: ShopSeed[] = [
   },
   {
     slug: "nagoya",
+    isPublic: false,
     concept: "名古屋の夜に寄り添う出張専門店です。ホテル・ご自宅などご指定の場所へ、受付から到着までをスタッフが一貫してご案内します。ご予約はお電話での確認後に確定となります。",
     conceptZh: "陪伴名古屋夜晚的出张派遣专门店。可前往酒店、住所等指定地点，从接待到到达由工作人员一贯为您介绍。预约在电话确认后正式成立。",
     name: "名古屋店",
@@ -279,15 +289,14 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
   await grant(await insertUser("hq", "本部（テスト）"), "hq");
   await grant(await insertUser("finance", "経理（テスト）"), "finance");
 
-  // 单店化 B-2：created_at 按 PILOT_SHOPS 顺序错开（小牧最早），
-  // 使 SITE_SHOP_SLUG 未设定时管理端 getSiteShop 的 fallback 确定性落到小牧。
+  // created_at 按 PILOT_SHOPS 顺序错开（小牧最早）：仅为种子数据确定性，本站解析只看 is_public。
   for (const [shopIndex, s] of PILOT_SHOPS.entries()) {
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO shops (corporation_id, slug, name, genre, prefecture, city, area_label, phone,
                           business_type, public_address, open_minute, close_minute, is_public,
                           name_zh, genre_zh, prefecture_zh, city_zh, area_label_zh, public_address_zh, concept, concept_zh,
                           created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'dispatch',$9,$10,$11,true,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'dispatch',$9,$10,$11,$21,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
       [
         corporationId,
         s.slug,
@@ -309,6 +318,7 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
         s.concept ?? null,
         s.conceptZh ?? null,
         new Date(now.getTime() + shopIndex * 1000),
+        s.isPublic,
       ],
     );
     const shopId = rows[0].id;

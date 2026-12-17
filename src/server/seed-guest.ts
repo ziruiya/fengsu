@@ -17,7 +17,7 @@ const PROFILES: Record<
 > = {
   aoi: {
     bust: 84, cup: "D", waist: 57, hip: 85,
-    shopComment: ["小牧と名古屋で出勤しています（テスト用コメント）。", "在小牧店和名古屋店出勤（测试用评语）。"],
+    shopComment: ["小牧で出勤しています（テスト用コメント）。", "在小牧店出勤（测试用评语）。"],
     appeal: ["よろしくお願いします（テスト用）。", "请多关照（测试用）。"],
   },
   hinata: { bust: 80, cup: "C", waist: 55, hip: 82, shopComment: [SHOP_JA, SHOP_ZH] },
