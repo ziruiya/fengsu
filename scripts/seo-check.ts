@@ -7,10 +7,93 @@
  * 后两类画面尚未实现：可用环境变量 SEO_LANDING_URL / SEO_DIARY_URL 指定，未指定则记为「待测」。
  * 默认只出报告、退出码 0；--strict 时有 FAIL 则退出码 1（上线前验收用）。
  * Search Console 所有权验证与 sitemap 提交需要人工在 Search Console 上确认，脚本只检查 sitemap.xml 可达。
+ *
+ * 校准口径（2026-12-17，seo-check 校准批；只改判定口径、不放水）：
+ * 1. 图片 alt：`aria-hidden="true"` 且 alt 属性存在（可为空）的装饰图视为合规
+ *    （无障碍规范要求装饰图空 alt）；alt 属性完全缺失仍 FAIL；
+ *    alt="" 但无 aria-hidden 仍 FAIL。
+ * 2. title 全站唯一：先按 URL 去重，同一 URL 只算一次（单店化后「首页」与
+ *    「店铺页」采样是同一个 `/`，同页采两次不算重复）；不同 URL 的
+ *    title 重复仍 FAIL。
  */
+import { fileURLToPath } from "node:url";
 
 type Level = "PASS" | "WARN" | "FAIL" | "TODO";
 type Finding = { page: string; check: string; level: Level; detail: string };
+
+/* ------------------------------------------------------------------ */
+/* 可单测的纯判定函数（校准规则 1 / 2）                                  */
+/* ------------------------------------------------------------------ */
+
+/** 取某个属性的值（双引号/单引号/无引号）；属性不存在返回 null。 */
+function attrValue(tag: string, name: string): string | null {
+  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
+  if (!m) return null;
+  return m[1] ?? m[2] ?? m[3] ?? "";
+}
+
+/**
+ * 单张 <img> 的 alt 是否合规：
+ * - alt 非空 → 合规；
+ * - alt 属性完全缺失 → 不合规；
+ * - alt 为空 → 仅当 aria-hidden="true"（装饰图）时合规，否则不合规。
+ */
+export function imgAltCompliant(tag: string): boolean {
+  const alt = attrValue(tag, "alt");
+  if (alt === null) return false;
+  if (alt.trim().length > 0) return true;
+  const ariaHidden = attrValue(tag, "aria-hidden");
+  return ariaHidden !== null && ariaHidden.trim().toLowerCase() === "true";
+}
+
+/** 一组 <img> 标签里 alt 不合规的张数。 */
+export function countMissingAlt(imgs: string[]): number {
+  return imgs.filter((t) => !imgAltCompliant(t)).length;
+}
+
+export type TitleEntry = { title: string; url: string; label: string };
+
+/** title 唯一性用的 URL 归一键：完整 URL 取 pathname，末尾斜杠（根路径除外）去掉。 */
+export function titleUrlKey(url: string): string {
+  let p = url;
+  if (/^https?:\/\//i.test(p)) {
+    try {
+      p = new URL(p).pathname;
+    } catch {
+      /* 解析不了就按原样比 */
+    }
+  }
+  if (p.length > 1 && p.endsWith("/")) p = p.slice(0, -1);
+  return p;
+}
+
+/** 按 URL 去重后的 title 条目（同一 URL 只保留第一条）。 */
+export function dedupeTitleEntries(entries: TitleEntry[]): TitleEntry[] {
+  const seen = new Set<string>();
+  const out: TitleEntry[] = [];
+  for (const e of entries) {
+    const key = titleUrlKey(e.url);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(e);
+  }
+  return out;
+}
+
+/** 去重后仍重复的 title：返回 [{ title, labels }]，labels 为不同 URL 的页面标签。 */
+export function findDuplicateTitles(entries: TitleEntry[]): { title: string; labels: string[] }[] {
+  const byTitle = new Map<string, string[]>();
+  for (const e of dedupeTitleEntries(entries)) {
+    byTitle.set(e.title, [...(byTitle.get(e.title) ?? []), e.label]);
+  }
+  return [...byTitle.entries()]
+    .filter(([, labels]) => labels.length > 1)
+    .map(([title, labels]) => ({ title, labels }));
+}
+
+/* ------------------------------------------------------------------ */
+/* 抽查主流程                                                           */
+/* ------------------------------------------------------------------ */
 
 const args = process.argv.slice(2);
 const base = (args.find((a) => /^https?:\/\//.test(a)) ?? process.env.SEO_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -72,7 +155,7 @@ async function discover(): Promise<Sample[]> {
   ];
 }
 
-async function checkPage(s: Sample, titles: Map<string, string[]>) {
+async function checkPage(s: Sample, titleEntries: TitleEntry[]) {
   if (!s.path) {
     add(s.kind, "页面存在", "TODO", "画面未实现或未指定 URL（待测）");
     return;
@@ -88,7 +171,7 @@ async function checkPage(s: Sample, titles: Map<string, string[]>) {
 
   const title = first(/<title[^>]*>([\s\S]*?)<\/title>/i, html);
   add(label, "title", title ? "PASS" : "FAIL", title ?? "无");
-  if (title) titles.set(title, [...(titles.get(title) ?? []), label]);
+  if (title) titleEntries.push({ title, url: s.path, label });
 
   const desc = first(/<meta[^>]+name="description"[^>]+content="([^"]*)"/i, html);
   add(label, "meta description", desc ? "PASS" : "FAIL", desc ?? "无");
@@ -103,7 +186,7 @@ async function checkPage(s: Sample, titles: Map<string, string[]>) {
   add(label, "h1 恰好 1 个", h1 === 1 ? "PASS" : "WARN", `${h1} 个`);
 
   const imgs = html.match(/<img\b[^>]*>/gi) ?? [];
-  const noAlt = imgs.filter((t) => !/\balt="[^"]+"/i.test(t)).length;
+  const noAlt = countMissingAlt(imgs);
   add(label, "图片 alt", noAlt ? "FAIL" : "PASS", `${imgs.length} 张，缺 alt ${noAlt}`);
 
   if (s.kind === "店铺页") {
@@ -119,12 +202,16 @@ async function checkPage(s: Sample, titles: Map<string, string[]>) {
 async function main() {
   console.log(`SEO 抽查：${base}\n`);
   const samples = await discover();
-  const titles = new Map<string, string[]>();
-  for (const s of samples) await checkPage(s, titles);
-  for (const [t, pages] of titles) {
-    if (pages.length > 1) add(pages.join(" / "), "title 全站唯一", "FAIL", `重复：「${t}」`);
+  const titleEntries: TitleEntry[] = [];
+  for (const s of samples) await checkPage(s, titleEntries);
+  const duplicates = findDuplicateTitles(titleEntries);
+  for (const d of duplicates) {
+    add(d.labels.join(" / "), "title 全站唯一", "FAIL", `重复：「${d.title}」`);
   }
-  if ([...titles.values()].every((p) => p.length === 1) && titles.size > 0) add("（全体）", "title 全站唯一", "PASS", `${titles.size} 个`);
+  if (duplicates.length === 0 && titleEntries.length > 0) {
+    const uniqueCount = new Set(dedupeTitleEntries(titleEntries).map((e) => e.title)).size;
+    add("（全体）", "title 全站唯一", "PASS", `${uniqueCount} 个`);
+  }
 
   const sitemap = await get("/sitemap.xml");
   const urls = (sitemap.html.match(/<loc>/g) ?? []).length;
@@ -152,7 +239,20 @@ async function main() {
   if (strict && count("FAIL") > 0) process.exit(1);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(2);
-});
+// 只在被直接执行（tsx scripts/seo-check.ts）时跑主流程；被单测 import 时不触发网络抽查。
+const isDirectRun = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    if (fileURLToPath(import.meta.url) === process.argv[1]) return true;
+  } catch {
+    /* ignore */
+  }
+  return /(^|\/)seo-check\.ts$/.test(process.argv[1]);
+})();
+
+if (isDirectRun) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(2);
+  });
+}
