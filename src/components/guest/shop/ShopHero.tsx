@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { Locale } from "@/i18n/config";
 import { guestMessages } from "@/i18n/messages/guest";
 import { formatGuestBusinessHours } from "@/lib/time/tokyo";
@@ -10,10 +11,15 @@ export function ShopHero({ shop, locale, heading }: { shop: PublicShopView; loca
     shop.location.mode === "dispatch" ? `（${t.heroDispatch}）` : `｜${shop.location.address}`;
   return (
     <div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Image
         src={`/shops/${shop.slug}/hero.jpg`}
-        alt={shop.name}
+        alt={t.heroAlt(shop.name, shop.city, shop.genre)}
+        width={2048}
+        height={1152}
+        sizes="(min-width: 768px) 768px, 100vw"
+        quality={80}
+        loading="eager"
+        fetchPriority="high"
         className="-mx-4 aspect-[16/9] w-[calc(100%+2rem)] max-w-none object-cover"
       />
       <div className="-mx-4 bg-ink px-4 py-5 text-white">

@@ -26,6 +26,11 @@ const nextConfig: NextConfig = {
       { source: "/cast-sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
   },
+  // 画像最適化（SEO A3/A4）：静的画像（public/）は next/image 経由で WebP・品質80・
+  // レスポンシブサイズに変換する。/media 配下の女孩写真は対象外——承認時に生成済みの
+  // 多サイズ WebP 派生図を直接配信し、下架時に最適化キャッシュが残らないようにするため
+  // （docs/seo-images.md）。品質は 80 のみ許可し、単图 ≤100KB を目安にする。
+  images: { formats: ["image/webp"], qualities: [80], minimumCacheTTL: 86400 },
   cacheComponents: true,
   partialPrefetching: true,
   // 女孩端照片投稿走 Server Action（上限 12MB，见 src/server/media/image.ts），留出表单余量

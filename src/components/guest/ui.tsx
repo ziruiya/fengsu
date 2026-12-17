@@ -107,11 +107,15 @@ export function CastCard({
     <li className="relative flex flex-col" data-cast={card.castId}>
       <div className="relative">
         {card.photo ? (
+          // /media 派生図（承認時生成の多サイズ WebP q80）を直接配信。next/image の
+          // 最適化キャッシュ経由にすると下架時に画像が残るため使わない（docs/seo-images.md）。
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={card.photo.src}
             srcSet={card.photo.srcSet}
             sizes="(min-width: 640px) 33vw, 50vw"
+            width={card.photo.width}
+            height={card.photo.height}
             loading="lazy"
             className="aspect-[3/4] w-full rounded-[2px] object-cover"
             alt={card.photo.caption ?? `${card.stageName}（${shopName}）`}

@@ -24,7 +24,7 @@ export function DiaryList({ entries, locale, pagination, photos }: {
             <li key={entry.id} className="flex items-center gap-3 py-2">
               {photo ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={photo.src} srcSet={photo.srcSet} sizes="40px" alt="" loading="lazy"
+                <img src={photo.src} srcSet={photo.srcSet} sizes="40px" width={photo.width} height={photo.height} alt={`${entry.stageName}の写真`} loading="lazy"
                   className="aspect-[3/4] w-10 shrink-0 rounded object-cover" />
               ) : (
                 <div aria-hidden="true" className="flex aspect-[3/4] w-10 shrink-0 items-center justify-center rounded bg-[#3a2433] font-display text-white">
