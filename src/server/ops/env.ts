@@ -61,13 +61,7 @@ export function checkEnv(env: Record<string, string | undefined> = process.env):
       if (env[k]) issues.push({ key: k, message: "must not be set outside development/test (tests DROP that database)" });
     }
   }
-  // 一店一站（计划书 §0.2）：值只许小写英数字和连字符；客户要求每个网站只展示一家店，所以部署环境必须设
-  const siteShop = env.SITE_SHOP_SLUG?.trim();
-  if (siteShop && !/^[a-z0-9][a-z0-9-]{0,99}$/.test(siteShop)) {
-    issues.push({ key: "SITE_SHOP_SLUG", message: "only lowercase letters, digits and hyphens" });
-  } else if (deployed && !siteShop) {
-    issues.push({ key: "SITE_SHOP_SLUG", message: "one site per shop: set the shop slug this site shows (docs/shop-branches.md)" });
-  }
+  // 单店化 B-3：本站由 DB 中唯一 is_public 店解析（shops.ts getSiteShop），不再用环境变量指定店铺。
   if (e.APP_ENV === "staging" && e.SITE_INDEXABLE === "true") {
     issues.push({ key: "SITE_INDEXABLE", message: "staging must never be indexable" });
   }
