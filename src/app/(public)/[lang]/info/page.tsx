@@ -14,6 +14,7 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { getShopPriceList } from "@/server/pricing/display";
+import { cheapestCourse } from "@/lib/cheapest-course";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/info">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -44,10 +45,7 @@ async function Info({ params }: { params: PageProps<"/[lang]/info">["params"] })
   if (!shop) notFound();
   const stations = await listShopStations(shop.id, locale);
   const prices = await getShopPriceList(shop.id, new Date(), locale);
-  const cheapest = prices?.courses.reduce(
-    (min, c) => (min === null || c.amountYen < min.amountYen ? c : min),
-    null as NonNullable<typeof prices>["courses"][number] | null,
-  );
+  const cheapest = prices ? cheapestCourse(prices.courses) : null;
   const m = guestMessages[locale];
   const t = m.shop;
   const href = (p: string) => localizedPath(p, locale);
