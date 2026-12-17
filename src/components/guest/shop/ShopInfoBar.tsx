@@ -4,6 +4,7 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import type { PublicShopListItem } from "@/server/shops";
 import type { PriceListView } from "@/server/pricing/display";
+import { cheapestCourse } from "@/lib/cheapest-course";
 import { PhoneIcon, telHref } from "@/components/guest/ui";
 
 /**
@@ -23,7 +24,7 @@ export function ShopInfoBar({
 }) {
   const t = guestMessages[locale].shop.infoBar;
   const yen = commonMessages[locale].yen;
-  const cheapest = prices?.courses.reduce((min, c) => (min === null || c.amountYen < min.amountYen ? c : min), null as PriceListView["courses"][number] | null);
+  const cheapest = prices ? cheapestCourse(prices.courses) : null;
   const areas =
     shop.location.mode === "dispatch"
       ? shop.location.areas.slice(0, 4).join(commonMessages[locale].listSep) +
