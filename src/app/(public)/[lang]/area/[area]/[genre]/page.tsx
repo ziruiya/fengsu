@@ -14,8 +14,8 @@ import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, CastCard, CastGrid, JsonLd, Loading } from "@/components/guest/ui";
 import { LandingLinks } from "@/components/guest/LandingLinks";
-import { KomakiLanding } from "@/components/guest/KomakiLanding";
-import { isKomakiLanding } from "@/server/guest/seo";
+import { IchinomiyaLanding } from "@/components/guest/IchinomiyaLanding";
+import { isIchinomiyaLanding } from "@/server/guest/seo";
 
 /**
  * 地区关键词落地页（「＜地域＞ 風俗」「＜地域＞ デリヘル」）。
@@ -84,7 +84,7 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
       {sections.map(({ shop, data }) => (
         <LandingShopSection key={shop.id} shop={shop} data={data} locale={locale} page={page} />
       ))}
-      {isKomakiLanding(page.areaSlug, page.genreSlug) && page.shops[0] && <KomakiLanding shop={page.shops[0]} locale={locale} />}
+      {isIchinomiyaLanding(page.areaSlug, page.genreSlug) && page.shops[0] && <IchinomiyaLanding shop={page.shops[0]} locale={locale} />}
       <LandingLinks title={m.area.byGenre} links={page.genreLinks} locale={locale} />
       <LandingLinks title={m.area.stations} links={page.stations} locale={locale} />
     </article>

@@ -47,15 +47,15 @@ export const guestMessages = defineMessages({
       title: (site: string) => `${site}｜店舗一覧`,
       description: "グループ各店舗の公式サイト。本日の出勤・料金・会員登録不要のネット予約。",
       siteDescription: (shop: string) => `${shop}の公式サイト。本日の出勤・料金・会員登録不要のネット予約。`,
-      // SEO 着地批（2026-12-16、Gemini 方案＋対账裁决）：単店站首页的目标词是「小牧デリヘル」「小牧風俗」
-      seoTitle: (shop: string) => `小牧デリヘル・小牧風俗｜${shop}【公式】`,
+      // SEO 着地批（2026-12-16、Gemini 方案＋対账裁决）：単店站首页的目标词是「一宮デリヘル」「一宮風俗」
+      seoTitle: (shop: string) => `一宮デリヘル・一宮風俗｜${shop}【公式】`,
       seoDescription: (shop: string) =>
-        `愛知県小牧市及び名古屋市全域へ派遣する18歳19歳専門のデリヘル「${shop}」【公式】。70分10,000円のお得なキャンペーン実施中！会員登録不要で今すぐお電話でのご予約が可能です。本日の出勤・料金もこちらからご確認いただけます。`,
-      coverH1: (shop: string) => `小牧・名古屋対応のデリヘル｜${shop}`,
+        `愛知県一宮市及び名古屋市全域へ派遣する18歳19歳専門のデリヘル「${shop}」【公式】。70分10,000円のお得なキャンペーン実施中！会員登録不要で今すぐお電話でのご予約が可能です。本日の出勤・料金もこちらからご確認いただけます。`,
+      coverH1: (shop: string) => `一宮・名古屋対応のデリヘル｜${shop}`,
       intro: {
-        heading: "小牧・名古屋対応の18歳19歳専門デリヘル",
+        heading: "一宮・名古屋対応の18歳19歳専門デリヘル",
         body: (shop: string) =>
-          `「${shop}」は、18歳・19歳を中心に、若くて初々しい女の子が在籍するデリバリーヘルスです。小牧市を拠点に、名古屋市全域とその周辺エリアへお伺いします。会員登録は不要。初めての方も、まずはお気軽にお電話ください♪`,
+          `「${shop}」は、18歳・19歳を中心に、若くて初々しい女の子が在籍するデリバリーヘルスです。一宮市を拠点に、名古屋市全域とその周辺エリアへお伺いします。会員登録は不要。初めての方も、まずはお気軽にお電話ください♪`,
         infoHeading: "営業情報と対応エリア",
         hours: "営業時間",
         phone: "電話番号",
@@ -68,7 +68,7 @@ export const guestMessages = defineMessages({
         ],
       },
       heading: "店舗一覧",
-      coverTitle: "小牧・名古屋へ、初々しくて可愛い女の子がお伺いします♪ 初めての方も、まずはお気軽にお電話ください。",
+      coverTitle: "一宮・名古屋へ、初々しくて可愛い女の子がお伺いします♪ 初めての方も、まずはお気軽にお電話ください。",
       shopNavAria: "店舗へのリンク",
       // 画像 alt（SEO A7）：内容を正確に描写し、地名・店名は自然な範囲で。キーワードの詰め込み禁止。
       coverAlt: (shop: string) => `${shop}のトップ写真`,
@@ -107,7 +107,7 @@ export const guestMessages = defineMessages({
         heading: (city: string, genre: string) => `${city}の風俗・${genre}`,
         // SEO 着地批（2026-12-16）：H1 は Gemini Q3 の「なら」型（title は現行模板維持＝対账裁决 8）
         seoHeading: (city: string, genre: string, shops: string) => `${city}で${genre}・風俗をお探しなら「${shops}」`,
-        komaki: {
+        ichinomiya: {
           aboutHeading: (city: string, name: string) => `${city}全域へ派遣いたします｜${name}とは`,
           aboutBody: (city: string, genre: string, name: string) =>
             `${city}内のご自宅・マンション・ビジネスホテルなどへの出張派遣に対応する${genre}「${name}」です。18歳・19歳のキャストが在籍する、フレッシュさが強みの専門店です。`,
@@ -124,7 +124,7 @@ export const guestMessages = defineMessages({
           faqHeading: "よくあるご質問",
           faqs: (phone: string) => [
             { q: "会員登録は必要ですか？", a: "いいえ、会員登録は不要です。お電話一本でご予約いただけます。" },
-            { q: "どこへ派遣してもらえますか？", a: "小牧市内のご自宅やホテル等へ派遣いたします。対応エリアは本ページの「派遣エリア案内」をご覧ください。" },
+            { q: "どこへ派遣してもらえますか？", a: "一宮市内のご自宅やホテル等へ派遣いたします。対応エリアは本ページの「派遣エリア案内」をご覧ください。" },
             { q: "料金はいくらですか？", a: "コース料金は料金ページに掲載しています。交通費は派遣先のエリアにより異なりますので、料金ページとあわせてご確認ください。" },
             { q: "当日の予約はできますか？", a: `空き状況により当日でもご予約いただけます。本日の出勤情報をご確認のうえ、お電話（${phone}）でお問い合わせください。` },
             { q: "何歳から利用できますか？", a: "18歳以上の方のみご利用いただけます（高校生を含む18歳未満の方のご利用は固くお断りいたします）。" },
@@ -182,7 +182,7 @@ export const guestMessages = defineMessages({
         `${city}のデリヘル「${name}」の料金プランとキャンペーン情報。70分10,000円のお得なコースをはじめ、各種コース料金を分かりやすく掲載しています。`,
       infoSeoTitle: (name: string, city: string, genre: string) => `ご利用ガイド・予約方法｜${city}${genre} ${name}`,
       infoSeoDescription: (name: string, phone: string) =>
-        `小牧・名古屋エリアのデリヘル「${name}」のご利用の流れ。会員登録不要で、お電話（${phone}）一本で簡単にご予約いただけます。初心者の方も安心してご利用ください。`,
+        `一宮・名古屋エリアのデリヘル「${name}」のご利用の流れ。会員登録不要で、お電話（${phone}）一本で簡単にご予約いただけます。初心者の方も安心してご利用ください。`,
       girlsDescription: (name: string, city: string) => `${name}（${city}）の在籍・出勤中の女の子一覧。次回のご案内可能時刻と基本料金を掲載。`,
       scheduleDescription: (name: string, city: string) =>
         `${name}（${city}）の7日間の出勤情報と30分ごとの空き状況。空いている時間からそのままネット予約できます。`,

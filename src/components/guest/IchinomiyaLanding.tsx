@@ -9,13 +9,13 @@ import type { AreaShopItem } from "@/server/guest/area";
 import { JsonLd } from "@/components/guest/ui";
 
 /**
- * 小牧市着地页専用コンテンツ（SEO 着地批 2026-12-16、対账裁决 4-A）。
- * /area/komaki/delihel のときだけ表示。派遣エリア・最安コース・電話は実データ連動。
+ * 一宮市着地页専用コンテンツ（SEO 着地批 2026-12-16、対账裁决 4-A；2026-12-17 小牧→一宮改名）。
+ * /area/ichinomiya/delihel のときだけ表示。派遣エリア・最安コース・電話は実データ連動。
  * FAQ はページ内可視テキストと FAQPage JSON-LD を同一データから生成する（一致保証）。
  */
-export function KomakiLanding({ shop, locale }: { shop: AreaShopItem; locale: Locale }) {
+export function IchinomiyaLanding({ shop, locale }: { shop: AreaShopItem; locale: Locale }) {
   const m = guestMessages[locale];
-  const t = m.area.landing.komaki;
+  const t = m.area.landing.ichinomiya;
   const href = (p: string) => localizedPath(p, locale);
   const areas = shop.location.mode === "dispatch" ? shop.location.areas : [];
   const faqs = t.faqs(shop.phone);

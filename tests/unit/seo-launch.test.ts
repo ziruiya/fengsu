@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { breadcrumbJsonLd, buildRobotsTxt, publicMetadata, resolvePublicTitle, showDevBadge } from "@/lib/site";
-import { faqJsonLd, isKomakiLanding } from "@/server/guest/seo";
+import { faqJsonLd, isIchinomiyaLanding } from "@/server/guest/seo";
 import { guestMessages } from "@/i18n/messages/guest";
 
 const saved = { idx: process.env.SITE_INDEXABLE, base: process.env.APP_BASE_URL };
@@ -58,7 +58,7 @@ describe("BreadcrumbList / FAQPage JSON-LD", () => {
     expect(ld.itemListElement[1].name).toBe("18歳19歳の美人専門店");
   });
   it("faqJsonLd は可視 FAQ と同文で Question/Answer を生成", () => {
-    const faqs = guestMessages.ja.area.landing.komaki.faqs("090-3589-1818");
+    const faqs = guestMessages.ja.area.landing.ichinomiya.faqs("090-3589-1818");
     expect(faqs.length).toBeGreaterThanOrEqual(4);
     const ld = faqJsonLd(faqs) as unknown as { "@type": string; mainEntity: { name: string; acceptedAnswer: { text: string } }[] };
     expect(ld["@type"]).toBe("FAQPage");
@@ -68,36 +68,36 @@ describe("BreadcrumbList / FAQPage JSON-LD", () => {
   });
 });
 
-describe("小牧着地ブロックの表示条件", () => {
-  it("komaki×delihel のみ true、他地域・他業種・地域トップは false", () => {
-    expect(isKomakiLanding("komaki", "delihel")).toBe(true);
-    expect(isKomakiLanding("nagoya", "delihel")).toBe(false);
-    expect(isKomakiLanding("komaki", null)).toBe(false);
-    expect(isKomakiLanding("komaki", "health")).toBe(false);
+describe("一宮着地ブロックの表示条件", () => {
+  it("ichinomiya×delihel のみ true、他地域・他業種・地域トップは false", () => {
+    expect(isIchinomiyaLanding("ichinomiya", "delihel")).toBe(true);
+    expect(isIchinomiyaLanding("nagoya", "delihel")).toBe(false);
+    expect(isIchinomiyaLanding("ichinomiya", null)).toBe(false);
+    expect(isIchinomiyaLanding("ichinomiya", "health")).toBe(false);
   });
 });
 
 describe("SEO 文案テンプレ（Gemini Q2/Q3＋対账裁决）", () => {
   const ja = guestMessages.ja;
   it("ホーム title/H1 に目標キーワードが入る", () => {
-    expect(ja.home.seoTitle("18歳19歳の美人専門店")).toBe("小牧デリヘル・小牧風俗｜18歳19歳の美人専門店【公式】");
-    expect(ja.home.coverH1("18歳19歳の美人専門店")).toBe("小牧・名古屋対応のデリヘル｜18歳19歳の美人専門店");
+    expect(ja.home.seoTitle("18歳19歳の美人専門店")).toBe("一宮デリヘル・一宮風俗｜18歳19歳の美人専門店【公式】");
+    expect(ja.home.coverH1("18歳19歳の美人専門店")).toBe("一宮・名古屋対応のデリヘル｜18歳19歳の美人専門店");
     expect(ja.home.seoDescription("18歳19歳の美人専門店")).toContain("70分10,000円");
   });
   it("店舗页 title/H1 は Gemini 完成稿の形", () => {
-    expect(ja.shop.seoTitle("18歳19歳の美人専門店", "小牧市", "デリヘル", "小牧")).toBe(
-      "小牧市デリヘル店舗情報｜18歳19歳の美人専門店（小牧・名古屋）",
+    expect(ja.shop.seoTitle("18歳19歳の美人専門店", "一宮市", "デリヘル", "一宮")).toBe(
+      "一宮市デリヘル店舗情報｜18歳19歳の美人専門店（一宮・名古屋）",
     );
-    expect(ja.shop.seoHeading("小牧市", "デリヘル", "18歳19歳の美人専門店")).toBe("小牧市デリヘル店舗情報｜18歳19歳の美人専門店");
+    expect(ja.shop.seoHeading("一宮市", "デリヘル", "18歳19歳の美人専門店")).toBe("一宮市デリヘル店舗情報｜18歳19歳の美人専門店");
   });
   it("料金页 description のみキャンペーン可、他セクションには入れない／「追加料金なし」は使わない", () => {
-    expect(ja.shop.priceSeoDescription("18歳19歳の美人専門店", "小牧市")).toContain("70分10,000円");
+    expect(ja.shop.priceSeoDescription("18歳19歳の美人専門店", "一宮市")).toContain("70分10,000円");
     const others = [
-      ja.shop.girlsSeoDescription("18歳19歳の美人専門店", "小牧市"),
-      ja.shop.scheduleSeoDescription("18歳19歳の美人専門店", "小牧市"),
-      ja.shop.seoDescription("小牧市", "デリヘル", "18歳19歳の美人専門店", "10:00〜翌4:00"),
+      ja.shop.girlsSeoDescription("18歳19歳の美人専門店", "一宮市"),
+      ja.shop.scheduleSeoDescription("18歳19歳の美人専門店", "一宮市"),
+      ja.shop.seoDescription("一宮市", "デリヘル", "18歳19歳の美人専門店", "10:00〜翌4:00"),
       ja.shop.infoSeoDescription("18歳19歳の美人専門店", "090-3589-1818"),
-      ja.area.landing.komaki.aboutBody("小牧市", "デリヘル", "18歳19歳の美人専門店"),
+      ja.area.landing.ichinomiya.aboutBody("一宮市", "デリヘル", "18歳19歳の美人専門店"),
     ];
     for (const t of others) {
       expect(t).not.toContain("70分10,000円");
@@ -106,9 +106,9 @@ describe("SEO 文案テンプレ（Gemini Q2/Q3＋対账裁决）", () => {
     }
   });
   it("地域着地 title は現行模板維持、H1 は「なら」型", () => {
-    expect(ja.area.landing.title("小牧市", "デリヘル", "18歳19歳の美人専門店")).toBe("小牧市の風俗・デリヘル｜18歳19歳の美人専門店");
-    expect(ja.area.landing.seoHeading("小牧市", "デリヘル", "18歳19歳の美人専門店")).toBe(
-      "小牧市でデリヘル・風俗をお探しなら「18歳19歳の美人専門店」",
+    expect(ja.area.landing.title("一宮市", "デリヘル", "18歳19歳の美人専門店")).toBe("一宮市の風俗・デリヘル｜18歳19歳の美人専門店");
+    expect(ja.area.landing.seoHeading("一宮市", "デリヘル", "18歳19歳の美人専門店")).toBe(
+      "一宮市でデリヘル・風俗をお探しなら「18歳19歳の美人専門店」",
     );
   });
   it("女孩页 description：catchCopy 優先、無い場合は定型（店名＋芸名＋年齢＋出勤情報）", () => {
@@ -172,26 +172,26 @@ describe("禁止フレーズ全テンプレ走査（SEO 小修 F2）", () => {
 describe("店舗页 description の営業時間表記（SEO 小修 F3）", () => {
   const ja = guestMessages.ja;
   it("30時間制の閉店時刻は description 内だけ「翌H:MM」になる", () => {
-    const desc = ja.shop.seoDescription("小牧市", "デリヘル", "18歳19歳の美人専門店", "10:00〜28:00");
+    const desc = ja.shop.seoDescription("一宮市", "デリヘル", "18歳19歳の美人専門店", "10:00〜28:00");
     expect(desc).toContain("営業時間（10:00〜翌4:00）");
     expect(desc).not.toContain("28:00");
   });
   it("既に翌表記・24時未満の閉店はそのまま", () => {
-    expect(ja.shop.seoDescription("小牧市", "デリヘル", "18歳19歳の美人専門店", "10:00〜翌4:00")).toContain("営業時間（10:00〜翌4:00）");
-    expect(ja.shop.seoDescription("小牧市", "デリヘル", "18歳19歳の美人専門店", "10:00〜23:00")).toContain("営業時間（10:00〜23:00）");
+    expect(ja.shop.seoDescription("一宮市", "デリヘル", "18歳19歳の美人専門店", "10:00〜翌4:00")).toContain("営業時間（10:00〜翌4:00）");
+    expect(ja.shop.seoDescription("一宮市", "デリヘル", "18歳19歳の美人専門店", "10:00〜23:00")).toContain("営業時間（10:00〜23:00）");
   });
 });
 
 describe("title 二重付加の解消（SEO 小修 F4）", () => {
   it("単店：既に店名（SITE_NAME）を含む title は absolute で接尾辞を付けない", () => {
-    const shopTitle = "小牧市デリヘル店舗情報｜18歳19歳の美人専門店（小牧・名古屋）";
+    const shopTitle = "一宮市デリヘル店舗情報｜18歳19歳の美人専門店（一宮・名古屋）";
     expect(resolvePublicTitle(shopTitle, "18歳19歳の美人専門店")).toEqual({ absolute: shopTitle });
     const meta = publicMetadata({ title: shopTitle, description: "d", path: "/", locale: "ja" });
     // 既定 SITE_NAME（開発グループ名）を含まないので通常は文字列のまま＝下の多店ケースと対になる確認
     expect(typeof meta.title).toBe("string");
   });
   it("多店：グループ名を含まない title は文字列のまま（根テンプレのグループ名接尾辞が効く）", () => {
-    const shopTitle = "小牧市デリヘル店舗情報｜18歳19歳の美人専門店（小牧・名古屋）";
+    const shopTitle = "一宮市デリヘル店舗情報｜18歳19歳の美人専門店（一宮・名古屋）";
     expect(resolvePublicTitle(shopTitle, "テストグループ")).toBe(shopTitle);
     expect(resolvePublicTitle("店舗一覧", "テストグループ")).toBe("店舗一覧");
   });

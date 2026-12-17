@@ -175,6 +175,8 @@ describe("管理端单店化 B-2：旧管理端 URL 301（next.config redirects�
     const config = (await import("../../next.config")).default;
     const redirects = await config.redirects!();
     expect(redirects).toEqual([
+      { source: "/area/komaki", destination: "/area/ichinomiya", statusCode: 301 },
+      { source: "/area/komaki/delihel", destination: "/area/ichinomiya/delihel", statusCode: 301 },
       { source: "/admin/hq/master", destination: "/admin/settings", statusCode: 301 },
       { source: "/admin/hq", destination: "/admin", statusCode: 301 },
       { source: "/admin/hq/:path*", destination: "/admin/:path*", statusCode: 301 },

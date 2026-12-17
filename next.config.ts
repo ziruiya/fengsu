@@ -36,6 +36,9 @@ const nextConfig: NextConfig = {
   // 已并入设置区，须排在 hq 通配之前。statusCode 301（不用 permanent 的 308）。
   async redirects() {
     return [
+      // 小牧→一宮改名（2026-12-17）：旧エリア URL は新エリア URL へ 301（GSC 収録済み URL の承継）。
+      { source: "/area/komaki", destination: "/area/ichinomiya", statusCode: 301 },
+      { source: "/area/komaki/delihel", destination: "/area/ichinomiya/delihel", statusCode: 301 },
       { source: "/admin/hq/master", destination: "/admin/settings", statusCode: 301 },
       { source: "/admin/hq", destination: "/admin", statusCode: 301 },
       { source: "/admin/hq/:path*", destination: "/admin/:path*", statusCode: 301 },

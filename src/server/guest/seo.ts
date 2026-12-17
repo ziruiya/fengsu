@@ -6,11 +6,11 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { formatHourLabel } from "@/lib/time/tokyo";
 
-/** 小牧着地页専用ブロックの表示条件（SEO 着地批 2026-12-16）：komaki×delihel のときだけ。他地域に薄い量産を作らない。 */
-export const KOMAKI_AREA_SLUG = "komaki";
-export const KOMAKI_GENRE_SLUG = "delihel";
-export const isKomakiLanding = (areaSlug: string, genreSlug: string | null): boolean =>
-  areaSlug === KOMAKI_AREA_SLUG && genreSlug === KOMAKI_GENRE_SLUG;
+/** 一宮着地页専用ブロックの表示条件（SEO 着地批 2026-12-16、2026-12-17 小牧→一宮改名）：ichinomiya×delihel のときだけ。他地域に薄い量産を作らない。 */
+export const ICHINOMIYA_AREA_SLUG = "ichinomiya";
+export const ICHINOMIYA_GENRE_SLUG = "delihel";
+export const isIchinomiyaLanding = (areaSlug: string, genreSlug: string | null): boolean =>
+  areaSlug === ICHINOMIYA_AREA_SLUG && genreSlug === ICHINOMIYA_GENRE_SLUG;
 
 /** FAQPage JSON-LD：ページ内可視の FAQ と一致するものだけを渡すこと（クローキング回避） */
 export function faqJsonLd(faqs: { q: string; a: string }[]) {
