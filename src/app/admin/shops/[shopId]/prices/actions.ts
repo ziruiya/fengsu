@@ -16,6 +16,7 @@ import { formatTokyo } from "@/lib/time/tokyo";
 import { shopScope } from "@/server/admin/ledger";
 import { parsePercentToBp, setCardFeeBp } from "@/server/settlement/payments";
 import { withFlash } from "../flash";
+import { notifyIndexNowSoon } from "@/server/indexnow";
 import { parseDraftForm, parseLocalTokyo } from "./form";
 
 const s = (f: FormData, k: string) => {
@@ -97,6 +98,8 @@ export async function publishAction(f: FormData): Promise<void> {
       const now = new Date();
       const eff = parseLocalTokyo(s(f, "effectiveFrom")) ?? now;
       const r = await withTransaction((c) => publishDraft(c, user.id, shop.id, bookId, eff, now));
+      // 料金公開を IndexNow へ通知（SEO A20）。失敗しても公開流程は止めない。
+      notifyIndexNowSoon(["/", "/price"]);
       target = withFlash(pricesPath(shop.id, bookId), "ok", `published|${r.version}|${formatTokyo(r.effectiveFrom)}`);
     } catch (err) {
       const bad = err instanceof Error && err.message === "bad datetime";
