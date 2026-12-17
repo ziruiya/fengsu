@@ -28,21 +28,20 @@
 
 ## 1. 画面一览（路由）
 
-所有画面都在 `/admin/shops/[shopId]/…` 下，先过 `requireShopAccess`（无权即 404，不暴露店铺存在与否）。hq/finance 额外有 `/admin/hq/…` 的跨店汇总。
+单店化 B-2（2026-12-17）：所有画面都在 `/admin/…` 根层级，先过 `requireSiteShop`（未登录跳登录页，无权即 404）。本站店铺由 `getSiteShop()` 确定性解析（`SITE_SHOP_SLUG`，未设时取最早创建的店）；角色单店全局（`user_roles.shop_id` 列保留到 C 档，代码不再按它判定）。旧 `/admin/shops/<id>/…` 与 `/admin/hq/…` 由 `next.config.ts` 的 redirects 给 301 到新路径。原 HQ 区处置：backs/audit/data/reviews 并入 `/admin` 根层级；master 的法人设置/车站总表/プレイ項目并入 `/admin/settings`（hq 限定区），账号管理并入 `/admin/staff`，店铺列表/切换/新开店铺删除。
 
 | 路由 | 画面 | 主要角色 |
 |---|---|---|
-| `/admin/shops/[id]` | 今日看板：待确认数、派遣中、超时预警、今日出勤 | staff/manager |
-| `/admin/shops/[id]/ledger` | **预约台账**（核心）：按状态分栏的待办队列 + 新单提醒 | staff/manager |
-| `/admin/shops/[id]/bookings/[bookingId]` | 单据详情：电话（遮盖/授权查看）、价格快照明细、拨打记录、状态历史、操作按钮 | staff/manager |
-| `/admin/shops/[id]/bookings/new` | 电话单/现场单入单（与网页共用同一内核与报价） | staff/manager |
-| `/admin/shops/[id]/shifts` | 周班表编辑、出勤确认（双控）、代打、请假/停工、応援申请与审批 | staff/manager |
-| `/admin/shops/[id]/dispatch` | 派单与在途：確定待派、派遣中/対応中、超时未结束、受影响后单 | staff/manager |
-| `/admin/shops/[id]/reports/daily` | 基础日报 | manager（staff 只读当日〔推测〕） |
-| `/admin/shops/[id]/review` | 资料/照片待审队列，通过/驳回/下架 | manager |
-| `/admin/shops/[id]/prices` | 价格维护：价格簿版本列表、草稿编辑、预览、发布 | manager |
-| `/admin/hq/reports` | 全店日报汇总、所属店×勤務店矩阵（数据留全，二期出报表） | hq/finance |
-| `/admin/hq/backs` | 按女孩バック明细、合同补登后重算、CSV（见 `docs/settlement.md`） | hq/finance（CSV 仅 finance） |
+| `/admin` | 今日看板：待确认数、派遣中、超时预警、今日出勤 | staff/manager |
+| `/admin/ledger` | **预约台账**（核心）：按状态分栏的待办队列 + 新单提醒 | staff/manager |
+| `/admin/bookings/[bookingId]` | 单据详情：电话（遮盖/授权查看）、价格快照明细、拨打记录、状态历史、操作按钮 | staff/manager |
+| `/admin/bookings/new` | 电话单/现场单入单（与网页共用同一内核与报价） | staff/manager |
+| `/admin/shifts` | 周班表编辑、出勤确认（双控）、代打、请假/停工、応援申请与审批 | staff/manager |
+| `/admin/dispatch` | 派单与在途：確定待派、派遣中/対応中、超时未结束、受影响后单 | staff/manager |
+| `/admin/reports/daily` | 基础日报 | manager（staff 只读当日〔推测〕） |
+| `/admin/review` | 资料/照片待审队列，通过/驳回/下架 | manager |
+| `/admin/prices` | 价格维护：价格簿版本列表、草稿编辑、预览、发布 | manager |
+| `/admin/backs` | 按女孩バック明细、合同补登后重算、CSV（见 `docs/settlement.md`） | hq/finance（CSV 仅 finance） |
 
 全部是 Server Components + Server Actions（SSR，与骨架一致）。写操作一律走 Server Action → `withTransaction` → `setActor({id: user.id, role: "staff", source})` → 内核函数。
 
@@ -65,7 +64,7 @@
 台账只列 `bookings.shop_id = 本店` 的单——応援女孩在他店的单不出现（§15.5 权限）。
 
 ### 2.2 新单提醒（画面＋声音）
-- 实现：台账页挂一个客户端小组件，每 10 秒〔推测〕请求 `/admin/shops/[id]/ledger/feed?since=<最后 booking_events.id>`（Route Handler，同样过店铺授权），返回新事件数与摘要，不含电话。
+- 实现：台账页挂一个客户端小组件，每 10 秒〔推测〕请求 `/admin/ledger/feed?since=<最后 booking_events.id>`（Route Handler，同样过店铺授权），返回新事件数与摘要，不含电话。
 - 有新仮予約：顶部横幅 + 提示音（浏览器需一次用户交互后才能播放，首次进台账显示「提醒音を有効にする」按钮）+ 标签页标题计数。
 - 不用 WebSocket/SSE：一期单店、几名店员，轮询最简单可靠，部署无额外依赖。量起来后再换 SSE。
 - 预警：首拨时限（5 分）、二拨时限（10 分）、硬截止前 3 分钟〔推测〕分别变黄/红并再响一次。
@@ -169,7 +168,7 @@ content_submissions
 - 照片：上传原图进私有存储；派生图（去 EXIF/GPS、压缩）只在审核通过后生成并公开。一期存储先用本地目录 + 抽象接口〔推测〕，对象存储（S3 兼容）在部署时接入；派生图用 `sharp` 生成——这是新依赖，到实现时再确认。
 - 下架：状态改 `taken_down`，删除派生图文件，前台查询只读 `approved` 的派生图，所以缓存/直链同时失效（派生图文件名含随机 token，删了即 404）。
 - 一人一身份（§15）：资料归人，全连锁一份；审核由所属店店长做〔推测〕，受入店只读。
-- **已实现**：文件层（`0011` 的 `media_objects`）、去元数据与派生图、投稿/审核/下架函数见 [media.md](media.md)；本画面 `/admin/shops/[shopId]/review` 只调用那里的函数。
+- **已实现**：文件层（`0011` 的 `media_objects`）、去元数据与派生图、投稿/审核/下架函数见 [media.md](media.md)；本画面 `/admin/review` 只调用那里的函数。
 
 ---
 
@@ -219,10 +218,10 @@ content_submissions
 
 | 画面 | 内容 | 谁能改 |
 |---|---|---|
-| `/admin/shops/[id]/settings` | 店铺资料、业态开关（店舗型必须有地址；無店舗型前台不出地址只出派遣エリア）、营业时间（30 小时制，须在「营业日切换时刻」起 24h 内）、切换时刻、时段粒度、接受网上预约/公开/応援标记；予約運用（占位时限、两次电话督促、最短准备、回电窗口、前后缓冲、电话值守时间、客人取消截止）；派遣エリア（增改删，被预约/价格引用的不能删）；最寄り駅（挂上/摘下、步行分钟） | 本店店长、本部。slug 三项只有本部 |
-| `/admin/shops/[id]/casts`、`…/casts/[castId]` | 所属女孩一览与新登记；档案（含本名，只在这里显示）；退店（有未完结预约时拒绝）；转所属店（本部，或同时管两店的店长；触发器写履历）；合同新版本（只追加，各明细种类的比例%＋固定额，生效时刻不能早于现在）；女孩登录账号的开通、重设密码、停用 | 所属店店长、本部（与特別指名料同一规则；応援先店长看不到） |
-| `/admin/shops/[id]/staff` | 在本店有角色的员工账号：新建、改显示名、重设密码、停用/启用、增删角色 | 店长只能建/管「只在自己管的店当店员」的账号、只能授予 staff；本部可授店长/本部/经理 |
-| `/admin/hq/master` | 法人名与店间移动缓冲默认值、店对单独缓冲、新开店铺（初始不公开，价格簿在料金画面另建）、车站总表、本部/经理账号 | 本部 |
+| `/admin/settings` | 店铺资料、业态开关（店舗型必须有地址；無店舗型前台不出地址只出派遣エリア）、营业时间（30 小时制，须在「营业日切换时刻」起 24h 内）、切换时刻、时段粒度、接受网上预约/公开/応援标记；予約運用（占位时限、两次电话督促、最短准备、回电窗口、前后缓冲、电话值守时间、客人取消截止）；派遣エリア（增改删，被预约/价格引用的不能删）；最寄り駅（挂上/摘下、步行分钟） | 本店店长、本部。slug 三项只有本部 |
+| `/admin/casts`、`…/casts/[castId]` | 所属女孩一览与新登记；档案（含本名，只在这里显示）；退店（有未完结预约时拒绝）；转所属店（本部，或同时管两店的店长；触发器写履历）；合同新版本（只追加，各明细种类的比例%＋固定额，生效时刻不能早于现在）；女孩登录账号的开通、重设密码、停用 | 所属店店长、本部（与特別指名料同一规则；応援先店长看不到） |
+| `/admin/staff` | 在本店有角色的员工账号：新建、改显示名、重设密码、停用/启用、增删角色 | 店长只能建/管「只在自己管的店当店员」的账号、只能授予 staff；本部可授店长/本部/经理 |
+| `/admin/settings` | 法人名与店间移动缓冲默认值、店对单独缓冲、新开店铺（初始不公开，价格簿在料金画面另建）、车站总表、本部/经理账号 | 本部 |
 
 规则〔推测，客户可改〕：密码至少 10 字符；重设密码、停用、角色变更后该账号的会话全部失效；任何人不能在这里改自己的账号（防止锁死）。车站总表目前全系统共用一张（没有法人列）。コース/オプション价格、特別指名料、卡手续费率不在这里（料金画面与日报设定）。
 
@@ -230,13 +229,13 @@ content_submissions
 
 | 批次 | 内容 | 代码 |
 |---|---|---|
-| 1 | 台账（§2）、单据详情与电话确认（§3）、号码遮盖/查看留痕/店铺隔离（§10）、新单提醒轮询、漏拨提醒、电话/现场入单与改期、精算流水（§6） | `db/migrations/0007_admin_console.sql`、`src/server/admin/{ledger,operations,catalog}.ts`、`src/app/admin/shops/[shopId]/{ledger,bookings}`；测试 `tests/db/admin-console.test.ts` |
-| 2 | 派单与在途看板（§5，超时 10 分钟标红并提示本店下一单）、基础日报（§7，含応援人次、所属店的派出応援、店长以上看バック合计） | `src/server/admin/reports.ts`、`src/app/admin/shops/[shopId]/{dispatch,reports/daily}` |
-| 3 | 出勤管理（§4）：承認待ち（出勤・取消，勤務店侧/所属店侧）、代理登録（理由必填）、応援借用/派出、取り下げ・再申請・取消申請、休み・停止登记与解除、キャスト異議提示、「お客様への連絡待ち」（出勤取消/応援取消/休み/キャスト辞退）| `src/server/admin/shifts.ts`、`src/app/admin/shops/[shopId]/shifts`；测试 `tests/db/admin-shifts.test.ts` |
-| 4 | 资料/照片审核画面（§8）：待审队列（资料现值→新值对照、照片私有预览与 EXIF/GPS 风险提示）、通过并公开、驳回（理由必填、本人可见）、公开中照片的下架 | `src/app/admin/shops/[shopId]/review`；数据与存储层、审核函数在 `src/server/content/submissions.ts`（照片媒体串，见 `docs/media.md`） |
-| 5 | 日报的收款方式汇总、卡手续费估算（店铺承担）、按女孩バック明细（本部/经理）、合同补登后重算 | 见 `docs/settlement.md`；`src/server/settlement/`、`src/app/admin/hq/backs`；测试 `tests/db/settlement-reports.test.ts` |
+| 1 | 台账（§2）、单据详情与电话确认（§3）、号码遮盖/查看留痕/店铺隔离（§10）、新单提醒轮询、漏拨提醒、电话/现场入单与改期、精算流水（§6） | `db/migrations/0007_admin_console.sql`、`src/server/admin/{ledger,operations,catalog}.ts`、`src/app/admin/{ledger,bookings}`；测试 `tests/db/admin-console.test.ts` |
+| 2 | 派单与在途看板（§5，超时 10 分钟标红并提示本店下一单）、基础日报（§7，含応援人次、所属店的派出応援、店长以上看バック合计） | `src/server/admin/reports.ts`、`src/app/admin/{dispatch,reports/daily}` |
+| 3 | 出勤管理（§4）：承認待ち（出勤・取消，勤務店侧/所属店侧）、代理登録（理由必填）、応援借用/派出、取り下げ・再申請・取消申請、休み・停止登记与解除、キャスト異議提示、「お客様への連絡待ち」（出勤取消/応援取消/休み/キャスト辞退）| `src/server/admin/shifts.ts`、`src/app/admin/shifts`；测试 `tests/db/admin-shifts.test.ts` |
+| 4 | 资料/照片审核画面（§8）：待审队列（资料现值→新值对照、照片私有预览与 EXIF/GPS 风险提示）、通过并公开、驳回（理由必填、本人可见）、公开中照片的下架 | `src/app/admin/review`；数据与存储层、审核函数在 `src/server/content/submissions.ts`（照片媒体串，见 `docs/media.md`） |
+| 5 | 日报的收款方式汇总、卡手续费估算（店铺承担）、按女孩バック明细（本部/经理）、合同补登后重算 | 见 `docs/settlement.md`；`src/server/settlement/`、`src/app/admin/backs`；测试 `tests/db/settlement-reports.test.ts` |
 | — | 价格维护画面（§9） | 「计价引擎」串实现（`/prices`） |
-| 6 | 主数据录入（§12）：店舗設定、キャスト登録・档案・合同、スタッフアカウント、本部マスタ | `src/server/admin/master-{common,shops,casts,staff}.ts`、`src/app/admin/master-actions.ts`、`src/app/admin/shops/[shopId]/{settings,casts,staff}`、`src/app/admin/hq/master`；词典 `src/i18n/messages/master.ts`；测试 `tests/db/admin-master.test.ts` |
+| 6 | 主数据录入（§12）：店舗設定、キャスト登録・档案・合同、スタッフアカウント、本部マスタ | `src/server/admin/master-{common,shops,casts,staff}.ts`、`src/app/admin/master-actions.ts`、`src/app/admin/{settings,casts,staff}`、`src/app/admin/settings`；词典 `src/i18n/messages/master.ts`；测试 `tests/db/admin-master.test.ts` |
 | — | 中日双语 | 词典 `src/i18n/messages/admin.ts`（日文为源，中文同构）；各页 `getLocale()` 后查词典；操作结果与错误在 URL 里只带码（`?ok=<码>`、`?err=<组>.<码>`），画面按语言解析，不认识的码显示通用文案 |
 
 ### 与设计稿的差异（实现时定的）

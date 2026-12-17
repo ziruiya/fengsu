@@ -9,7 +9,9 @@
 | `SITE_SHOP_SLUG` | 本站店铺的 slug（如 `komaki`）。只许小写英数字和连字符，写错直接报错。**构建和运行都要设**（页面壳在构建时预渲染）。不设＝多店站（开发、测试用）。 |
 | `SITE_NAME` | 站名，一店一站时就是店名（页眉、首页标题、title 后缀）。 |
 
-实现集中在 `src/server/site-shop.ts`：客人端所有「店铺公开」「女孩公开」的 SQL 判定都经过 `publicShopSql()` / `publicCastSql()`，锁店后只认本站店铺。管理端不受影响。
+实现集中在 `src/server/site-shop.ts`：客人端所有「店铺公开」「女孩公开」的 SQL 判定都经过 `publicShopSql()` / `publicCastSql()`，锁店后只认本站店铺。
+单店化 B-2（2026-12-17）起管理端同样单店：URL 去掉 `[shopId]`（`/admin/*` 根层级，旧 URL 301），HQ 层并入单店管理端，角色判定去 shop 维度（单店全局），店铺切换器删除、页眉显示本店店名。管理端经 `getSiteShop()`（`src/server/shops.ts`）解析本站：设了 `SITE_SHOP_SLUG` 按 slug 取（不看 `is_public`），未设取最早创建的店；DB 里仍有演示店（gifu/nagoya）时管理端查询一律按本站过滤、不列出演示店。`user_roles.shop_id` 列保留不动（C 档删）：新建/授予 staff/manager 时仍填本站 id 以满足 DB CHECK，授权判定不再读它；DB `shifts_guard` 直改入口仍按该列校验。种子三店 `created_at` 按 PILOT_SHOPS 顺序错开 1 秒，保证未设 slug 时 fallback 确定性落到小牧。
+
 
 锁店后客人端的表现：
 
