@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { PublicShopListItem } from "@/server/shops";
-import { formatBusinessHours } from "@/lib/time/tokyo";
+import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
@@ -40,7 +40,7 @@ export function AreaShopList({
                 {s.city}（{s.areaLabel}）
               </dd>
               <dt>{t.hours}</dt>
-              <dd>{formatBusinessHours(s.openMinute, s.closeMinute)}</dd>
+              <dd>{formatGuestBusinessHours(s.openMinute, s.closeMinute)}</dd>
               <dt>{t.todayCount}</dt>
               <dd>
                 <span className="text-base font-bold text-accent">{t.persons(s.todayCastCount)}</span>

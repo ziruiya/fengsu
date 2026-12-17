@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { PublicShopListItem } from "@/server/shops";
 import type { HomeShopCasts } from "@/server/guest/pages";
-import { formatBusinessHours } from "@/lib/time/tokyo";
+import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
@@ -57,7 +57,7 @@ export function HomeShopSection({
       </p>
       <p className="text-xs text-muted tabular-nums">
         {shop.genre} ・ {shop.prefecture}
-        {shop.city}（{shop.areaLabel}） ・ {formatBusinessHours(shop.openMinute, shop.closeMinute)} ・ {shop.phone}
+        {shop.city}（{shop.areaLabel}） ・ {formatGuestBusinessHours(shop.openMinute, shop.closeMinute)} ・ {shop.phone}
       </p>
       {data.cards.length === 0 ? (
         <p className="g-info">{m.shop.girlsEmpty}</p>

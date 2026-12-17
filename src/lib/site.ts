@@ -15,6 +15,11 @@ export function siteIndexable(): boolean {
   return process.env.SITE_INDEXABLE === "true";
 }
 
+/** 開発環境バッジ（layout の devBadge）の表示可否：公開運用態（SITE_INDEXABLE=true）では表示しない */
+export function showDevBadge(): boolean {
+  return !siteIndexable();
+}
+
 export function baseUrl(): URL {
   return new URL(process.env.APP_BASE_URL || "http://localhost:3000");
 }

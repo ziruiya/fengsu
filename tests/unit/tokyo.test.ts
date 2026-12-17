@@ -6,6 +6,8 @@ import {
   businessSlots,
   formatBusinessDateShort,
   formatBusinessHours,
+  formatGuestBusinessHours,
+  formatGuestHoursText,
   formatHourLabel,
   formatTokyo,
   fromBusinessMinutes,
@@ -94,5 +96,24 @@ describe("与 Intl Asia/Tokyo 交叉验证", () => {
       const d = new Date(t);
       expect(formatTokyo(d)).toBe(fmt.format(d).replace("T", " "));
     }
+  });
+});
+
+describe("guest hours text (F2)", () => {
+  it("converts 28:00 closing to next-day notation", () => {
+    expect(formatGuestHoursText("10:00〜28:00")).toBe("10:00〜翌4:00");
+    expect(formatGuestBusinessHours(600, 1680)).toBe("10:00〜翌4:00");
+  });
+  it("is idempotent", () => {
+    const once = formatGuestHoursText("10:00〜28:00");
+    expect(formatGuestHoursText(once)).toBe(once);
+    expect(formatGuestHoursText("10:00〜翌4:00")).toBe("10:00〜翌4:00");
+  });
+  it("leaves closing before 24:00 unchanged", () => {
+    expect(formatGuestHoursText("10:00〜23:00")).toBe("10:00〜23:00");
+    expect(formatGuestBusinessHours(600, 1380)).toBe("10:00〜23:00");
+  });
+  it("keeps raw formatter in 30-hour notation for admin/internal use", () => {
+    expect(formatBusinessHours(600, 1680)).toBe("10:00〜28:00");
   });
 });

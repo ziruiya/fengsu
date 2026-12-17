@@ -3,7 +3,7 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { formatBusinessHours } from "@/lib/time/tokyo";
+import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import { faqJsonLd } from "@/server/guest/seo";
 import type { AreaShopItem } from "@/server/guest/area";
 import { JsonLd } from "@/components/guest/ui";
@@ -26,7 +26,7 @@ export function KomakiLanding({ shop, locale }: { shop: AreaShopItem; locale: Lo
         <h2 className="g-h2">{t.aboutHeading(shop.city, shop.name)}</h2>
         <p className="text-sm leading-relaxed">{t.aboutBody(shop.city, shop.genre, shop.name)}</p>
         <p className="text-sm">
-          {m.shop.hours}：{formatBusinessHours(shop.openMinute, shop.closeMinute)}
+          {m.shop.hours}：{formatGuestBusinessHours(shop.openMinute, shop.closeMinute)}
           <span className="mx-2 text-muted" aria-hidden="true">／</span>
           {m.shop.phone}：<a href={`tel:${shop.phone.replace(/[^0-9+]/g, "")}`} className="g-link">{shop.phone}</a>
         </p>

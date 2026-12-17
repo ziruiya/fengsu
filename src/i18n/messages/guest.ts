@@ -1,20 +1,13 @@
 import { defineMessages } from "../config";
+import { formatGuestHoursText } from "@/lib/time/tokyo";
 import type { BookingStatus } from "@/server/booking/kernel";
 
 const standbyLabels = { ja: "今すぐ会える" };
 /**
- * description 専用の営業時間整形（SEO 小修 F3）：30時間制の閉店時刻（例 28:00）を「翌4:00」表記にする。
- * 可視ページの営業時間表示（formatBusinessHours の 30 時間制）は変更せず、shop.seoDescription の中だけで使う。
- * 既に「翌」を含む・24時未満の閉店はそのまま返す（冪等）。
+ * description 用の営業時間整形：客人端共通の formatGuestHoursText（30時間制の閉店時刻を「翌H:MM」にする）に委譲する。
+ * 可視ページも同じ整形を使う（客人端に 28:00 等の 30 時間制表記を出さない）。冪等。
  */
-const descriptionHours = (hours: string): string => {
-  // 呼び出し側は常に文字列だが、辞典テスト等の汎用呼び出しでも壊れないよう文字列化してから判定する
-  const text = typeof hours === "string" ? hours : String(hours);
-  const m = /^(.+?)〜(\d{1,2}):(\d{2})$/.exec(text.trim());
-  if (!m) return text;
-  const closeHour = Number(m[2]);
-  return closeHour >= 24 ? `${m[1]}〜翌${closeHour - 24}:${m[3]}` : text;
-};
+const descriptionHours = (hours: string): string => formatGuestHoursText(hours);
 const personsJa = (n: number) => `${n}名`;
 
 /**

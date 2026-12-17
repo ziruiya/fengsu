@@ -1,7 +1,7 @@
 import type { Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { formatBusinessHours } from "@/lib/time/tokyo";
+import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import type { PublicShopListItem } from "@/server/shops";
 
 /**
@@ -21,7 +21,7 @@ export function HomeIntro({ shop, locale }: { shop: PublicShopListItem; locale: 
         <h2 className="g-h2">{t.infoHeading}</h2>
         <dl className="g-dl">
           <dt>{t.hours}</dt>
-          <dd>{formatBusinessHours(shop.openMinute, shop.closeMinute)}</dd>
+          <dd>{formatGuestBusinessHours(shop.openMinute, shop.closeMinute)}</dd>
           <dt>{t.phone}</dt>
           <dd>
             <a href={`tel:${shop.phone.replace(/[^0-9+]/g, "")}`} className="g-link">{shop.phone}</a>

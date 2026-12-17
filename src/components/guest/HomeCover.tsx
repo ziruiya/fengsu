@@ -27,7 +27,8 @@ export function HomeCover({
         <p className="text-[13px] leading-[19px] tracking-[0.18em] opacity-80">
           {shops.map((s) => s.name).join("・")}
         </p>
-        <div className="mt-2 flex items-center gap-3">
+        {/* F4: logo and H1 stacked on mobile to avoid overlap/squeeze; side-by-side from sm up */}
+        <div className="mt-2 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
           <img
             src="/common/motif-bell-flower.png"
             alt=""
