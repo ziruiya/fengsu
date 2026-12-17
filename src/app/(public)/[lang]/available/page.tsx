@@ -6,7 +6,7 @@ import { connection } from "next/server";
 import { getShopCastCards, shopDayTimetable, siteShop } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { privateRobots } from "@/lib/site";
-import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
+import { businessDateOf, formatBusinessDateShort, formatGuestDisplayHourLabel } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
@@ -65,11 +65,11 @@ async function Available({ params, searchParams }: Props) {
         items={[
           { name: homeNavLabel(m.nav), path: "/" },
           { name: m.nav.schedule, path: "/schedule" },
-          { name: t.heading(`${formatBusinessDateShort(date, locale)} ${displayHourLabel(start, date)}`), path: "/available" },
+          { name: t.heading(`${formatBusinessDateShort(date, locale)} ${formatGuestDisplayHourLabel(start, date)}`), path: "/available" },
         ]}
       />
       <ShopTabs current="schedule" locale={locale} />
-      <h1 className="text-xl font-bold tabular-nums">{t.heading(`${formatBusinessDateShort(date, locale)} ${displayHourLabel(start, date)}`)}</h1>
+      <h1 className="text-xl font-bold tabular-nums">{t.heading(`${formatBusinessDateShort(date, locale)} ${formatGuestDisplayHourLabel(start, date)}`)}</h1>
       {list.length === 0 ? (
         <div className="g-info space-y-2">
           <p>{t.none}</p>

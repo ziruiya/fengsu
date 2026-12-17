@@ -1,4 +1,4 @@
-import { displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
+import { displayHourLabel, formatBusinessDateShort, formatGuestDisplayRange } from "@/lib/time/tokyo";
 import type { CastWeekRow } from "@/server/shops";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 
@@ -7,19 +7,22 @@ const LABELS: Record<Locale, { caption: string; name: string; requested: string;
 };
 
 /**
- * 7 日出勤表：女孩一行、营业日一列，时间按 30 小时制显示（客人端与管理端同构）。
- * 只含本店（勤務店）的班次。
+ * 7 日出勤表：女孩一行、营业日一列。只含本店（勤務店）的班次。
+ * 管理端（既定）は 30 小时制の内部表記、客人端（guest）は「翌4:00」表記。
  */
 export function WeekBoard({
   dates,
   casts,
   showRequested = false,
   castHref,
+  guest = false,
   locale = DEFAULT_LOCALE,
 }: {
   dates: string[];
   casts: CastWeekRow[];
   showRequested?: boolean;
+  /** 客人端表示：24時以降を「翌H:MM」にする（管理端は既定の30時間制のまま） */
+  guest?: boolean;
   castHref?: (c: CastWeekRow) => string;
   locale?: Locale;
 }) {
@@ -59,7 +62,7 @@ export function WeekBoard({
                       ? "-"
                       : cells.map((s, i) => (
                           <div key={i} className={s.status === "confirmed" ? undefined : "text-orange-600"}>
-                            {displayHourLabel(s.from, d)}〜{displayHourLabel(s.to, d)}
+                            {guest ? formatGuestDisplayRange(s.from, s.to, d) : `${displayHourLabel(s.from, d)}〜${displayHourLabel(s.to, d)}`}
                             {showRequested && s.status === "requested" ? l.requested : ""}
                             {showRequested && s.status === "frozen" ? l.frozen : ""}
                           </div>

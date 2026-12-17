@@ -1,5 +1,5 @@
 import type { CastPriceTableView, PriceListView } from "@/server/pricing/display";
-import { formatHourLabel } from "@/lib/time/tokyo";
+import { formatGuestHourRange } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
@@ -46,7 +46,7 @@ export function PriceTable({ prices, locale = "ja" }: { prices: PriceListView; l
             {prices.surcharges.map((s, i) => (
               <tr key={i}>
                 <th scope="row">
-                  {s.label}（{t.dayKind[s.dayKind]} {formatHourLabel(s.fromMinute)}〜{formatHourLabel(s.toMinute)}）
+                  {s.label}（{t.dayKind[s.dayKind]} {formatGuestHourRange(s.fromMinute, s.toMinute)}）
                 </th>
                 <td>+{yen(s.amountYen)}</td>
               </tr>

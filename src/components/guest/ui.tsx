@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { breadcrumbJsonLd, jsonLdString } from "@/lib/site";
-import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
+import { businessDateOf, formatBusinessDateShort, formatGuestDisplayHourLabel } from "@/lib/time/tokyo";
 import type { CastBadge } from "@/server/guest/timetable";
 import type { CastExtras, ShopCastCard } from "@/server/guest/pages";
 import type { Locale } from "@/i18n/config";
@@ -25,7 +25,7 @@ export function badgeText(b: CastBadge, cutoffHour: number, locale: Locale): str
     case "working":
       return t.working;
     case "next": {
-      const at = displayHourLabel(b.at, businessDateOf(b.at, cutoffHour));
+      const at = formatGuestDisplayHourLabel(b.at, businessDateOf(b.at, cutoffHour));
       return b.immediate ? `${locale === "ja" ? "即ヒメ" : "可立即接待"} ${at}〜` : t.next(at);
     }
     case "tel":

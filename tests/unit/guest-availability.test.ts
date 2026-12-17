@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { markFor, shopMark, webAccepts, type SlotInput, type WebWindow } from "@/lib/availability";
-import { formatBookingRef, guestCancelDecision, maskPhone, normalizePhone, parseBookingRef, parseLast4 } from "@/lib/guest-booking";
+import { formatBookingRef, formatSlotLabel, guestCancelDecision, maskPhone, normalizePhone, parseBookingRef, parseLast4 } from "@/lib/guest-booking";
 
 const T = (hm: string) => new Date(`2030-01-10T${hm}:00+09:00`);
 const web = (over: Partial<WebWindow> = {}): WebWindow => ({
@@ -83,5 +83,14 @@ describe("客人端预约的输入与凭证", () => {
     expect(guestCancelDecision(confirmed, 60, now)).toEqual({ ok: true });
     expect(guestCancelDecision({ ...confirmed, startsAt: T("10:59") }, 60, now)).toEqual({ ok: false, reason: "too_late" });
     expect(guestCancelDecision({ ...confirmed, status: "dispatched" }, 60, now)).toEqual({ ok: false, reason: "not_cancellable" });
+  });
+});
+
+describe("客人端时刻表记（翌表記）", () => {
+  it("formatSlotLabel：24時以降は「翌H:MM」、24時未満はそのまま", () => {
+    // 2030-01-11 01:30 JST は营业日 2030-01-10 の翌1:30（cutoff 6）
+    expect(formatSlotLabel(new Date("2030-01-11T01:30:00+09:00"), 6)).toContain("翌1:30");
+    expect(formatSlotLabel(new Date("2030-01-11T01:30:00+09:00"), 6)).not.toContain("25:30");
+    expect(formatSlotLabel(new Date("2030-01-10T12:00:00+09:00"), 6)).toContain("12:00");
   });
 });

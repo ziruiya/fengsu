@@ -3,7 +3,7 @@
 import { useActionState, useId } from "react";
 import type { GuestBookingView } from "@/server/guest/booking";
 import { formatSlotLabel } from "@/lib/guest-booking";
-import { businessDateOf, displayHourLabel } from "@/lib/time/tokyo";
+import { businessDateOf, formatGuestDisplayHourLabel } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
@@ -24,7 +24,7 @@ export function BookingDetail({ v, locale }: { v: GuestBookingView; locale: Loca
         <dt>{m.reserve.when}</dt>
         <dd>
           {formatSlotLabel(v.startsAt, v.shop.dayCutoffHour, locale)}〜
-          {displayHourLabel(v.endsAt, businessDateOf(v.startsAt, v.shop.dayCutoffHour))}
+          {formatGuestDisplayHourLabel(v.endsAt, businessDateOf(v.startsAt, v.shop.dayCutoffHour))}
         </dd>
         <dt>{m.reserve.shop}</dt>
         <dd>

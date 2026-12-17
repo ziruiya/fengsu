@@ -18,7 +18,7 @@ import { getCastDaySegments, loadWorkingCastIds, weekDates } from "@/server/gues
 import { localeOf } from "@/server/guest/locale";
 import { absoluteUrl, publicMetadata } from "@/lib/site";
 import { castJsonLd } from "@/server/guest/seo";
-import { addDays, displayHourLabel, formatBusinessDateShort, fromBusinessMinutes } from "@/lib/time/tokyo";
+import { addDays, formatBusinessDateShort, formatGuestDisplayHourLabel, formatGuestDisplayRange, fromBusinessMinutes } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
@@ -138,7 +138,7 @@ async function GirlContent({ params, searchParams }: Props) {
   const badge = working.has(cast.castId)
     ? m.badge.working
     : nextOpen
-      ? t.nextAt(displayHourLabel(nextOpen.at, days[0]), nextOpen.shop)
+      ? t.nextAt(formatGuestDisplayHourLabel(nextOpen.at, days[0]), nextOpen.shop)
       : todays.length > 0
         ? t.closedToday
         : null;
@@ -245,7 +245,7 @@ async function GirlContent({ params, searchParams }: Props) {
                   <span className="space-y-1">
                     {list.map((s, i) => (
                       <span key={i} className="block" data-shop={s.shopSlug}>
-                        {displayHourLabel(s.from, d)}〜{displayHourLabel(s.to, d)}{" "}
+                        {formatGuestDisplayRange(s.from, s.to, d)}{" "}
                         <Link href={href("/")} className="g-link">
                           {s.shopName}
                         </Link>

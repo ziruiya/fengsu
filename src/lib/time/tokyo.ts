@@ -113,22 +113,51 @@ export function formatBusinessHours(openMinute: number, closeMinute: number): st
 }
 
 /**
- * 客人端表示専用の営業時間整形：30時間制の閉店時刻（例 28:00）を「翌4:00」表記にする。
- * 文字列版："10:00〜28:00" → "10:00〜翌4:00"。既に「翌」を含む・24時未満の閉店はそのまま返す（冪等）。
- * データ層（DB の 30 時間制）・管理端表示は変更せず、客人端の表示層でのみ使う。
+ * 客人端表示専用の時刻整形：30時間制の24時以降（例 25:00 / 28:00）を「翌1:00 / 翌4:00」表記にする。
+ * データ層（DB の 30 時間制）・管理端/女孩端の内部表記は変更せず、客人端の表示層でのみ使う。
+ * 班次・営業時間・時間表格子・予約時刻など、客人に出る時刻はすべてこの一族を通す。
+ */
+/** 客人端表示専用：営業分 → 時刻（例 720 → "12:00"、1500 → "翌1:00"、1680 → "翌4:00"） */
+export function formatGuestHourLabel(minutes: number): string {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > MAX_BUSINESS_MINUTES) {
+    throw new Error(`business minutes out of range: ${minutes}`);
+  }
+  return minutes >= 24 * 60 ? `翌${Math.floor((minutes - 24 * 60) / 60)}:${pad(minutes % 60)}` : formatHourLabel(minutes);
+}
+
+/** 客人端表示専用：営業分の区間 → 班次/営業時間文案（例 720,1680 → "12:00〜翌4:00"、1500,1680 → "翌1:00〜翌4:00"） */
+export function formatGuestHourRange(fromMinute: number, toMinute: number): string {
+  return `${formatGuestHourLabel(fromMinute)}〜${formatGuestHourLabel(toMinute)}`;
+}
+
+/** 文字列の片側（"28:00" / "翌4:00" / "12:00"）を客人端表記へ。変換できない・範囲外は原文のまま */
+function guestSideText(prefix: string | undefined, hourText: string, minuteText: string): string {
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  if (minute >= 60 || hour * 60 + minute > MAX_BUSINESS_MINUTES) return `${prefix ?? ""}${hourText}:${minuteText}`;
+  if (prefix) return `翌${hourText}:${minuteText}`;
+  return hour >= 24 ? `翌${hour - 24}:${minuteText}` : `${hourText}:${minuteText}`;
+}
+
+/**
+ * 客人端表示専用の文字列版："10:00〜28:00" → "10:00〜翌4:00"、"25:00〜28:00" → "翌1:00〜翌4:00"。
+ * 開始・終了の両側を独立に整形する（片側だけ既に「翌」でももう片側は変換する）。冪等。
+ * 区間として読めない文字列はそのまま返す。
  */
 export function formatGuestHoursText(hours: string): string {
   const text = typeof hours === "string" ? hours : String(hours);
-  if (text.includes("翌")) return text;
-  const m = /^(.+?)〜(\d{1,2}):(\d{2})$/.exec(text.trim());
-  if (!m) return text;
-  const closeHour = Number(m[2]);
-  return closeHour >= 24 ? `${m[1]}〜翌${closeHour - 24}:${m[3]}` : text;
+  const range = /^(\s*)(翌)?(\d{1,2}):(\d{2})(\s*〜\s*)(翌)?(\d{1,2}):(\d{2})(\s*)$/.exec(text);
+  if (range) {
+    return `${range[1]}${guestSideText(range[2], range[3], range[4])}${range[5]}${guestSideText(range[6], range[7], range[8])}${range[9]}`;
+  }
+  const single = /^(\s*)(翌)?(\d{1,2}):(\d{2})(\s*)$/.exec(text);
+  if (single) return `${single[1]}${guestSideText(single[2], single[3], single[4])}${single[5]}`;
+  return text;
 }
 
 /** 客人端表示専用：営業分から直接「翌」表記の営業時間文案を作る（例 600,1680 → "10:00〜翌4:00"） */
 export function formatGuestBusinessHours(openMinute: number, closeMinute: number): string {
-  return formatGuestHoursText(formatBusinessHours(openMinute, closeMinute));
+  return formatGuestHourRange(openMinute, closeMinute);
 }
 
 /** 营业日内的时间格（开始分钟列表），[open, close) 以 slot 为步长 */
@@ -156,4 +185,15 @@ export function formatBusinessDateShort(date: string, locale: Locale = "ja"): st
 export function displayHourLabel(instant: Date, businessDate: string): string {
   const minutes = Math.round((instant.getTime() - jstMidnightMs(businessDate)) / 60000);
   return minutes >= 0 && minutes <= MAX_BUSINESS_MINUTES ? formatHourLabel(minutes) : formatTokyo(instant);
+}
+
+/** 客人端表示専用：絶対時刻 → 相対営業日の「翌」表記（例 翌日04:00 JST 相対前営業日 → "翌4:00"）。範囲外は displayHourLabel と同じく東京暦時刻へ退回 */
+export function formatGuestDisplayHourLabel(instant: Date, businessDate: string): string {
+  const minutes = Math.round((instant.getTime() - jstMidnightMs(businessDate)) / 60000);
+  return minutes >= 0 && minutes <= MAX_BUSINESS_MINUTES ? formatGuestHourLabel(minutes) : formatTokyo(instant);
+}
+
+/** 客人端表示専用：絶対時刻の区間 → 班次文案（例 "12:00〜翌4:00" / "翌1:00〜翌4:00"） */
+export function formatGuestDisplayRange(from: Date, to: Date, businessDate: string): string {
+  return `${formatGuestDisplayHourLabel(from, businessDate)}〜${formatGuestDisplayHourLabel(to, businessDate)}`;
 }

@@ -7,6 +7,10 @@ import {
   formatBusinessDateShort,
   formatBusinessHours,
   formatGuestBusinessHours,
+  formatGuestDisplayHourLabel,
+  formatGuestDisplayRange,
+  formatGuestHourLabel,
+  formatGuestHourRange,
   formatGuestHoursText,
   formatHourLabel,
   formatTokyo,
@@ -115,5 +119,42 @@ describe("guest hours text (F2)", () => {
   });
   it("keeps raw formatter in 30-hour notation for admin/internal use", () => {
     expect(formatBusinessHours(600, 1680)).toBe("10:00〜28:00");
+  });
+});
+
+describe("guest shift ranges (班次时间面)", () => {
+  it("converts an end at/after 24:00 (cross-midnight shift)", () => {
+    expect(formatGuestHourRange(720, 1680)).toBe("12:00〜翌4:00");
+    expect(formatGuestHourRange(900, 1680)).toBe("15:00〜翌4:00");
+    expect(formatGuestHourRange(1200, 1440)).toBe("20:00〜翌0:00");
+    expect(formatGuestHoursText("12:00〜28:00")).toBe("12:00〜翌4:00");
+  });
+  it("converts a start at/after 24:00, and both sides", () => {
+    expect(formatGuestHourLabel(1500)).toBe("翌1:00");
+    expect(formatGuestHourLabel(1530)).toBe("翌1:30");
+    expect(formatGuestHourRange(1500, 1680)).toBe("翌1:00〜翌4:00");
+    expect(formatGuestHoursText("25:00〜28:00")).toBe("翌1:00〜翌4:00");
+    expect(formatGuestHoursText("28:00")).toBe("翌4:00");
+  });
+  it("leaves pre-24:00 ranges unchanged and is idempotent", () => {
+    expect(formatGuestHourRange(720, 1380)).toBe("12:00〜23:00");
+    const once = formatGuestHoursText("25:00〜28:00");
+    expect(formatGuestHoursText(once)).toBe(once);
+    expect(formatGuestHoursText("翌1:00〜翌4:00")).toBe("翌1:00〜翌4:00");
+    // 片側だけ既に「翌」でも、もう片側の30時間制は変換する
+    expect(formatGuestHoursText("25:00〜翌4:00")).toBe("翌1:00〜翌4:00");
+    expect(formatGuestHoursText("翌1:00〜28:00")).toBe("翌1:00〜翌4:00");
+  });
+  it("formats instants relative to the business date", () => {
+    // 营业日 2026-12-12：12:00 JST = 03:00Z、翌4:00（12/13 04:00 JST）= 12/12 19:00Z
+    expect(formatGuestDisplayRange(at("2026-12-12T03:00:00Z"), at("2026-12-12T19:00:00Z"), "2026-12-12")).toBe("12:00〜翌4:00");
+    // 开始已过24时：翌1:00（12/13 01:00 JST）= 12/12 16:00Z
+    expect(formatGuestDisplayRange(at("2026-12-12T16:00:00Z"), at("2026-12-12T19:00:00Z"), "2026-12-12")).toBe("翌1:00〜翌4:00");
+    expect(formatGuestDisplayHourLabel(at("2026-12-12T16:30:00Z"), "2026-12-12")).toBe("翌1:30");
+    expect(formatGuestDisplayHourLabel(at("2026-12-12T03:00:00Z"), "2026-12-12")).toBe("12:00");
+  });
+  it("rejects out-of-range minutes like the raw formatter", () => {
+    expect(() => formatGuestHourLabel(1801)).toThrow();
+    expect(() => formatGuestHourLabel(-1)).toThrow();
   });
 });
