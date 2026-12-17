@@ -4,11 +4,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getAreaPage } from "@/server/guest/area";
 import { localeOf } from "@/server/guest/locale";
-import { publicMetadata } from "@/lib/site";
+import { itemListJsonLd, publicMetadata } from "@/lib/site";
 import type { Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, Loading } from "@/components/guest/ui";
+import { Breadcrumbs, JsonLd, Loading } from "@/components/guest/ui";
 import { LandingLinks } from "@/components/guest/LandingLinks";
 import { AreaShopList } from "@/components/guest/AreaShopList";
 import { homeNavLabel } from "@/server/site-shop";
@@ -53,6 +53,13 @@ async function Area({ params }: PageProps<"/[lang]/area/[area]">) {
           { name: homeNavLabel(m.nav), path: "/" },
           { name: m.area.crumb(page.city), path: `/area/${page.areaSlug}` },
         ]}
+      />
+      <JsonLd
+        data={itemListJsonLd(
+          m.area.title(page.prefecture, page.city),
+          page.shops.map((s) => ({ name: s.name, path: "/" })),
+          locale,
+        )}
       />
       <h1 className="pt-1 text-2xl font-bold">{m.area.title(page.prefecture, page.city)}</h1>
       <p className="g-note">{m.area.resultCount(page.shops.length)}</p>

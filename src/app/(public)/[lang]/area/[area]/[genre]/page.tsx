@@ -6,13 +6,13 @@ import { connection } from "next/server";
 import { getAreaPage, type AreaShopItem } from "@/server/guest/area";
 import { getHomeShopCasts } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
-import { publicMetadata } from "@/lib/site";
+import { itemListJsonLd, publicMetadata } from "@/lib/site";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, CastCard, CastGrid, Loading } from "@/components/guest/ui";
+import { Breadcrumbs, CastCard, CastGrid, JsonLd, Loading } from "@/components/guest/ui";
 import { LandingLinks } from "@/components/guest/LandingLinks";
 import { KomakiLanding } from "@/components/guest/KomakiLanding";
 import { isKomakiLanding } from "@/server/guest/seo";
@@ -72,6 +72,13 @@ async function AreaGenre({ params }: PageProps<"/[lang]/area/[area]/[genre]">) {
           { name: m.area.crumb(page.city), path: `/area/${page.areaSlug}` },
           { name: heading, path: `/area/${page.areaSlug}/${genre}` },
         ]}
+      />
+      <JsonLd
+        data={itemListJsonLd(
+          heading,
+          sections.flatMap(({ data }) => data.cards.map((c) => ({ name: c.stageName, path: `/girl/${c.castId}` }))),
+          locale,
+        )}
       />
       <h1 className="pt-1 text-2xl font-bold">{h1}</h1>
       <p className="g-note">{m.area.resultCount(page.shops.length)}</p>
@@ -169,6 +176,15 @@ function LandingShopSection({
         </Link>
         <Link href={href(`/price`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
           {m.shopList.links.price}
+        </Link>
+        <Link href={href(`/girls`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
+          {m.shop.related.girls(shop.name)}
+        </Link>
+        <Link href={href(`/coupons`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
+          {m.shop.related.coupons(shop.name)}
+        </Link>
+        <Link href={href(`/info`)} className="inline-flex min-h-11 items-center rounded-full border px-4 py-2 hover:border-accent/50 hover:text-accent">
+          {m.shop.related.info(shop.name)}
         </Link>
       </p>
     </section>

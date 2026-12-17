@@ -10,7 +10,7 @@ import { publicMetadata } from "@/lib/site";
 import { addDays, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, DateTabs, Loading, ShopTabs } from "@/components/guest/ui";
+import { Breadcrumbs, DateTabs, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { ShopTimetable } from "@/components/guest/Timetable";
 import { WeekBoard } from "@/components/WeekBoard";
@@ -102,6 +102,15 @@ async function Schedule({ params, searchParams }: Pick<Props, "params" | "search
           />
         )}
       </section>
+      <RelatedLinks
+        locale={locale}
+        links={[
+          { path: "/girls", label: m.shop.related.girls(shop.name) },
+          { path: "/price", label: m.shop.related.price(shop.name) },
+          { path: "/coupons", label: m.shop.related.coupons(shop.name) },
+          { path: "/info", label: m.shop.related.info(shop.name) },
+        ]}
+      />
     </article>
   );
 }

@@ -10,8 +10,9 @@ import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Avatar, formatSizes, Loading, OuenBadge, ShopTabs } from "@/components/guest/ui";
+import { Avatar, Breadcrumbs, formatSizes, Loading, OuenBadge, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
+import { homeNavLabel } from "@/server/site-shop";
 
 type Props = PageProps<"/[lang]/available">;
 
@@ -59,6 +60,14 @@ async function Available({ params, searchParams }: Props) {
   return (
     <article className="space-y-5">
       <ShopChrome locale={locale} />
+      <Breadcrumbs
+        locale={locale}
+        items={[
+          { name: homeNavLabel(m.nav), path: "/" },
+          { name: m.nav.schedule, path: "/schedule" },
+          { name: t.heading(`${formatBusinessDateShort(date, locale)} ${displayHourLabel(start, date)}`), path: "/available" },
+        ]}
+      />
       <ShopTabs current="schedule" locale={locale} />
       <h1 className="text-xl font-bold tabular-nums">{t.heading(`${formatBusinessDateShort(date, locale)} ${displayHourLabel(start, date)}`)}</h1>
       {list.length === 0 ? (

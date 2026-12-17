@@ -104,6 +104,25 @@ export function buildRobotsTxt(hostHeader: string | null | undefined): string {
   return lines.join("\n");
 }
 
+/**
+ * ItemList JSON-LD（SEO A10）：一覧ページ（女の子一覧・エリア店舗一覧）の可視リストと一致させる。
+ * Review / AggregateRating は付けない（偽造評価の禁止、清单 C 组）。
+ */
+export function itemListJsonLd(name: string, items: { name: string; path: string }[], locale: Locale) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name,
+    numberOfItems: items.length,
+    itemListElement: items.map((it, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: it.name,
+      url: absoluteUrl(localizedPath(it.path, locale)),
+    })),
+  };
+}
+
 /** JSON-LD 序列化：把 < 转义，防止数据里的字符串闭合 script 标签 */
 export function jsonLdString(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");

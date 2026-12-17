@@ -85,6 +85,12 @@ export function HomeShopSection({
         <Link href={href(`/price`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
           {t.links.price}
         </Link>
+        <Link href={href(`/coupons`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
+          {guestMessages[locale].shop.related.coupons(shop.name)}
+        </Link>
+        <Link href={href(`/info`)} className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-accent">
+          {guestMessages[locale].shop.related.info(shop.name)}
+        </Link>
       </nav>
     </section>
   );
