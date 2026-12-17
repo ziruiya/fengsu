@@ -49,6 +49,21 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
           <Link href={localizedPath("/", locale)} className="py-1 text-white/90 underline">
             {homeNavLabel(m.nav)}
           </Link>
+          <Link href={localizedPath("/girls", locale)} className="py-1 text-white/90 underline">
+            {m.nav.girls}
+          </Link>
+          <Link href={localizedPath("/schedule", locale)} className="py-1 text-white/90 underline">
+            {m.nav.schedule}
+          </Link>
+          <Link href={localizedPath("/price", locale)} className="py-1 text-white/90 underline">
+            {m.nav.price}
+          </Link>
+          <Link href={localizedPath("/coupons", locale)} className="py-1 text-white/90 underline">
+            {m.nav.coupons}
+          </Link>
+          <Link href={localizedPath("/info", locale)} className="py-1 text-white/90 underline">
+            {m.nav.info}
+          </Link>
           <Link href={localizedPath("/reservation", locale)} className="py-1 text-white/90 underline">
             {m.nav.lookup}
           </Link>

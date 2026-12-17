@@ -4,9 +4,9 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getShopCastCards, siteShop } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
-import { publicMetadata } from "@/lib/site";
+import { itemListJsonLd, publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, CastCard, CastGrid, Loading, ShopTabs } from "@/components/guest/ui";
+import { Breadcrumbs, CastCard, CastGrid, JsonLd, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { homeNavLabel, isSingleShopSite } from "@/server/site-shop";
 
@@ -50,6 +50,13 @@ async function Girls({ params }: { params: PageProps<"/[lang]/girls">["params"] 
         ]}
       />
       <ShopTabs current="girls" locale={locale} />
+      <JsonLd
+        data={itemListJsonLd(
+          m.shop.related.girls(shop.name),
+          cards.map((c) => ({ name: c.stageName, path: `/girl/${c.castId}` })),
+          locale,
+        )}
+      />
       <h1 className="text-xl font-bold">{m.shop.girlsHeading(cards.length)}</h1>
       {cards.length === 0 ? (
         <p className="g-info">{m.shop.girlsEmpty}</p>
@@ -68,6 +75,15 @@ async function Girls({ params }: { params: PageProps<"/[lang]/girls">["params"] 
         </CastGrid>
       )}
       <p className="g-note">{isSingleShopSite() ? m.shop.girlsNoteSingle : m.shop.girlsNote}</p>
+      <RelatedLinks
+        locale={locale}
+        links={[
+          { path: "/schedule", label: m.shop.related.schedule(shop.name) },
+          { path: "/price", label: m.shop.related.price(shop.name) },
+          { path: "/coupons", label: m.shop.related.coupons(shop.name) },
+          { path: "/info", label: m.shop.related.info(shop.name) },
+        ]}
+      />
     </article>
   );
 }

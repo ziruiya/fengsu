@@ -4,7 +4,8 @@ import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs } from "./ui";
+import { Breadcrumbs, JsonLd } from "./ui";
+import { itemListJsonLd } from "@/lib/site";
 import { LandingLinks } from "./LandingLinks";
 import { homeNavLabel } from "@/server/site-shop";
 
@@ -24,6 +25,9 @@ export function StationPageView({ page, locale }: { page: StationPage; locale: L
           { name: t.around(page.name), path: base },
           ...(page.genreSlug ? [{ name: heading, path: `${base}/${page.genreSlug}` }] : []),
         ]}
+      />
+      <JsonLd
+        data={itemListJsonLd(heading, page.shops.map((s) => ({ name: s.name, path: "/" })), locale)}
       />
       <h1 className="pt-1 text-2xl font-bold">{heading}</h1>
       <p className="text-sm text-muted">{t.intro(`${page.prefecture}${page.city}`, page.name, page.shops.length)}</p>
@@ -58,6 +62,12 @@ export function StationPageView({ page, locale }: { page: StationPage; locale: L
               </Link>
               <Link href={href(`/price`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
                 {l.links.price}
+              </Link>
+              <Link href={href(`/coupons`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+                {m.shop.related.coupons(s.name)}
+              </Link>
+              <Link href={href(`/info`)} className="rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+                {m.shop.related.info(s.name)}
               </Link>
             </p>
           </li>

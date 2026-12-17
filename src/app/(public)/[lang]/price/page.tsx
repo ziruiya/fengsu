@@ -7,7 +7,7 @@ import { siteShop } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, Loading, ShopTabs } from "@/components/guest/ui";
+import { Breadcrumbs, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { PriceTable } from "@/components/PriceTable";
 import { homeNavLabel, isSingleShopSite } from "@/server/site-shop";
@@ -55,6 +55,15 @@ async function Price({ params }: { params: PageProps<"/[lang]/price">["params"] 
       <h1 className="text-xl font-bold">{m.nav.price}</h1>
       {prices ? <PriceTable prices={prices} locale={locale} /> : <p className="g-info">{m.shop.pricePreparing}</p>}
       {!isSingleShopSite() && <p className="g-note">{m.shop.priceOuenNote}</p>}
+      <RelatedLinks
+        locale={locale}
+        links={[
+          { path: "/girls", label: m.shop.related.girls(shop.name) },
+          { path: "/schedule", label: m.shop.related.schedule(shop.name) },
+          { path: "/coupons", label: m.shop.related.coupons(shop.name) },
+          { path: "/info", label: m.shop.related.info(shop.name) },
+        ]}
+      />
     </article>
   );
 }

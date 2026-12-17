@@ -11,7 +11,7 @@ import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Breadcrumbs, Loading, ShopTabs } from "@/components/guest/ui";
+import { Breadcrumbs, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { homeNavLabel } from "@/server/site-shop";
 
@@ -110,6 +110,18 @@ async function Info({ params }: { params: PageProps<"/[lang]/info">["params"] })
           )}
         </dd>
       </dl>
+      <RelatedLinks
+        locale={locale}
+        links={[
+          { path: "/girls", label: m.shop.related.girls(shop.name) },
+          { path: "/schedule", label: m.shop.related.schedule(shop.name) },
+          { path: "/price", label: m.shop.related.price(shop.name) },
+          { path: "/coupons", label: m.shop.related.coupons(shop.name) },
+          ...(shop.areaSlug
+            ? [{ path: `/area/${shop.areaSlug}`, label: t.areaLink(shop.prefecture, shop.city) }]
+            : []),
+        ]}
+      />
       <p className="g-note">{m.layout.ageNotice}</p>
     </article>
   );

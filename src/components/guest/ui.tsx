@@ -229,7 +229,7 @@ export function ShopTabs({ current, locale }: { current: string; locale: Locale 
     { href: "/girls", key: "girls", label: t.girls },
     { href: "/schedule", key: "schedule", label: t.schedule },
     { href: "/price", key: "price", label: t.price },
-    { href: "/coupons", key: "coupons", label: locale === "ja" ? "クーポン" : "优惠券" },
+    { href: "/coupons", key: "coupons", label: t.coupons },
     { href: "/info", key: "info", label: t.info },
   ];
   return (
@@ -243,6 +243,39 @@ export function ShopTabs({ current, locale }: { current: string; locale: Locale 
               className={`-mb-px block border-b-2 py-3 ${tab.key === current ? "border-accent font-bold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
             >
               {tab.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * 記述型アンカーの内部リンク集（SEO A11）。トップを枢纽に
+ * エリア/女の子一覧⇄個人页/出勤/料金/クーポン/店舗情報を相互リンクする。
+ * path は言語プレフィックス無し。
+ */
+export function RelatedLinks({
+  links,
+  locale,
+}: {
+  links: { path: string; label: string }[];
+  locale: Locale;
+}) {
+  if (links.length === 0) return null;
+  const t = guestMessages[locale].shop;
+  return (
+    <nav aria-label={t.relatedHeading} className="space-y-2">
+      <h2 className="g-h2 mb-0">{t.relatedHeading}</h2>
+      <ul className="flex flex-wrap gap-2 text-sm">
+        {links.map((l) => (
+          <li key={l.path + l.label}>
+            <Link
+              href={localizedPath(l.path, locale)}
+              className="inline-flex min-h-11 items-center rounded-full border bg-surface px-4 py-2 hover:border-accent/50 hover:text-accent"
+            >
+              {l.label}
             </Link>
           </li>
         ))}

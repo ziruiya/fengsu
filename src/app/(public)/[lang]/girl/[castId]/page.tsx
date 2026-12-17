@@ -24,7 +24,7 @@ import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { CastPriceTable } from "@/components/PriceTable";
-import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, JsonLd, Loading, OuenBadge } from "@/components/guest/ui";
+import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, JsonLd, Loading, OuenBadge, RelatedLinks } from "@/components/guest/ui";
 import { CastTimetable } from "@/components/guest/Timetable";
 import { CastGallery } from "@/components/guest/girl/CastGallery";
 import { getCurrentMember } from "@/lib/auth/member-session";
@@ -149,7 +149,7 @@ async function GirlContent({ params, searchParams }: Props) {
         locale={locale}
         items={[
           { name: homeNavLabel(m.nav), path: "/" },
-          { name: cast.homeShop.name, path: "/" },
+          { name: m.nav.girls, path: "/girls" },
           { name: cast.stageName, path: `/girl/${cast.castId}` },
         ]}
       />
@@ -339,6 +339,16 @@ async function GirlContent({ params, searchParams }: Props) {
       )}
 
       <PublicReviews locale={locale} scope={{ castId: cast.castId }} path={href(`/girl/${cast.castId}`)} page={sp.reviews} date={date} />
+      <RelatedLinks
+        locale={locale}
+        links={[
+          { path: "/girls", label: m.shop.related.girls(cast.homeShop.name) },
+          { path: "/schedule", label: m.shop.related.girlSchedule(cast.stageName) },
+          { path: "/price", label: m.shop.related.girlPrice(cast.stageName, cast.homeShop.name) },
+          { path: "/coupons", label: m.shop.related.coupons(cast.homeShop.name) },
+          { path: "/info", label: m.shop.related.info(cast.homeShop.name) },
+        ]}
+      />
       {homePhone && (
         <CastActionBar phone={homePhone} reserveHref={href("/schedule")} locale={locale} />
       )}

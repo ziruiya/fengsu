@@ -1,8 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { Loading, ShopTabs } from "@/components/guest/ui";
+import { Breadcrumbs, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { CouponForm } from "@/components/CouponForm";
 import { localeOf } from "@/server/guest/locale";
@@ -15,9 +16,25 @@ import { formatTokyo } from "@/lib/time/tokyo";
 import { couponMessages } from "@/i18n/messages/coupons";
 import { commonMessages } from "@/i18n/messages/common";
 import { localizedPath } from "@/i18n/routing";
+import { publicMetadata } from "@/lib/site";
+import { guestMessages } from "@/i18n/messages/guest";
+import { homeNavLabel } from "@/server/site-shop";
 import { claimCoupon } from "./actions";
 
 type Props = PageProps<"/[lang]/coupons">;
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const locale = await localeOf(params);
+  const shop = await siteShop(locale);
+  if (!shop) return {};
+  const m = guestMessages[locale];
+  return publicMetadata({
+    title: m.shop.related.coupons(shop.name),
+    description: `${shop.city}・${shop.genre}「${shop.name}」のクーポン・キャンペーン情報。割引額と有効期限、受け取り方を掲載しています。`,
+    path: "/coupons",
+    locale,
+  });
+}
 
 export default function CouponPage({ params }: Props) {
   return <Suspense fallback={<Loading />}><Coupons params={params} /></Suspense>;
@@ -29,6 +46,7 @@ async function Coupons({ params }: Pick<Props, "params">) {
   const shop = await siteShop(locale);
   if (!shop) notFound();
   const t = couponMessages[locale];
+  const m = guestMessages[locale];
   const now = new Date();
   const db = getPool();
   const [campaigns, holder] = await Promise.all([
@@ -38,6 +56,13 @@ async function Coupons({ params }: Pick<Props, "params">) {
   const held = await listHeldCoupons(db, shop.id, holder, now);
   return <article className="space-y-4">
     <ShopChrome locale={locale} />
+    <Breadcrumbs
+      locale={locale}
+      items={[
+        { name: homeNavLabel(m.nav), path: "/" },
+        { name: m.nav.coupons, path: "/coupons" },
+      ]}
+    />
     <ShopTabs current="coupons" locale={locale} />
     <h1 className="text-xl font-bold">{t.title}</h1>
     {held.length > 0 && <section className="space-y-2">
@@ -65,5 +90,13 @@ async function Coupons({ params }: Pick<Props, "params">) {
       </CouponForm>
     </section>)}
     <Link href={localizedPath("/schedule", locale)} className="g-btn g-btn-primary">{t.schedule}</Link>
+    <RelatedLinks
+      locale={locale}
+      links={[
+        { path: "/girls", label: m.shop.related.girls(shop.name) },
+        { path: "/price", label: m.shop.related.price(shop.name) },
+        { path: "/info", label: m.shop.related.info(shop.name) },
+      ]}
+    />
   </article>;
 }

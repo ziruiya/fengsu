@@ -71,6 +71,12 @@ export function AreaShopList({
               <Link href={href(`/price`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
                 {t.links.price}
               </Link>
+              <Link href={href(`/coupons`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+                {guestMessages[locale].shop.related.coupons(s.name)}
+              </Link>
+              <Link href={href(`/info`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">
+                {guestMessages[locale].shop.related.info(s.name)}
+              </Link>
             </p>
           </li>
         );
