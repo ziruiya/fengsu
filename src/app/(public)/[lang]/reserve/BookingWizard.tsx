@@ -6,7 +6,7 @@ import type { DraftContext, DraftRef, PreviewResult, Selection, SubmitResult } f
 import { memberMessages } from "@/i18n/messages/member";
 import type { Redemption } from "@/server/members";
 import { normalizePhone } from "@/lib/guest-booking";
-import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
+import { businessDateOf, formatBusinessDateShort, formatGuestDisplayHourLabel } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
@@ -82,7 +82,7 @@ export function BookingWizard({
   }, [draftRef, sel, locale]);
 
   const date = businessDateOf(ctx.start, ctx.shop.dayCutoffHour);
-  const when = `${formatBusinessDateShort(date, locale)} ${displayHourLabel(ctx.start, date)}〜`;
+  const when = `${formatBusinessDateShort(date, locale)} ${formatGuestDisplayHourLabel(ctx.start, date)}〜`;
   const course = ctx.courses.find((c) => c.courseId === sel.courseId)!;
   const phoneOk = normalizePhone(contact.phone) !== null;
   const areaMissing = !!ctx.dispatchAreas && sel.dispatchAreaId === null;

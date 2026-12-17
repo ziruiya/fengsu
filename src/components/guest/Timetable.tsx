@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SHOP_MARK_LABEL, SLOT_MARK_LABEL } from "@/lib/availability";
-import { displayHourLabel } from "@/lib/time/tokyo";
+import { formatGuestDisplayHourLabel, formatGuestDisplayRange } from "@/lib/time/tokyo";
 import type { CastSegment, ShopSlotRow } from "@/server/guest/timetable";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
@@ -44,7 +44,7 @@ export function ShopTimetable({
       <p className="text-xs text-muted">{guestUiMessages[locale].timetableHint}</p>
       <ul className="grid grid-cols-4 gap-1.5 text-center text-xs sm:grid-cols-6" data-timetable="shop">
         {slots.map((s) => {
-          const label = displayHourLabel(s.start, date);
+          const label = formatGuestDisplayHourLabel(s.start, date);
           const mark = SHOP_MARK_LABEL[s.mark];
           const bookable = s.mark === "many" || s.mark === "some" || s.mark === "few";
           return (
@@ -106,12 +106,12 @@ export function CastTimetable({
               {seg.shop.name}
             </Link>
             <span className="font-normal text-muted tabular-nums">
-              {displayHourLabel(seg.shiftFrom, date)}〜{displayHourLabel(seg.shiftTo, date)}
+              {formatGuestDisplayRange(seg.shiftFrom, seg.shiftTo, date)}
             </span>
           </h3>
           <ul className="grid grid-cols-4 gap-1.5 text-center text-xs sm:grid-cols-6">
             {seg.cells.map((c) => {
-              const label = displayHourLabel(c.start, date);
+              const label = formatGuestDisplayHourLabel(c.start, date);
               return (
                 <li key={c.start.toISOString()} data-mark={c.mark}>
                   {c.mark === "open" ? (

@@ -3,7 +3,7 @@
  * 计划书 §5.1（5 步预约、末步必填电话）、§7.1（状态）、§10（凭证不可猜、电话遮盖）。
  */
 import type { BookingStatus } from "@/server/booking/kernel";
-import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
+import { businessDateOf, formatBusinessDateShort, formatGuestDisplayHourLabel } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 
 /** 全角数字/连字符/空格/括号都接受，只留数字。日本号码：0 开头 10–11 位。 */
@@ -56,8 +56,8 @@ export function guestCancelDecision(
   return { ok: false, reason: "not_cancellable" };
 }
 
-/** 「12/12(土) 25:30」：按店铺营业日与 30 小时制显示（与时间表同一表记） */
+/** 「12/12(土) 翌1:30」：按店铺营业日显示，24時以降は客人端の「翌」表記（与时间表同一表记） */
 export function formatSlotLabel(at: Date, cutoffHour: number, locale: Locale = "ja"): string {
   const d = businessDateOf(at, cutoffHour);
-  return `${formatBusinessDateShort(d, locale)} ${displayHourLabel(at, d)}`;
+  return `${formatBusinessDateShort(d, locale)} ${formatGuestDisplayHourLabel(at, d)}`;
 }
