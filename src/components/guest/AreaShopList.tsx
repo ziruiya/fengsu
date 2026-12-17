@@ -4,6 +4,7 @@ import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
+import { telHref } from "@/components/guest/ui";
 
 export function AreaShopList({
   shops,
@@ -59,7 +60,11 @@ export function AreaShopList({
                 </>
               )}
               <dt>{t.phone}</dt>
-              <dd>{s.phone}</dd>
+              <dd>
+                <a href={telHref(s.phone)} className="g-link">
+                  {s.phone}
+                </a>
+              </dd>
             </dl>
             <p className="flex flex-wrap gap-2 px-4 pt-3 pb-4 text-sm">
               <Link href={href(`/girls`)} className="inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 hover:border-accent/50 hover:text-accent">

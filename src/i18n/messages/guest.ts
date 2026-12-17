@@ -106,7 +106,7 @@ export const guestMessages = defineMessages({
     area: {
       title: (pref: string, city: string) => `${pref}${city}の店舗一覧`,
       description: (pref: string, city: string, shops: string) =>
-        `${pref}${city}エリアの店舗（${shops}）。本日の出勤人数・営業時間・料金・ネット予約。`,
+        `${pref}${city}エリアの店舗（${shops}）。本日の出勤人数・営業時間・料金・お電話でのご予約。`,
       crumb: (city: string) => `${city}エリア`,
       genreTitle: (city: string, genre: string) => `${city}の${genre}`,
       genreDescription: (pref: string, city: string, genre: string, shops: string) =>
@@ -152,7 +152,7 @@ export const guestMessages = defineMessages({
           ],
         },
         description: (pref: string, city: string, genre: string, shops: string) =>
-          `${pref}${city}の風俗・${genre}なら${shops}。本日の出勤、料金、派遣エリア、会員登録不要のネット予約。`,
+          `${pref}${city}の風俗・${genre}なら${shops}。本日の出勤、料金、派遣エリア、会員登録不要・お電話でご予約いただけます。`,
         intro: (pref: string, city: string, genre: string, name: string, areas: string, hours: string) =>
           `${pref}${city}の${genre}「${name}」です。${areas}へ派遣いたします。営業時間 ${hours}。本日の出勤中の女の子は、お電話でそのままご予約いただけます。`,
         dispatchAreas: "派遣エリア",
