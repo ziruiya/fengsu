@@ -5,7 +5,7 @@ import { loadEffectivePriceBook } from "../pricing/repo";
 import { basePrice, NOMINATION_CODES, type PriceBook } from "../pricing/engine";
 import { markFor, shopMark, type Range, type ShopMark, type SlotInput, type SlotMark, type WebWindow } from "@/lib/availability";
 import { addDays, businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/tokyo";
-import { getSiteShop, siteShopCondition, type ShopRow } from "../shops";
+import { getSiteShop, siteCastCondition, siteShopCondition, type ShopRow } from "../shops";
 import type { Locale } from "@/i18n/config";
 
 /**
@@ -143,8 +143,11 @@ export async function getShopDayTimetable(shop: TimetableShop, date: string, now
     loadBookingSettings(shop.id),
     displayPriceBook(shop.id, now),
     query<{ cast_id: string }>(
+      // B-3 返工：所属店非公开（演示店）的女孩不进时间表，mark/openCount 不被她撑数
       `SELECT DISTINCT sh.cast_id FROM shifts sh JOIN casts c ON c.id = sh.cast_id
+         JOIN shops home ON home.id = c.home_shop_id
         WHERE sh.shop_id = $1 AND sh.status = 'confirmed' AND c.status = 'active' AND c.profile_public
+          AND ${siteCastCondition("c", "home", "$1")}
           AND sh.period && tstzrange($2, $3, '[)')`,
       [shop.id, dayFrom, dayTo],
     ),

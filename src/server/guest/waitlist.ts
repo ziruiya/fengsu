@@ -4,7 +4,7 @@ import { normalizePhone } from "@/lib/guest-booking";
 import { businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/tokyo";
 import { canAccessSiteShop, type SessionUser } from "../authz";
 import { query, withTransaction } from "../db";
-import { getShopById, getSiteShop } from "../shops";
+import { getShopById, getSiteShop, siteCastCondition } from "../shops";
 import { displayPriceBook, shortestCourseMinutes } from "./timetable";
 
 type ShopScope = { id: string; corporationId: string };
@@ -33,7 +33,10 @@ export async function registerWaitlist(shopId: string, castId: string, start: Da
        )
        INSERT INTO booking_waitlist (shop_id, cast_id, starts_at, phone, service_period, occupied)
        SELECT $1, $2, $3, $4, service, occupied FROM slot
-        WHERE fs_waitlist_eligible($1, $2, service) AND fs_waitlist_blocked($2, occupied)
+        WHERE EXISTS (SELECT 1 FROM casts c JOIN shops home ON home.id = c.home_shop_id
+                       WHERE c.id = $2 AND c.status = 'active' AND c.profile_public
+                         AND ${siteCastCondition("c", "home", "$1")})
+          AND fs_waitlist_eligible($1, $2, service) AND fs_waitlist_blocked($2, occupied)
        ON CONFLICT (shop_id, cast_id, starts_at, phone) DO NOTHING
        RETURNING id`, [shopId, castId, start, phone, minutes],
     );

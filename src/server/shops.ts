@@ -136,7 +136,9 @@ export async function listPublicShops(businessDate: string, locale: Locale = "ja
     `SELECT ${SHOP_COLUMNS},
        (SELECT count(DISTINCT sh.cast_id)::int
           FROM shifts sh JOIN casts c ON c.id = sh.cast_id
+          JOIN shops home ON home.id = c.home_shop_id
          WHERE sh.shop_id = s.id AND sh.status = 'confirmed' AND c.profile_public AND c.status = 'active'
+           AND ${siteCastCondition("c", "home", "$2")}
            AND sh.period && tstzrange(
                  ($1::date + make_interval(mins => s.open_minute))::timestamp AT TIME ZONE 'Asia/Tokyo',
                  ($1::date + make_interval(mins => s.close_minute))::timestamp AT TIME ZONE 'Asia/Tokyo')

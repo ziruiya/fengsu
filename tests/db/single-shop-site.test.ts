@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDays } from "@/lib/time/tokyo";
 import type { SeedResult } from "@/server/seed";
-import { closePool, query } from "@/server/db";
+import { closePool, query, withTransaction } from "@/server/db";
 import {
   getPublicCastProfile,
   getPublicShopBySlug,
+  getShopById,
   getSiteShop,
   listPublicShops,
   siteCastCondition,
@@ -12,7 +13,10 @@ import {
 } from "@/server/shops";
 import { listStationPaths } from "@/server/guest/station";
 import { listAreaPaths } from "@/server/guest/area";
-import { getCastDaySegments } from "@/server/guest/timetable";
+import { getCastDaySegments, getShopDayTimetable } from "@/server/guest/timetable";
+import { getShopCastRanking, listPublicReviews } from "@/server/guest/reviews";
+import { registerWaitlist } from "@/server/guest/waitlist";
+import { createPriceQuote } from "@/server/pricing/repo";
 import { getDiary, listLatestDiaries, listSitemapDiaries } from "@/server/content/diaries";
 import { approveSubmission, submitDiary, type CastViewer } from "@/server/content/submissions";
 import { loadUserById } from "@/server/users";
@@ -114,6 +118,83 @@ d("单店固有形态（B-3）", () => {
     expect((await listSitemapDiaries()).map((e) => e.id)).not.toContain(demo.submissionId);
   });
 
+
+  it("演示店女孩在本店有确认班次/已审核评价：排行/评价/时间表/今日人数/候补均不含她", async () => {
+    // 种子班次只排 7 天，取第 10 天避免与种子班次重叠；本站女孩同日同时段作对照（应正常计数）
+    const date = addDays(s.startDate, 10);
+    const at = (hm: string) => new Date(`${date}T${hm}:00+09:00`);
+    const insertShift = (castId: string, enteredBy: string, homeManager: string) =>
+      query(
+        `INSERT INTO shifts (shop_id, cast_id, period, status, entered_by, host_approved_by, host_approved_at,
+                             home_approved_by, home_approved_at)
+         VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, $6, now(), $7, now())`,
+        [s.shopIds.komaki, castId, at("12:00"), at("18:00"), enteredBy, s.userIds["komaki.manager"], homeManager],
+      );
+    await insertShift(s.castIds.yui, s.userIds["cast.yui"], s.userIds["gifu.manager"]);
+    await insertShift(s.castIds.aoi, s.userIds["cast.aoi"], s.userIds["komaki.manager"]);
+
+    // 演示店转非公开前遗留的本站单 + 双审通过评价：客人端已无法为她下单，故直插夹具。
+    // 该单同时占住 13:00 时段，使候补登记除女孩可见性外其余条件（eligible + blocked）都成立。
+    const [{ id: courseId, minutes }] = await query<{ id: string; minutes: number }>(
+      "SELECT id, minutes FROM courses WHERE shop_id = $1 ORDER BY minutes LIMIT 1", [s.shopIds.komaki],
+    );
+    const [{ id: dispatchAreaId }] = await query<{ id: string }>(
+      "SELECT id FROM shop_dispatch_areas WHERE shop_id = $1 ORDER BY sort LIMIT 1", [s.shopIds.komaki],
+    );
+    const start = at("13:00");
+    const end = new Date(+start + minutes * 60_000);
+    const reviewId = await withTransaction(async (c) => {
+      await c.query("SELECT fs_set_actor($1, 'staff', 'phone')", [s.userIds["komaki.manager"]]);
+      const quote = await createPriceQuote(c, s.shopIds.komaki, {
+        startAt: start, courseId, nomination: "main", castId: s.castIds.yui, dispatchAreaId,
+      });
+      const { rows: [booking] } = await c.query<{ id: string }>(
+        `INSERT INTO bookings (shop_id, cast_id, home_shop_id, dispatch_area_id, channel, status,
+                               starts_at, ends_at, pre_buffer, post_buffer, occupied, hold_expires_at,
+                               customer_phone, customer_phone_last4, guest_token_hash, price_quote_id)
+         VALUES ($1, $2, $3, $4, 'phone', 'hold_awaiting_call', $5, $6,
+                 make_interval(mins => 15), make_interval(mins => 15),
+                 tstzrange($5::timestamptz - make_interval(mins => 15),
+                           $6::timestamptz + make_interval(mins => 15), '[)'),
+                 $5, '00000001234', '1234', $7, $8) RETURNING id`,
+        [s.shopIds.komaki, s.castIds.yui, s.shopIds.gifu, dispatchAreaId, start, end, Buffer.alloc(32, 1), quote.id],
+      );
+      const { rows: [review] } = await c.query<{ id: string }>(
+        `INSERT INTO booking_reviews (booking_id, cast_id, shop_id, rating, body)
+         VALUES ($1, $2, $3, 5, '演示店女孩的评价不应公开') RETURNING id`,
+        [booking.id, s.castIds.yui, s.shopIds.komaki],
+      );
+      await c.query(
+        `INSERT INTO booking_review_decisions (review_id, stage, approved, actor_user_id)
+         VALUES ($1, 'shop', true, $2), ($1, 'hq', true, $3)`,
+        [review.id, s.userIds["komaki.manager"], s.userIds.hq],
+      );
+      return review.id;
+    });
+
+    // 1) 首页排行与评价列表（shopId 口径）：姓名/照片/评分/正文都不出，均分与件数也不计她
+    const ranking = await getShopCastRanking(s.shopIds.komaki, 50);
+    expect(ranking.map((x) => x.castId)).not.toContain(s.castIds.yui);
+    const shopReviews = await listPublicReviews({ shopId: s.shopIds.komaki }, 1);
+    expect(shopReviews.reviews.map((x) => x.id)).not.toContain(reviewId);
+    expect(shopReviews.count).toBe(0);
+    expect(shopReviews.average).toBeNull();
+    expect((await listPublicReviews({ castId: s.castIds.yui }, 1)).count).toBe(0);
+
+    // 2) 时间表：byCast 只剩本站女孩，openCount 不被演示店女孩撑数
+    const shop = (await getShopById(s.shopIds.komaki))!;
+    const timetable = await getShopDayTimetable(shop, date, new Date());
+    expect([...timetable.byCast.keys()]).toEqual([s.castIds.aoi]);
+    expect(timetable.slots.every((x) => x.openCount <= 1)).toBe(true);
+
+    // 3) 今日人数：只数本站女孩（1），不数演示店女孩
+    expect((await listPublicShops(date))[0].todayCastCount).toBe(1);
+
+    // 4) 候补登记：时段已被占满本可登记，但演示店女孩不得被登记
+    expect(await registerWaitlist(s.shopIds.komaki, s.castIds.yui, start, "00000005678")).toBeNull();
+    expect(await query("SELECT id FROM booking_waitlist WHERE cast_id = $1", [s.castIds.yui])).toEqual([]);
+  });
+
   it("SQL 条件构造器：别名与占位符只收白名单（防注入）", () => {
     expect(siteShopCondition("s", "$2")).toBe("(s.is_public AND s.id = $2::uuid)");
     expect(siteCastCondition("c", "sh", "$3")).toContain("_ss_sh.shop_id = $3::uuid");
@@ -157,5 +238,9 @@ d("单店固有形态（B-3）", () => {
     expect(site?.is_public).toBe(false);
     expect(await listPublicShops(s.startDate)).toEqual([]);
     expect(await getPublicShopBySlug("komaki")).toBeNull();
+    // 全库零家店（未初始化）：解析返回 null，不抛错
+    await query("TRUNCATE shops CASCADE");
+    expect(await getSiteShop()).toBeNull();
+    expect(await listPublicShops(s.startDate)).toEqual([]);
   });
 });
