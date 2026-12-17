@@ -18,12 +18,15 @@ import { getCurrentMember } from "@/lib/auth/member-session";
 import { listLatestDiaries } from "@/server/content/diaries";
 import { getCastPrimaryPhotos } from "@/server/content/submissions";
 import { HomeShopSection } from "@/components/guest/HomeShopSection";
-import { HomeCover } from "@/components/guest/HomeCover";
+import { HomeCoverHead, HomeCoverVisual } from "@/components/guest/HomeCover";
 import { HomeIntro } from "@/components/guest/HomeIntro";
+import { ShopInfoTable } from "@/components/guest/ShopInfoTable";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { ConceptSection } from "@/components/guest/shop/ConceptSection";
 import { PickupSection } from "@/components/guest/shop/PickupSection";
 import { PriceBill } from "@/components/guest/shop/PriceBill";
+import { ShopInfoBar } from "@/components/guest/shop/ShopInfoBar";
+import { ShopNotice } from "@/components/guest/shop/ShopNotice";
 import { RankingList } from "@/components/guest/RankingList";
 import { PublicReviews } from "@/components/guest/PublicReviews";
 import { getShopPriceList } from "@/server/pricing/display";
@@ -110,7 +113,12 @@ async function ShopList({
   const yen = commonMessages[locale].yen;
   const todays = extras ? extras.cards.filter((c) => c.badge.kind !== "off") : [];
   const maxDiscount = extras && extras.campaigns.length > 0 ? Math.max(...extras.campaigns.map((c) => c.discount_yen)) : 0;
+  const coverShops = shops.map((s) => ({ slug: s.slug, name: s.name }));
 
+  // 段落顺序（重新排版批 2026-12-17、docs/relayout-mapping-20261217.md）：
+  // 店舗頭 → 关键情报条 → 活动图 → 本日出勤 → 写メ日記 → クーポン → 店長おすすめ
+  // → 口コミ（真实评价のみ、0件は整段なし）→ お知らせ → 人気ランキング → 料金抜粋
+  // → コンセプト／お店の紹介 → 简版情报表 → エリア/駅リンク。
   return (
     <>
       <JsonLd
@@ -123,10 +131,12 @@ async function ShopList({
         }}
       />
       {singleShop && extras && <JsonLd data={shopJsonLd(singleShop, extras.prices, locale)} />}
-      <HomeCover shops={shops.map((s) => ({ slug: s.slug, name: s.name }))} locale={locale} />
+      <HomeCoverHead shops={coverShops} locale={locale} />
       {singleShop && extras && (
         <>
           <ShopTabs current="top" locale={locale} />
+          <ShopInfoBar shop={singleShop} prices={extras.prices} locale={locale} />
+          <HomeCoverVisual shops={coverShops} locale={locale} />
           <AvailabilityStrip
             todayCount={todays.length}
             standbyCount={todays.filter((c) => c.badge.kind === "next").length}
@@ -136,13 +146,7 @@ async function ShopList({
           />
         </>
       )}
-      {shops.length === 1 && <HomeIntro shop={shops[0]} locale={locale} />}
-      {singleShop && extras && (
-        <>
-          <ConceptSection shop={singleShop} locale={locale} />
-          <PickupSection cards={extras.pickup} shop={singleShop} locale={locale} />
-        </>
-      )}
+      {!singleShop && <HomeCoverVisual shops={coverShops} locale={locale} />}
       <div className="space-y-11">
         {sections.map(({ shop, data }, i) => (
           <HomeShopSection key={shop.id} shop={shop} data={data} locale={locale} index={i} />
@@ -150,7 +154,36 @@ async function ShopList({
       </div>
       {singleShop && extras && (
         <>
-          <CampaignStrip campaigns={extras.campaigns} locale={locale} />
+          <DiaryList entries={diaries} locale={locale} photos={photos} />
+          {extras.campaigns.length > 0 && (
+            <section aria-label={st.couponHeading}>
+              <h2 className="font-display text-[25px] leading-[34px] font-bold">{st.couponHeading}</h2>
+              <div className="mt-3.5 space-y-3">
+                <CampaignStrip campaigns={extras.campaigns} locale={locale} />
+                <p className="text-[24px] leading-[30px] font-semibold tabular-nums">{yen(maxDiscount)} OFF</p>
+                <p className="text-sm">
+                  <Link href={localizedPath("/coupons", locale)} className="g-link">
+                    {st.couponSeeConditions}
+                  </Link>
+                </p>
+              </div>
+            </section>
+          )}
+          <PickupSection cards={extras.pickup} shop={singleShop} locale={locale} />
+          <PublicReviews
+            locale={locale}
+            scope={{ shopId: singleShop.id }}
+            path={localizedPath("/", locale)}
+            page={reviewsPage}
+            hideWhenEmpty
+          />
+          <ShopNotice campaigns={extras.campaigns} shops={coverShops} locale={locale} />
+          {extras.ranking.length > 0 && (
+            <section>
+              <h2 className="g-h2">{st.ranking.heading}</h2>
+              <RankingList entries={extras.ranking} locale={locale} />
+            </section>
+          )}
           <section>
             <h2 className="g-h2">{st.priceExcerpt}</h2>
             {extras.prices ? (
@@ -164,27 +197,12 @@ async function ShopList({
               </Link>
             </p>
           </section>
-          {extras.campaigns.length > 0 && (
-            <section aria-label={st.couponHeading}>
-              <h2 className="font-display text-[25px] leading-[34px] font-bold">{st.couponHeading}</h2>
-              <p className="mt-3.5 text-[24px] leading-[30px] font-semibold tabular-nums">{yen(maxDiscount)} OFF</p>
-              <p className="mt-3 text-sm">
-                <Link href={localizedPath("/coupons", locale)} className="g-link">
-                  {st.couponSeeConditions}
-                </Link>
-              </p>
-            </section>
-          )}
-          {extras.ranking.length > 0 && (
-            <section>
-              <h2 className="g-h2">{st.ranking.heading}</h2>
-              <RankingList entries={extras.ranking} locale={locale} />
-            </section>
-          )}
-          <PublicReviews locale={locale} scope={{ shopId: singleShop.id }} path={localizedPath("/", locale)} page={reviewsPage} />
+          <ConceptSection shop={singleShop} locale={locale} />
         </>
       )}
-      <DiaryList entries={diaries} locale={locale} photos={photos} />
+      {shops.length === 1 && <HomeIntro shop={shops[0]} locale={locale} />}
+      {singleShop && extras && <ShopInfoTable shop={singleShop} prices={extras.prices} locale={locale} />}
+      {!singleShop && <DiaryList entries={diaries} locale={locale} photos={photos} />}
       {areas.length > 0 && <PathLinks heading={t.byArea} items={areas} locale={locale} />}
       {stations.length > 0 && <PathLinks heading={t.byStation} items={stations} locale={locale} />}
       {singleShop && <ShopChrome locale={locale} band={false} />}

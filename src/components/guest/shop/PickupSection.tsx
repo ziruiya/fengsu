@@ -1,6 +1,7 @@
 import type { Locale } from "@/i18n/config";
 import { guestMessages } from "@/i18n/messages/guest";
 import { CastCard, CastGrid } from "@/components/guest/ui";
+import { businessDateOf } from "@/lib/time/tokyo";
 import type { ShopCastCard } from "@/server/guest/pages";
 import type { PublicShopView } from "@/server/shops";
 
@@ -24,6 +25,7 @@ export function PickupSection({ cards, shop, locale }: {
               shopName={shop.name}
               cutoffHour={shop.dayCutoffHour}
               locale={locale}
+              businessDate={businessDateOf(new Date(), shop.dayCutoffHour)}
             />
           ))}
         </CastGrid>

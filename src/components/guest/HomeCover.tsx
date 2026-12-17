@@ -3,12 +3,13 @@ import type { Locale } from "@/i18n/config";
 import { guestMessages } from "@/i18n/messages/guest";
 
 /**
- * 首页首屏封面：主视觉＝当店のキャンペーン横幅（campaign-banner.jpg、方图を切らずに完整表示し両側は淡粉で補う）＋标题带＋店铺锚点导航，不轮播。
- * 带内小字＝店名を「・」で连接（shops 数据由来）。
- * 标题が首页唯一の h1（旧「店舗一覧」見出しは封面に統合）。
- * 主视觉は LCP 画像：next/image（WebP・品質80）＋ loading=eager ＋ fetchPriority=high（SEO A3/A5）。
+ * 首页店铺头（重新排版批 2026-12-17、docs/relayout-mapping-20261217.md）：
+ * 段落顺序＝店舗頭（铃 logo＋店名 H1 帯）→关键情报条（ShopInfoBar）→活动图（HomeCoverVisual）→本日出勤。
+ * 本文件拆两件：HomeCoverHead（帯＋店铺锚点导航、H1 在此）与 HomeCoverVisual（活动图），
+ * 页面侧按映射表顺序组装。H1 は帯内のみ（首页唯一）。
+ * F4 口径維持：logo と H1 はモバイルで上下積み、sm 以上で横並び。
  */
-export function HomeCover({
+export function HomeCoverHead({
   shops,
   locale,
 }: {
@@ -18,19 +19,6 @@ export function HomeCover({
   const t = guestMessages[locale].home;
   return (
     <div className="-mx-4 -mt-4">
-      <div className="bg-[#fff0f3]">
-        <Image
-          src={`/shops/${shops.length === 1 ? shops[0].slug : "nagoya"}/campaign-banner.jpg`}
-          alt={t.coverAlt(shops.map((s) => s.name).join("・"))}
-          width={640}
-          height={640}
-          sizes="(min-width: 520px) 520px, 100vw"
-          quality={80}
-          loading="eager"
-          fetchPriority="high"
-          className="mx-auto block aspect-square h-auto w-full max-w-[520px]"
-        />
-      </div>
       <div className="g-band-dark px-4 py-5">
         <p className="text-[13px] leading-[19px] tracking-[0.18em] opacity-80">
           {shops.map((s) => s.name).join("・")}
@@ -73,6 +61,54 @@ export function HomeCover({
           </a>
         ))}
       </nav>
+    </div>
+  );
+}
+
+/**
+ * 活动图（campaign-banner、方图を切らずに完整表示し両側は淡粉で補う）：
+ * 情报条之后、本日出勤之前。LCP 画像：next/image（WebP・品質80）＋ loading=eager ＋ fetchPriority=high（SEO A3/A5）。
+ * variant="notice" はお知らせ段の小图（lazy 読込）。
+ */
+export function HomeCoverVisual({
+  shops,
+  locale,
+  variant = "hero",
+}: {
+  shops: { slug: string; name: string }[];
+  locale: Locale;
+  variant?: "hero" | "notice";
+}) {
+  const t = guestMessages[locale].home;
+  const src = `/shops/${shops.length === 1 ? shops[0].slug : "nagoya"}/campaign-banner.jpg`;
+  const alt = t.coverAlt(shops.map((s) => s.name).join("・"));
+  if (variant === "notice") {
+    return (
+      <Image
+        src={src}
+        alt={alt}
+        width={640}
+        height={640}
+        sizes="(min-width: 520px) 520px, 100vw"
+        quality={80}
+        loading="lazy"
+        className="mx-auto block aspect-square h-auto w-full max-w-[320px] rounded-[2px]"
+      />
+    );
+  }
+  return (
+    <div className="-mx-4 bg-[#fff0f3]">
+      <Image
+        src={src}
+        alt={alt}
+        width={640}
+        height={640}
+        sizes="(min-width: 520px) 520px, 100vw"
+        quality={80}
+        loading="eager"
+        fetchPriority="high"
+        className="mx-auto block aspect-square h-auto w-full max-w-[520px]"
+      />
     </div>
   );
 }
