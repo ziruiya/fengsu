@@ -1,0 +1,156 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { requireSiteShop } from "@/lib/auth/session";
+import { withTransaction } from "@/server/db";
+import type { SessionUser } from "@/server/authz";
+import { ackMissedCallAlert, revealPhone, shopScope, type ShopScope } from "@/server/admin/ledger";
+import {
+  claimBooking,
+  completeBooking,
+  confirmBooking,
+  adminErrorCode,
+  dispatchBooking,
+  flagSafetyCheck,
+  logCallAttempt,
+  recordPayment,
+  releaseClaim,
+  startBookingService,
+  terminateBooking,
+} from "@/server/admin/operations";
+import type { CallResult, ManualTerminal } from "@/server/booking/kernel";
+import { fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
+import { withFlash } from "../../flash";
+
+const s = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === "string" ? v.trim() : "";
+};
+
+/**
+ * 单据详情页的操作。每个动作都重新鉴权（Server Action 可被直接 POST），
+ * 再交给 src/server/admin/operations.ts（店铺隔离 + 预约内核）。结果用固定文案回跳。
+ */
+async function run(
+  f: FormData,
+  okCode: string,
+  op: (user: SessionUser, scope: ShopScope, bookingId: string) => Promise<unknown>,
+): Promise<void> {
+  const bookingId = s(f, "bookingId");
+  const { user, shop } = await requireSiteShop(["staff", "manager"]);
+  const path = safeReturn(s(f, "returnTo")) ?? `/admin/bookings/${bookingId}`;
+  let target: string;
+  try {
+    await op(user, shopScope(shop), bookingId);
+    target = withFlash(path, "ok", okCode);
+  } catch (err) {
+    target = withFlash(path, "err", adminErrorCode(err));
+  }
+  redirect(target);
+}
+
+const CALL_RESULTS: CallResult[] = ["connected", "no_answer", "wrong_number", "customer_declined", "wants_reschedule"];
+const TERMINALS: ManualTerminal[] = ["invalid_number", "cancelled_by_customer", "cancelled_by_store", "rejected", "no_show"];
+
+export async function claimAction(f: FormData) {
+  await run(f, "claimed", (u, sc, id) => claimBooking(u, sc, id));
+}
+
+export async function releaseAction(f: FormData) {
+  await run(f, "released", (u, sc, id) => releaseClaim(u, sc, id));
+}
+
+export async function logCallAction(f: FormData) {
+  const result = s(f, "result") as CallResult;
+  const next = s(f, "nextContactAt");
+  await run(f, "call_logged", async (u, sc, id) => {
+    if (!CALL_RESULTS.includes(result)) throw new Error("bad call result");
+    const nextAt = next ? parseLocalTokyo(next) : null;
+    await logCallAttempt(u, sc, id, { result, nextContactAt: nextAt, note: s(f, "note") || null });
+  });
+}
+
+export async function confirmAction(f: FormData) {
+  await run(f, "confirmed", (u, sc, id) =>
+    confirmBooking(u, sc, id, {
+      time: s(f, "rb_time") === "1",
+      course: s(f, "rb_course") === "1",
+      total: s(f, "rb_total") === "1",
+      cancelPolicy: s(f, "rb_cancel") === "1",
+      venue: s(f, "rb_venue") === "1",
+    }),
+  );
+}
+
+export async function terminateAction(f: FormData) {
+  const to = s(f, "to") as ManualTerminal;
+  await run(f, "terminated", async (u, sc, id) => {
+    if (!TERMINALS.includes(to)) throw new Error("bad terminal");
+    await terminateBooking(u, sc, id, to, s(f, "reason") || null);
+  });
+}
+
+export async function dispatchAction(f: FormData) {
+  await run(f, "dispatched", (u, sc, id) => dispatchBooking(u, sc, id));
+}
+
+export async function startServiceAction(f: FormData) {
+  await run(f, "started", (u, sc, id) => startBookingService(u, sc, id));
+}
+
+export async function completeAction(f: FormData) {
+  await run(f, "completed", async (u, sc, id) => {
+    const date = s(f, "date");
+    const end = s(f, "actualEnd");
+    const at = /^\d{4}-\d{2}-\d{2}$/.test(date) && end ? fromBusinessMinutes(date, parseHourLabel(end)) : new Date();
+    await completeBooking(u, sc, id, at);
+  });
+}
+
+export async function safetyAction(f: FormData) {
+  await run(f, "safety", (u, sc, id) => flagSafetyCheck(u, sc, id, s(f, "note") || "-"));
+}
+
+export async function paymentAction(f: FormData) {
+  const kind = s(f, "kind") === "refund" ? "refund" : "receive";
+  const method = (["cash", "card", "other"] as const).find((m) => m === s(f, "method")) ?? "cash";
+  await run(f, kind === "refund" ? "refunded" : "received", (u, sc, id) =>
+    recordPayment(u, sc, id, { kind, method, amountYen: Number(s(f, "amount")), note: s(f, "note") || null }),
+  );
+}
+
+/** 店长确认「店员漏拨」提醒 */
+export async function ackAlertAction(f: FormData) {
+  const bookingId = s(f, "bookingId");
+  const { user, shop } = await requireSiteShop(["manager"]);
+  await withTransaction((c) => ackMissedCallAlert(c, shop.id, bookingId, user.id, s(f, "note") || null));
+  redirect(withFlash(`/admin/bookings/${bookingId}`, "ok", "alert_acked"));
+}
+
+export type RevealState = { phone?: string; error?: "forbidden" | "not_found" } | undefined;
+
+/**
+ * 完整号码：只回给当次页面（不进 URL、不进 cookie），每次查看都写审计。
+ * 与 useActionState 搭配使用。
+ */
+export async function revealPhoneAction(_prev: RevealState, f: FormData): Promise<RevealState> {
+  const bookingId = s(f, "bookingId");
+  const { user, shop } = await requireSiteShop();
+  const phone = await revealPhone(user, shopScope(shop), bookingId);
+  return phone ? { phone } : { error: "not_found" };
+}
+
+/** 一覧画面から操作したときの戻り先（管理画面内だけ許可） */
+function safeReturn(v: string): string | null {
+  const path = v.split("?")[0].split("#")[0];
+  return (path === "/admin" || path.startsWith("/admin/")) && !path.includes("//") && !path.includes("\\")
+    ? path
+    : null;
+}
+
+/** <input type="datetime-local"> の値を東京時間として解釈 */
+function parseLocalTokyo(v: string): Date {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(v);
+  if (!m) throw new Error("bad datetime");
+  return new Date(`${m[1]}T${m[2]}:${m[3]}:00+09:00`);
+}

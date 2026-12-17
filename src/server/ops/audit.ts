@@ -2,8 +2,8 @@ import { query } from "../db";
 import { hasRole, type SessionUser } from "../authz";
 
 /**
- * 本部用审计日志查询（docs/operations.md §3）。只给 hq；只看本法人：
- * 操作者属于本法人、或店铺属于本法人、或系统任务（无操作者、无店铺）。
+ * 审计日志查询（docs/operations.md §3）。只给 hq；单店化 B-2：只看本站记录
+ * 与法人级记录（shop_id 为空），演示店的记录不进管理端；且须属本法人或系统任务。
  * 审计里本来就不放电话等个人信息（号码查看只记「谁、何时、哪一单」），画面原样显示 detail。
  * 查看审计本身不再写审计（避免自我膨胀）；审计导出不在一期范围。
  */
@@ -17,7 +17,8 @@ export type AuditFilter = {
   to: string;
   /** 前缀匹配，如 "booking." / "content." */
   action?: string;
-  shopId?: string;
+  /** 本站店铺 id（内部必传，不是用户可选筛选） */
+  siteShopId: string;
   actorUserId?: string;
   targetId?: string;
   /** 翻页：上一页最后一条的 id（按 id 倒序） */
@@ -49,10 +50,12 @@ export async function searchAuditLogs(
   f: AuditFilter,
 ): Promise<{ rows: AuditRow[]; nextBeforeId: number | null } | null> {
   if (!canViewAuditLog(viewer) || !DATE_RE.test(f.from) || !DATE_RE.test(f.to) || f.from > f.to) return null;
-  const params: unknown[] = [viewer.corporationId, f.from, f.to];
+  if (!UUID_RE.test(f.siteShopId)) return null;
+  const params: unknown[] = [viewer.corporationId, f.from, f.to, f.siteShopId];
   const where: string[] = [
     `a.at >= ($2::date)::timestamp AT TIME ZONE 'Asia/Tokyo'`,
     `a.at < ($3::date + 1)::timestamp AT TIME ZONE 'Asia/Tokyo'`,
+    `(a.shop_id = $4 OR a.shop_id IS NULL)`,
     `(u.corporation_id = $1 OR s.corporation_id = $1 OR (a.actor_user_id IS NULL AND a.shop_id IS NULL))`,
   ];
   const add = (sql: (n: number) => string, v: unknown) => {
@@ -60,7 +63,6 @@ export async function searchAuditLogs(
     where.push(sql(params.length));
   };
   if (f.action) add((n) => `a.action LIKE $${n}`, likePrefix(f.action.trim().slice(0, 60)));
-  if (f.shopId && UUID_RE.test(f.shopId)) add((n) => `a.shop_id = $${n}`, f.shopId);
   if (f.actorUserId && UUID_RE.test(f.actorUserId)) add((n) => `a.actor_user_id = $${n}`, f.actorUserId);
   if (f.targetId?.trim()) add((n) => `a.target_id = $${n}`, f.targetId.trim().slice(0, 64));
   if (f.beforeId && Number.isSafeInteger(f.beforeId)) add((n) => `a.id < $${n}`, f.beforeId);
@@ -105,11 +107,10 @@ export async function searchAuditLogs(
   return { rows: page, nextBeforeId: more ? page[page.length - 1].id : null };
 }
 
-/** 筛选下拉用：本法人的店铺、店员类账号、出现过的操作种类 */
+/** 筛选下拉用：本法人的账号、出现过的操作种类（单店化：无店铺筛选） */
 export async function getAuditFilterOptions(viewer: SessionUser) {
   if (!canViewAuditLog(viewer)) return null;
-  const [shops, users, actions] = await Promise.all([
-    query<{ id: string; name: string; name_zh: string | null }>(`SELECT id, name, name_zh FROM shops WHERE corporation_id = $1 ORDER BY slug`, [viewer.corporationId]),
+  const [users, actions] = await Promise.all([
     query<{ id: string; display_name: string; login_id: string }>(
       `SELECT id, display_name, login_id FROM users WHERE corporation_id = $1 ORDER BY login_id`,
       [viewer.corporationId],
@@ -117,7 +118,6 @@ export async function getAuditFilterOptions(viewer: SessionUser) {
     query<{ action: string }>(`SELECT DISTINCT action FROM audit_logs ORDER BY action`),
   ]);
   return {
-    shops,
     users: users.map((u) => ({ id: u.id, name: `${u.display_name}（${u.login_id}）` })),
     actions: actions.map((a) => a.action),
   };

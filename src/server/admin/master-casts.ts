@@ -1,17 +1,17 @@
 import type { PoolClient } from "pg";
 import { getPool, query, withTransaction } from "../db";
-import type { SessionUser } from "../authz";
+import { hasRole, type SessionUser } from "../authz";
 import { addCastContract } from "../settlement/statement";
 import { NOMINATION_CODES, type LineKind } from "../pricing/engine";
 import { loadCastPriceOverrides } from "../pricing/cast-prices";
 import { addCastSpecialFee, loadCastFees, loadEffectivePriceBook, type Queryable } from "../pricing/repo";
 import type { PlayItem } from "./master-play-items";
 import { isUuid } from "./ledger";
-import { MasterError, audit, diff, formReader, inRange, invalid, isHq } from "./master-common";
+import { MasterError, audit, diff, formReader, inRange, invalid } from "./master-common";
 
 /**
  * 女孩档案（一人一身份，所属店只是属性）与本人合同（バック口径）。
- * 权限与特別指名料相同：所属店店长或本部可录入/修改。
+ * 权限与特別指名料相同：店长或本部可录入/修改（单店化 B-2：角色单店全局）。
  * 实名（legal_name）只出现在这个画面。
  * 合同只追加：新版本从 effective_from 起对之后开始的服务生效，已结算的单不受影响。
  */
@@ -32,8 +32,7 @@ type CastRef = { homeShopId: string; corporationId: string };
 
 export function canEditCast(u: SessionUser, cast: CastRef): boolean {
   if (cast.corporationId !== u.corporationId) return false;
-  if (isHq(u)) return true;
-  return u.roles.some((g) => g.role === "manager" && g.shopId === cast.homeShopId);
+  return hasRole(u, ["manager", "hq"]);
 }
 
 
@@ -51,7 +50,7 @@ export type CastListRow = {
   contract_version: number | null;
 };
 
-/** 某店所属女孩一览（含已退店） */
+/** 本站所属女孩一览（含已退店） */
 export async function listShopCasts(u: SessionUser, shopId: string): Promise<CastListRow[] | null> {
   if (!isUuid(shopId) || !canEditCast(u, { homeShopId: shopId, corporationId: u.corporationId })) return null;
   return query<CastListRow>(

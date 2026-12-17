@@ -1,13 +1,13 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireSiteShop } from "@/lib/auth/session";
+import type { ShopRow } from "@/server/shops";
 import { fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import type { Role, SessionUser } from "@/server/authz";
 import { formReader, invalid, masterErrorCode } from "@/server/admin/master-common";
 import {
   createArea,
-  createShop,
   createStation,
   deleteArea,
   linkStation,
@@ -42,28 +42,33 @@ import {
   updateUserProfile,
 } from "@/server/admin/master-staff";
 import { savePlayItem } from "@/server/admin/master-play-items";
-import { withFlash } from "./shops/[shopId]/flash";
+import { withFlash } from "./flash";
 
 /**
- * 主数据录入画面（店舗設定・キャスト・スタッフ・本部マスタ）的 Server Actions。
- * 每个动作重新取登录用户；权限、法人隔离、审计都在 src/server/admin/master-*.ts。
- * 结果只以码回跳到表单里的 back（必须是 /admin/ 下的站内路径）。
+ * 主数据录入画面（店舗設定・キャスト・スタッフ）的 Server Actions。
+ * 单店化 B-2：每个动作重新解析本站店铺并判店长/本部权限，表单不再传 shopId；
+ * 法人隔离、审计都在 src/server/admin/master-*.ts。
+ * 结果只以码回跳到表单里的 back（必须是 /admin 下的站内路径）。
  */
 
 type Reader = ReturnType<typeof formReader>;
 
 function backOf(f: FormData): string {
   const v = f.get("back");
-  return typeof v === "string" && /^\/admin\/[A-Za-z0-9/_-]*$/.test(v) ? v : "/admin";
+  return typeof v === "string" && /^\/admin(\/[A-Za-z0-9/_-]*)?$/.test(v) ? v : "/admin";
 }
 
-async function run(f: FormData, ok: string, op: (u: SessionUser, r: Reader) => Promise<string | void>) {
-  const user = await requireAdmin();
+async function run(
+  f: FormData,
+  ok: string,
+  op: (u: SessionUser, r: Reader, shop: ShopRow) => Promise<string | void>,
+) {
+  const { user, shop } = await requireSiteShop(["manager", "hq"]);
   const back = backOf(f);
   const anchor = /^[a-z-]{1,20}$/.test(String(f.get("anchor") ?? "")) ? `#${f.get("anchor")}` : "";
   let target: string;
   try {
-    const next = await op(user, formReader(f));
+    const next = await op(user, formReader(f), shop);
     target = withFlash(next ?? back, "ok", ok) + (next ? "" : anchor);
   } catch (err) {
     target = withFlash(back, "err", masterErrorCode(err)) + anchor;
@@ -122,13 +127,13 @@ function shopSlugs(r: Reader): ShopSlugs {
 }
 
 export async function saveShopProfileAction(f: FormData) {
-  await run(f, "shop_saved", (u, r) =>
-    updateShopProfile(u, r.str("shopId"), shopProfile(r), r.bool("editSlugs") ? shopSlugs(r) : undefined),
+  await run(f, "shop_saved", (u, r, shop) =>
+    updateShopProfile(u, shop.id, shopProfile(r), r.bool("editSlugs") ? shopSlugs(r) : undefined),
   );
 }
 
 export async function saveBookingSettingsAction(f: FormData) {
-  await run(f, "settings_saved", (u, r) => {
+  await run(f, "settings_saved", (u, r, shop) => {
     const s: BookingSettings = {
       hold_minutes: r.reqInt("hold_minutes", "hold"),
       first_call_minutes: r.reqInt("first_call_minutes", "call_order"),
@@ -142,14 +147,7 @@ export async function saveBookingSettingsAction(f: FormData) {
       advance_booking_days: r.reqInt("advance_booking_days", "advance_days"),
       guest_cancel_cutoff_minutes: r.reqInt("guest_cancel_cutoff_minutes", "guest_cancel"),
     };
-    return updateBookingSettings(u, r.str("shopId"), s);
-  });
-}
-
-export async function createShopAction(f: FormData) {
-  await run(f, "shop_created", async (u, r) => {
-    const id = await createShop(u, { ...shopProfile(r), is_public: false }, shopSlugs(r));
-    return `/admin/shops/${id}/settings`;
+    return updateBookingSettings(u, shop.id, s);
   });
 }
 
@@ -161,30 +159,30 @@ const area = (r: Reader) => ({
 });
 
 export async function addAreaAction(f: FormData) {
-  await run(f, "area_added", async (u, r) => {
-    await createArea(u, r.str("shopId"), area(r));
+  await run(f, "area_added", async (u, r, shop) => {
+    await createArea(u, shop.id, area(r));
   });
 }
 export async function saveAreaAction(f: FormData) {
-  await run(f, "area_saved", (u, r) => updateArea(u, r.str("shopId"), r.str("areaId"), area(r)));
+  await run(f, "area_saved", (u, r, shop) => updateArea(u, shop.id, r.str("areaId"), area(r)));
 }
 export async function deleteAreaAction(f: FormData) {
-  await run(f, "area_deleted", (u, r) => deleteArea(u, r.str("shopId"), r.str("areaId")));
+  await run(f, "area_deleted", (u, r, shop) => deleteArea(u, shop.id, r.str("areaId")));
 }
 
 const link = (r: Reader) => ({ walk_minutes: r.int("walk_minutes", "walk"), sort: r.int("sort", "sort") ?? 0 });
 
 export async function linkStationAction(f: FormData) {
-  await run(f, "station_linked", (u, r) => linkStation(u, r.str("shopId"), r.str("stationId"), link(r)));
+  await run(f, "station_linked", (u, r, shop) => linkStation(u, shop.id, r.str("stationId"), link(r)));
 }
 export async function saveShopStationAction(f: FormData) {
-  await run(f, "station_link_saved", (u, r) => updateShopStation(u, r.str("shopId"), r.str("stationId"), link(r)));
+  await run(f, "station_link_saved", (u, r, shop) => updateShopStation(u, shop.id, r.str("stationId"), link(r)));
 }
 export async function unlinkStationAction(f: FormData) {
-  await run(f, "station_unlinked", (u, r) => unlinkStation(u, r.str("shopId"), r.str("stationId")));
+  await run(f, "station_unlinked", (u, r, shop) => unlinkStation(u, shop.id, r.str("stationId")));
 }
 
-// ───────────────────────── 本部 ─────────────────────────
+// ───────────────────────── 法人・駅総表（本部） ─────────────────────────
 
 const station = (r: Reader): StationInput => ({
   slug: r.str("slug"),
@@ -244,15 +242,14 @@ function castProfile(r: Reader): CastProfile {
 }
 
 export async function createCastAction(f: FormData) {
-  await run(f, "cast_created", async (u, r) => {
-    const shopId = r.str("shopId");
-    const id = await createCast(u, shopId, castProfile(r));
-    return `/admin/shops/${shopId}/casts/${id}`;
+  await run(f, "cast_created", async (u, r, shop) => {
+    const id = await createCast(u, shop.id, castProfile(r));
+    return `/admin/casts/${id}`;
   });
 }
 
 export async function saveCastPricesAction(f: FormData) {
-  await run(f, "cast_prices_saved", (u, r) => saveCastPrices(u, r.str("shopId"), r.str("castId"), f));
+  await run(f, "cast_prices_saved", (u, r, shop) => saveCastPrices(u, shop.id, r.str("castId"), f));
 }
 
 export async function saveCastAction(f: FormData) {
@@ -297,18 +294,17 @@ const ROLES: readonly Role[] = ["staff", "manager", "hq", "finance"];
 function grantOf(r: Reader) {
   const role = r.str("role") as Role;
   if (!ROLES.includes(role)) throw invalid("role");
-  const shopScoped = role === "staff" || role === "manager";
-  return { role, shopId: shopScoped ? r.str("grantShopId") || null : null };
+  return { role };
 }
 
 export async function createUserAction(f: FormData) {
-  await run(f, "user_created", async (u, r) => {
+  await run(f, "user_created", async (u, r, shop) => {
     await createStaffUser(u, {
       loginId: r.str("loginId"),
       displayName: r.str("displayName"),
       password: r.str("password"),
       grants: [grantOf(r)],
-    });
+    }, shop.id);
   });
 }
 export async function saveUserAction(f: FormData) {
@@ -322,7 +318,7 @@ export async function setUserActiveAction(f: FormData) {
   await run(f, active ? "user_activated" : "user_deactivated", (u, r) => setUserActive(u, r.str("userId"), active));
 }
 export async function grantRoleAction(f: FormData) {
-  await run(f, "role_granted", (u, r) => grantRole(u, r.str("userId"), grantOf(r)));
+  await run(f, "role_granted", (u, r, shop) => grantRole(u, r.str("userId"), grantOf(r), shop.id));
 }
 export async function revokeRoleAction(f: FormData) {
   await run(f, "role_revoked", (u, r) => revokeRole(u, r.str("userId"), r.str("grantId")));
@@ -333,5 +329,5 @@ export async function savePlayItemAction(f: FormData) {
 }
 
 export async function saveCastPlayItemsAction(f: FormData) {
-  await run(f, "play_items_saved", (user, r) => saveCastPlayItems(user, r.str("shopId"), r.str("castId"), f));
+  await run(f, "play_items_saved", (user, r, shop) => saveCastPlayItems(user, shop.id, r.str("castId"), f));
 }

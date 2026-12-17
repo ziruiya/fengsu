@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { query, withTransaction } from "../db";
-import { canAccessShop, type Role, type SessionUser } from "../authz";
+import { canAccessSiteShop, type Role, type SessionUser } from "../authz";
 import { diaryAudienceSql, diarySchema, type DiaryPayload } from "./diary-policy";
 import { getMediaStorage } from "../media/storage";
 import { makeVideoMaster, VideoRejected, type VideoError } from "../media/video";
@@ -321,7 +321,7 @@ export async function listMySubmissions(viewer: CastViewer, limit = 50, diaryOnl
 export type ShopScope = { id: string; corporationId: string };
 
 export function canReview(viewer: SessionUser, shop: ShopScope): boolean {
-  return canAccessShop(viewer, shop, REVIEW_ROLES);
+  return canAccessSiteShop(viewer, shop, REVIEW_ROLES);
 }
 
 export type ReviewItem = {

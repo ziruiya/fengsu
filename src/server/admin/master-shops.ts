@@ -1,20 +1,21 @@
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../db";
-import { canAccessShop, type SessionUser } from "../authz";
+import { canAccessSiteShop, type SessionUser } from "../authz";
 import type { BusinessType } from "../shops";
 import { isUuid } from "./ledger";
 import { MasterError, audit, diff, inRange, invalid, isHq } from "./master-common";
 
 /**
- * 店铺主数据：店铺资料与业态、营业时间、予約運用设定、派遣エリア、最寄り駅。
- * 权限：本店店长与本部可改本店；新建店铺、slug、车站总表、法人设定只有本部。
+ * 本站店铺主数据：店铺资料与业态、营业时间、予約運用设定、派遣エリア、最寄り駅。
+ * 权限：店长与本部可改本站；slug、车站总表、法人设定只有本部。
+ * 单店化 B-2：新开店铺与店铺列表已删除（纯多店面）。
  * 写操作一律在事务里先按 (id, corporation_id) 锁行再判权限，别法人的 id 一律 not_found；每次写都留审计。
  */
 
 type ShopRef = { id: string; corporationId: string };
 
 export function canEditShop(u: SessionUser, shop: ShopRef): boolean {
-  return canAccessShop(u, shop, ["manager", "hq"]);
+  return canAccessSiteShop(u, shop, ["manager", "hq"]);
 }
 
 // ───────────────────────── 读取 ─────────────────────────
@@ -127,7 +128,7 @@ export type ShopMaster = {
 
 const STATION_COLS = "st.id, st.slug, st.name, st.name_zh, st.prefecture, st.prefecture_zh, st.city, st.city_zh, st.sort";
 
-/** 店铺主数据（画面已按 requireShopAccess 判过可见；这里再按法人隔离） */
+/** 店铺主数据（画面已按 requireSiteShop 判过可见；这里再按法人隔离） */
 export async function getShopMaster(viewer: SessionUser, shopId: string): Promise<ShopMaster | null> {
   if (!isUuid(shopId)) return null;
   const [s] = await query<ShopProfile & ShopSlugs & { id: string; corporation_id: string }>(
@@ -269,30 +270,6 @@ export async function updateBookingSettings(u: SessionUser, shopId: string, s: B
       targetId: shopId,
       detail: diff(rows[0] ?? {}, s),
     });
-  });
-}
-
-/** 新开店铺（本部）。予約運用设定由触发器按默认值建好；価格簿在料金管理里另建。返回新店 id。 */
-export async function createShop(u: SessionUser, p: ShopProfile, slugs: ShopSlugs): Promise<string> {
-  if (!isHq(u)) throw new MasterError("forbidden");
-  checkProfile(p);
-  checkSlugs(slugs);
-  return withTransaction(async (c) => {
-    const cols = ["corporation_id", ...SLUG_COLS, ...PROFILE_COLS];
-    const vals = [u.corporationId, ...SLUG_COLS.map((k) => slugs[k]), ...PROFILE_COLS.map((k) => p[k])];
-    const { rows } = await c.query<{ id: string }>(
-      `INSERT INTO shops (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
-      vals,
-    );
-    const id = rows[0].id;
-    await audit(c, u, {
-      shopId: id,
-      action: "master.shop_create",
-      targetType: "shop",
-      targetId: id,
-      detail: { slug: slugs.slug },
-    });
-    return id;
   });
 }
 
@@ -461,7 +438,6 @@ export async function unlinkStation(u: SessionUser, shopId: string, stationId: s
 export type CorporationMaster = {
   name: string;
   name_zh: string | null;
-  shops: { id: string; slug: string; name: string; name_zh: string | null; business_type: BusinessType; is_public: boolean }[];
   stations: StationRow[];
 };
 
@@ -471,12 +447,8 @@ export async function getCorporationMaster(u: SessionUser): Promise<CorporationM
     `SELECT name, name_zh FROM corporations WHERE id = $1`,
     [u.corporationId],
   );
-  const shops = await query<CorporationMaster["shops"][number]>(
-    `SELECT id, slug, name, name_zh, business_type, is_public FROM shops WHERE corporation_id = $1 ORDER BY slug`,
-    [u.corporationId],
-  );
   const stations = await query<StationRow>(`SELECT ${STATION_COLS} FROM stations st ORDER BY st.prefecture, st.sort, st.name`);
-  return { ...corp, shops, stations };
+  return { ...corp, stations };
 }
 
 export async function updateCorporation(

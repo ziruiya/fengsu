@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { withTransaction } from "../db";
-import { canAccessShop, type SessionUser } from "../authz";
+import { canAccessSiteShop, type SessionUser } from "../authz";
 import * as kernel from "../booking/kernel";
 import { BookingError, type BookingChannel, type BookingStatus, type CallResult, type ManualTerminal } from "../booking/kernel";
 import { resolveCoupons, type CouponSelection } from "../pricing/coupons";
@@ -62,7 +62,7 @@ const PAYMENT_ERRORS: Record<string, PaymentErrorCode> = {
 };
 
 export function canOperate(viewer: SessionUser, shop: ShopScope): boolean {
-  return canAccessShop(viewer, shop, STAFF_ROLES);
+  return canAccessSiteShop(viewer, shop, STAFF_ROLES);
 }
 
 function wrap(err: unknown): never {
@@ -125,7 +125,7 @@ export const claimBooking = (v: SessionUser, s: ShopScope, id: string) => withBo
 export const releaseClaim = (v: SessionUser, s: ShopScope, id: string) =>
   withBooking(v, s, id, async (c, b) => {
     if (b.status !== "calling") throw new AdminError({ code: "booking", error: "illegal_transition" });
-    const isManager = canAccessShop(v, s, ["manager"]);
+    const isManager = canAccessSiteShop(v, s, ["manager"]);
     const { rowCount } = await c.query(
       `UPDATE bookings SET status = 'hold_awaiting_call', claimed_by = NULL, updated_at = clock_timestamp()
         WHERE id = $1 AND status = 'calling' AND (claimed_by = $2 OR $3)`,

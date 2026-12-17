@@ -31,6 +31,19 @@ const nextConfig: NextConfig = {
   // 多サイズ WebP 派生図を直接配信し、下架時に最適化キャッシュが残らないようにするため
   // （docs/seo-images.md）。品質は 80 のみ許可し、単图 ≤100KB を目安にする。
   images: { formats: ["image/webp"], qualities: [80], minimumCacheTTL: 86400 },
+  // 单店化 B-2（2026-12-17）：管理端旧 URL 301 到单店新路径（内部工具防书签失效）。
+  // 店铺段不校验（本站只有一家店，任何旧链接都落到同一家店的新路径）；HQ 的 master
+  // 已并入设置区，须排在 hq 通配之前。statusCode 301（不用 permanent 的 308）。
+  async redirects() {
+    return [
+      { source: "/admin/hq/master", destination: "/admin/settings", statusCode: 301 },
+      { source: "/admin/hq", destination: "/admin", statusCode: 301 },
+      { source: "/admin/hq/:path*", destination: "/admin/:path*", statusCode: 301 },
+      { source: "/admin/shops", destination: "/admin", statusCode: 301 },
+      { source: "/admin/shops/:shopId", destination: "/admin", statusCode: 301 },
+      { source: "/admin/shops/:shopId/:path*", destination: "/admin/:path*", statusCode: 301 },
+    ];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   // 女孩端照片投稿走 Server Action（上限 12MB，见 src/server/media/image.ts），留出表单余量

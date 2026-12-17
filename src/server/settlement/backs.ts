@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { query } from "../db";
-import { backDetailShopIds, hasRole, type SessionUser } from "../authz";
+import { ADMIN_ROLES, hasRole, type SessionUser } from "../authz";
 import { canReviewBacks } from "./back-reviews";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 
@@ -9,10 +9,11 @@ import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
  * 数据源是 booking_settlements（对応完了时数据库自动计提：营收记本店、バック按服务开始时生效的本人合同）。
  * 本模块只读汇总，外加一个「补算」：合同事后补登后，把「合同未登録で未計算」的计提冲正并重新计提
  * （分录只追加，不改写历史）。
- * 本部与经理看本法人；店铺角色只看本店女孩在本店的分录。
+ * 单店化 B-2：管理端所有角色可看，但只汇总本站（working_shop_id = 本站）的分录，
+ * 演示店数据不进管理端。CSV 仍只给 finance，重算/复核仍只给 hq。
  */
 
-export const canViewBacks = (u: SessionUser) => hasRole(u, ["hq", "finance"]) || backDetailShopIds(u).length > 0;
+export const canViewBacks = (u: SessionUser) => hasRole(u, ADMIN_ROLES);
 /** CSV 导出只给经理，导出留痕 */
 export const canExportBacks = (u: SessionUser) => hasRole(u, ["finance"]);
 
@@ -31,7 +32,6 @@ export function validRange(from: string, to: string): boolean {
 export type CastBackSummary = {
   castId: string;
   stageName: string;
-  homeShopName: string;
   /** 净件数（冲正抵消） */
   bookings: number;
   revenueYen: number;
@@ -40,19 +40,19 @@ export type CastBackSummary = {
   pending: number;
 };
 
-/** 期间内（勤務店营业日）按女孩汇总。本法人全部女孩中有分录的人。 */
+/** 期间内（本站营业日）按女孩汇总，只含本站分录。locale 保留签名兼容（汇总无店铺名列）。 */
 export async function listCastBackSummary(
   viewer: SessionUser,
+  shopId: string,
   from: string,
   to: string,
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<CastBackSummary[] | null> {
+  void locale;
   if (!canViewBacks(viewer) || !validRange(from, to)) return null;
-  const shopIds = hasRole(viewer, ["hq", "finance"]) ? null : backDetailShopIds(viewer);
   const rows = await query<{
     cast_id: string;
     stage_name: string;
-    home_shop_name: string;
     bookings: number;
     revenue_yen: string;
     back_yen: string;
@@ -65,26 +65,23 @@ export async function listCastBackSummary(
           AND NOT EXISTS (SELECT 1 FROM booking_settlements r WHERE r.reverses_id = a.id)
      )
      SELECT c.id AS cast_id, c.stage_name,
-            fs_l10n(hs.name, hs.name_zh, $4) AS home_shop_name,
             sum(CASE st.entry_kind WHEN 'accrual' THEN 1 ELSE -1 END)::int AS bookings,
             sum(st.revenue_yen)::bigint AS revenue_yen,
             coalesce(sum(st.back_yen), 0)::bigint AS back_yen,
             (SELECT count(*)::int FROM live l
               WHERE l.cast_id = c.id AND l.back_yen IS NULL AND l.business_date BETWEEN $2::date AND $3::date
-                AND ($5::uuid[] IS NULL OR (l.working_shop_id = c.home_shop_id AND l.home_shop_id = c.home_shop_id))) AS pending
+                AND l.working_shop_id = $4) AS pending
        FROM booking_settlements st
        JOIN casts c ON c.id = st.cast_id
-       JOIN shops hs ON hs.id = c.home_shop_id
       WHERE c.corporation_id = $1 AND st.business_date BETWEEN $2::date AND $3::date
-        AND ($5::uuid[] IS NULL OR (c.home_shop_id = ANY($5) AND st.working_shop_id = c.home_shop_id AND st.home_shop_id = c.home_shop_id))
-      GROUP BY c.id, c.stage_name, hs.name, hs.name_zh, c.sort
-      ORDER BY hs.name, c.sort, c.stage_name`,
-    [viewer.corporationId, from, to, locale, shopIds],
+        AND st.working_shop_id = $4
+      GROUP BY c.id, c.stage_name, c.sort
+      ORDER BY c.sort, c.stage_name`,
+    [viewer.corporationId, from, to, shopId],
   );
   return rows.map((r) => ({
     castId: r.cast_id,
     stageName: r.stage_name,
-    homeShopName: r.home_shop_name,
     bookings: r.bookings,
     revenueYen: Number(r.revenue_yen),
     backYen: Number(r.back_yen),
@@ -99,6 +96,7 @@ export async function listCastBackSummary(
 export async function recomputePendingBacks(
   c: PoolClient,
   viewer: SessionUser,
+  shopId: string,
   from: string,
   to: string,
 ): Promise<number> {
@@ -115,11 +113,12 @@ export async function recomputePendingBacks(
           ORDER BY effective_from DESC, version DESC LIMIT 1
        ) k ON true
       WHERE ca.corporation_id = $1 AND a.entry_kind = 'accrual' AND a.back_yen IS NULL AND b.status = 'completed'
+        AND a.working_shop_id = $4
         AND a.business_date BETWEEN $2::date AND $3::date
         AND NOT EXISTS (SELECT 1 FROM booking_settlements r WHERE r.reverses_id = a.id)
       ORDER BY b.id
       FOR UPDATE OF b`,
-    [viewer.corporationId, from, to],
+    [viewer.corporationId, from, to, shopId],
   );
   const corrected: { accrualId: string; reversalId: string; replacementId: string }[] = [];
   const reason = "契約登録後の再計算 / 补登合同后重算";
@@ -143,22 +142,22 @@ export async function recomputePendingBacks(
   }
   if (corrected.length) {
     await c.query(
-      `INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, detail)
-       VALUES ($1, 'settlement.back_recompute', 'report', 'backs', $2)`,
-      [viewer.id, JSON.stringify({ from, to, count: corrected.length, reason, entries: corrected })],
+      `INSERT INTO audit_logs (actor_user_id, shop_id, action, target_type, target_id, detail)
+       VALUES ($1, $2, 'settlement.back_recompute', 'report', 'backs', $3)`,
+      [viewer.id, shopId, JSON.stringify({ from, to, count: corrected.length, reason, entries: corrected })],
     );
   }
   return corrected.length;
 }
 
 /** CSV（经理导出）：女孩×期间汇总。导出留痕。金额为整数円。 */
-export async function exportBacksCsv(viewer: SessionUser, from: string, to: string, locale: Locale): Promise<string | null> {
+export async function exportBacksCsv(viewer: SessionUser, shopId: string, from: string, to: string, locale: Locale): Promise<string | null> {
   if (!canExportBacks(viewer) || !validRange(from, to)) return null;
-  const rows = (await listCastBackSummary(viewer, from, to, locale))!;
+  const rows = (await listCastBackSummary(viewer, shopId, from, to, locale))!;
   await query(
-    `INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, detail)
-     VALUES ($1, 'report.backs.export', 'report', 'backs', $2)`,
-    [viewer.id, JSON.stringify({ from, to, rows: rows.length })],
+    `INSERT INTO audit_logs (actor_user_id, shop_id, action, target_type, target_id, detail)
+     VALUES ($1, $2, 'report.backs.export', 'report', 'backs', $3)`,
+    [viewer.id, shopId, JSON.stringify({ from, to, rows: rows.length })],
   );
   const esc = (v: string | number) => {
     const s = String(v);
@@ -166,9 +165,9 @@ export async function exportBacksCsv(viewer: SessionUser, from: string, to: stri
     const safe = /^[=+\-@\t\r]/.test(s) && typeof v === "string" ? `'${s}` : s;
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  const header = ["cast_id", "stage_name", "home_shop", "bookings", "revenue_yen", "back_yen", "pending"];
+  const header = ["cast_id", "stage_name", "bookings", "revenue_yen", "back_yen", "pending"];
   const lines = rows.map((r) =>
-    [r.castId, r.stageName, r.homeShopName, r.bookings, r.revenueYen, r.backYen, r.pending].map(esc).join(","),
+    [r.castId, r.stageName, r.bookings, r.revenueYen, r.backYen, r.pending].map(esc).join(","),
   );
   return [`# ${from}..${to}`, header.join(","), ...lines].join("\r\n") + "\r\n";
 }

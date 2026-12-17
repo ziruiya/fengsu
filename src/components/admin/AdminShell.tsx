@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SignedInBar } from "@/components/SignedInBar";
-import { canAccessShop, CUSTOMER_ROLES, type Role, type SessionUser } from "@/server/authz";
+import { canAccessSiteShop, CUSTOMER_ROLES, type Role, type SessionUser } from "@/server/authz";
 import type { BookingStatus } from "@/server/booking/kernel";
 import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { HTML_LANG, type Locale } from "@/i18n/config";
@@ -16,32 +16,45 @@ export type AdminTab =
   | "dispatch"
   | "shifts"
   | "reports"
+  | "backs"
   | "review"
+  | "reviews"
   | "prices"
-  | "settings"
+  | "coupons"
   | "casts"
-  | "staff";
+  | "staff"
+  | "settings"
+  | "audit"
+  | "data";
 
 const MANAGERISH: readonly Role[] = ["manager", "hq", "finance"];
 const EDITORS: readonly Role[] = ["manager", "hq"];
 
-/** roles：能看到这个标签的角色（按本店判断；省略＝所有管理端角色） */
+/**
+ * 管理端全部功能区（单店化 B-2：原店铺画面 + 原 HQ 画面并入同一外框）。
+ * roles：能看到这个标签的角色（单店全局判定；省略＝所有管理端角色）。
+ */
 const TABS: { key: AdminTab; path: string; roles?: readonly Role[] }[] = [
-  { key: "home", path: "" },
-  { key: "ledger", path: "/ledger" },
-  { key: "new", path: "/bookings/new" },
-  { key: "customers", path: "/customers", roles: CUSTOMER_ROLES },
-  { key: "dispatch", path: "/dispatch" },
-  { key: "shifts", path: "/shifts" },
-  { key: "reports", path: "/reports/daily" },
-  { key: "review", path: "/review", roles: EDITORS },
-  { key: "prices", path: "/prices", roles: MANAGERISH },
-  { key: "settings", path: "/settings", roles: EDITORS },
-  { key: "casts", path: "/casts", roles: EDITORS },
-  { key: "staff", path: "/staff", roles: EDITORS },
+  { key: "home", path: "/admin" },
+  { key: "ledger", path: "/admin/ledger" },
+  { key: "new", path: "/admin/bookings/new" },
+  { key: "customers", path: "/admin/customers", roles: CUSTOMER_ROLES },
+  { key: "dispatch", path: "/admin/dispatch" },
+  { key: "shifts", path: "/admin/shifts" },
+  { key: "reports", path: "/admin/reports/daily" },
+  { key: "backs", path: "/admin/backs" },
+  { key: "review", path: "/admin/review", roles: EDITORS },
+  { key: "reviews", path: "/admin/reviews", roles: ["hq"] },
+  { key: "prices", path: "/admin/prices", roles: MANAGERISH },
+  { key: "coupons", path: "/admin/coupons", roles: EDITORS },
+  { key: "casts", path: "/admin/casts", roles: EDITORS },
+  { key: "staff", path: "/admin/staff", roles: EDITORS },
+  { key: "settings", path: "/admin/settings", roles: EDITORS },
+  { key: "audit", path: "/admin/audit", roles: ["hq"] },
+  { key: "data", path: "/admin/data", roles: ["hq", "finance"] },
 ];
 
-/** 管理端店铺画面的共用外框：登录条 + 店名 + 标签导航。 */
+/** 管理端共用外框：登录条 + 本店店名（无店铺切换器）+ 标签导航。 */
 export function AdminShell({
   user,
   shop,
@@ -56,23 +69,23 @@ export function AdminShell({
   children: ReactNode;
 }) {
   const t = adminMessages[locale];
-  const scope = { id: shop.id, corporationId: shop.corporation_id };
+  const scope = { corporationId: shop.corporation_id };
   return (
     <>
       <SignedInBar user={user} area={t.area} locale={locale} />
       <div lang={HTML_LANG[locale]} className="flex flex-1 flex-col">
         <div className="border-b bg-white">
           <div className="mx-auto flex w-full max-w-6xl items-center gap-4 px-4 pt-3">
-            <Link href="/admin" className="text-xs text-gray-500 underline">
-              {t.myShops}
+            <Link href="/admin" className="font-bold">
+              {l10n(shop.name, shop.name_zh, locale)}
             </Link>
-            <span className="font-bold">{l10n(shop.name, shop.name_zh, locale)}</span>
           </div>
           <nav className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-4 text-sm">
-            {TABS.filter((tab) => !tab.roles || canAccessShop(user, scope, tab.roles)).map((tab) => (
+            {TABS.filter((tab) => !tab.roles || canAccessSiteShop(user, scope, tab.roles)).map((tab) => (
               <Link
                 key={tab.key}
-                href={`/admin/shops/${shop.id}${tab.path}`}
+                href={tab.path}
+                aria-current={tab.key === active ? "page" : undefined}
                 className={`border-b-2 px-3 py-2 whitespace-nowrap ${
                   tab.key === active ? "border-accent font-bold text-accent" : "border-transparent text-gray-600"
                 }`}

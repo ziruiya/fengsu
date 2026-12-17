@@ -165,6 +165,21 @@ export async function getShopById(id: string): Promise<ShopRow | null> {
   return shop ?? null;
 }
 
+/**
+ * 本站店铺（单店化 B-2，管理端用）：确定性解析为唯一一家店。
+ * - SITE_SHOP_SLUG 已设定（生产）：按 slug 取（不看 is_public，关公开也要能进管理端改回来）。
+ * - 未设定（开发/测试）：取最早创建的一家店（种子里即第一家 komaki）；库里仍有演示店
+ *   （gifu/nagoya）时管理端也只认这一家，不列出、不切换。
+ * B-3 摘除 SITE_SHOP_SLUG 机制时再收敛为无条件单店。
+ */
+export async function getSiteShop(): Promise<ShopRow | null> {
+  const slug = siteShopSlug();
+  const [shop] = slug
+    ? await query<ShopRow>(`SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.slug = $1`, [slug])
+    : await query<ShopRow>(`SELECT ${SHOP_COLUMNS} FROM shops s ORDER BY s.created_at, s.slug LIMIT 1`);
+  return shop ?? null;
+}
+
 // ───────────────────────── 女孩与出勤（一人一身份，班次带勤務店列） ─────────────────────────
 
 export type ShiftStatus = "requested" | "confirmed" | "rejected" | "cancelled" | "frozen";

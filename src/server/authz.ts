@@ -1,11 +1,13 @@
 /**
- * 角色与店铺范围的纯函数（不读 cookie、不碰框架），便于单测。
- * 规则来源：施工计划书第 4 节。
+ * 角色判定的纯函数（不读 cookie、不碰框架），便于单测。
+ * 规则来源：施工计划书第 4 节；单店化 B-2（2026-12-17）起角色为单店全局：
+ * user_roles.shop_id 不再参与授权判定（DB 列保留，C 档删除），
+ * staff/manager/hq/finance 只按角色本身判定，法人隔离仍在。
  */
 
 export type Role = "cast" | "staff" | "manager" | "hq" | "finance";
 
-export type RoleGrant = { role: Role; shopId: string | null };
+export type RoleGrant = { role: Role };
 
 export type SessionUser = {
   id: string;
@@ -17,8 +19,6 @@ export type SessionUser = {
 
 export const CUSTOMER_ROLES: readonly Role[] = ["staff", "manager", "hq"];
 export const ADMIN_ROLES: readonly Role[] = ["staff", "manager", "hq", "finance"];
-export const SHOP_SCOPED_ROLES: readonly Role[] = ["staff", "manager"];
-export const CORP_SCOPED_ROLES: readonly Role[] = ["hq", "finance"];
 
 export function hasRole(user: SessionUser, roles: readonly Role[]): boolean {
   return user.roles.some((g) => roles.includes(g.role));
@@ -33,26 +33,15 @@ export function canUseCastPortal(user: SessionUser): boolean {
 }
 
 /**
- * 能否以 allowed 中任一角色访问某店。
- * staff/manager 只限被授权的那家店；hq/finance 限本法人全部店铺。
+ * 能否以 allowed 中任一角色操作本站店铺。
+ * 单店化后不再按店铺授权：只看角色 + 法人一致（别法人的账号一律不可）。
  */
-export function canAccessShop(
+export function canAccessSiteShop(
   user: SessionUser,
-  shop: { id: string; corporationId: string },
+  shop: { corporationId: string },
   allowed: readonly Role[] = ADMIN_ROLES,
 ): boolean {
-  if (shop.corporationId !== user.corporationId) return false;
-  return user.roles.some((g) => {
-    if (!allowed.includes(g.role)) return false;
-    if (SHOP_SCOPED_ROLES.includes(g.role)) return g.shopId === shop.id;
-    if (CORP_SCOPED_ROLES.includes(g.role)) return true;
-    return false;
-  });
-}
-
-/** 店铺角色的授权店铺，用于按所属店和勤務店同时限制报酬明细。 */
-export function backDetailShopIds(user: SessionUser): string[] {
-  return user.roles.flatMap((g) => SHOP_SCOPED_ROLES.includes(g.role) && g.shopId !== null ? [g.shopId] : []);
+  return shop.corporationId === user.corporationId && hasRole(user, allowed);
 }
 
 /** 登录后落地页 */
