@@ -7,7 +7,7 @@ import { siteShop } from "@/server/guest/pages";
 import { listShopStations } from "@/server/guest/station";
 import { localeOf } from "@/server/guest/locale";
 import { publicMetadata } from "@/lib/site";
-import { formatBusinessHours } from "@/lib/time/tokyo";
+import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
@@ -64,7 +64,7 @@ async function Info({ params }: { params: PageProps<"/[lang]/info">["params"] })
         <dt>{t.genre}</dt>
         <dd>{shop.genre}</dd>
         <dt>{t.hours}</dt>
-        <dd>{formatBusinessHours(shop.openMinute, shop.closeMinute)}</dd>
+        <dd>{formatGuestBusinessHours(shop.openMinute, shop.closeMinute)}</dd>
         <dt>{t.phone}</dt>
         <dd>
           <a href={`tel:${shop.phone.replace(/[^0-9+]/g, "")}`} className="g-link">

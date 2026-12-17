@@ -9,7 +9,7 @@ import { localeOf } from "@/server/guest/locale";
 import { publicMetadata } from "@/lib/site";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
-import { formatBusinessHours } from "@/lib/time/tokyo";
+import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, CastCard, CastGrid, Loading } from "@/components/guest/ui";
@@ -117,7 +117,7 @@ function LandingShopSection({
           page.genre!,
           shop.name,
           areas,
-          formatBusinessHours(shop.openMinute, shop.closeMinute),
+          formatGuestBusinessHours(shop.openMinute, shop.closeMinute),
         )}
       </p>
       {shop.location.mode === "dispatch" && shop.location.areas.length > 0 && (

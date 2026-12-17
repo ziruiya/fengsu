@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { breadcrumbJsonLd, buildRobotsTxt, publicMetadata, resolvePublicTitle } from "@/lib/site";
+import { breadcrumbJsonLd, buildRobotsTxt, publicMetadata, resolvePublicTitle, showDevBadge } from "@/lib/site";
 import { faqJsonLd, isKomakiLanding } from "@/server/guest/seo";
 import { guestMessages } from "@/i18n/messages/guest";
 
@@ -197,5 +197,18 @@ describe("title 二重付加の解消（SEO 小修 F4）", () => {
   });
   it("店名を含まない title は単店でも文字列のまま（接尾辞が付く）", () => {
     expect(resolvePublicTitle("料金システム", "18歳19歳の美人専門店")).toBe("料金システム");
+  });
+});
+
+describe("dev badge visibility (F1)", () => {
+  it("hidden when SITE_INDEXABLE=true (public operation)", () => {
+    process.env.SITE_INDEXABLE = "true";
+    expect(showDevBadge()).toBe(false);
+  });
+  it("shown when not indexable (dev/demo)", () => {
+    delete process.env.SITE_INDEXABLE;
+    expect(showDevBadge()).toBe(true);
+    process.env.SITE_INDEXABLE = "false";
+    expect(showDevBadge()).toBe(true);
   });
 });

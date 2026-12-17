@@ -7,7 +7,7 @@ import { localizedPath } from "@/i18n/routing";
 import { memberMessages } from "@/i18n/messages/member";
 import { guestMessages } from "@/i18n/messages/guest";
 import { guestUiMessages } from "@/i18n/messages/guest-ui";
-import { SITE_NAME } from "@/lib/site";
+import { SITE_NAME, showDevBadge } from "@/lib/site";
 import { localeOf } from "@/server/guest/locale";
 // 店铺装修（一店一站：各店分支只改这两个文件，见 docs/shop-branches.md）
 import { GUEST_THEME, guestFontVariables } from "./theme";
@@ -34,14 +34,14 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
             <span className="block truncate text-[10px] text-white/60">{ui.tagline}</span>
           </Link>
           <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden rounded-full border border-gold/60 px-2 py-0.5 text-[10px] text-gold sm:inline">{t.devBadge}</span>
+            {showDevBadge() && (<span className="hidden rounded-full border border-gold/60 px-2 py-0.5 text-[10px] text-gold sm:inline">{t.devBadge}</span>)}
             <Link href={localizedPath("/member/register", locale)} className="whitespace-nowrap text-xs text-white underline">
               {memberMessages[locale].register}
             </Link>
           </div>
         </div>
         <div className="h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent" aria-hidden="true" />
-        <p className="bg-gold/15 px-4 py-0.5 text-center text-[10px] text-gold sm:hidden">{t.devBadge}</p>
+        {showDevBadge() && (<p className="bg-gold/15 px-4 py-0.5 text-center text-[10px] text-gold sm:hidden">{t.devBadge}</p>)}
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-4 pb-10">{children}</main>
       <footer className="bg-ink px-4 pt-6 pb-8 text-center text-xs text-white/70">

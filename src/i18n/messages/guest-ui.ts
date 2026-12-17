@@ -6,7 +6,7 @@ import { defineMessages } from "../config";
  */
 export const guestUiMessages = defineMessages({
   ja: {
-    tagline: "会員登録不要・24時間ネット予約",
+    tagline: "会員登録不要・ネット予約受付中",
     footerNav: "サイト内リンク",
     actionBar: { label: "クイックメニュー", call: "電話する", schedule: "空き時間から予約", reserveCast: "この子を予約" },
     timetableHint: "○の時間をタップすると、その時間に予約できる女の子が表示されます。",

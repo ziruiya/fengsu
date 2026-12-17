@@ -112,6 +112,25 @@ export function formatBusinessHours(openMinute: number, closeMinute: number): st
   return `${formatHourLabel(openMinute)}〜${formatHourLabel(closeMinute)}`;
 }
 
+/**
+ * 客人端表示専用の営業時間整形：30時間制の閉店時刻（例 28:00）を「翌4:00」表記にする。
+ * 文字列版："10:00〜28:00" → "10:00〜翌4:00"。既に「翌」を含む・24時未満の閉店はそのまま返す（冪等）。
+ * データ層（DB の 30 時間制）・管理端表示は変更せず、客人端の表示層でのみ使う。
+ */
+export function formatGuestHoursText(hours: string): string {
+  const text = typeof hours === "string" ? hours : String(hours);
+  if (text.includes("翌")) return text;
+  const m = /^(.+?)〜(\d{1,2}):(\d{2})$/.exec(text.trim());
+  if (!m) return text;
+  const closeHour = Number(m[2]);
+  return closeHour >= 24 ? `${m[1]}〜翌${closeHour - 24}:${m[3]}` : text;
+}
+
+/** 客人端表示専用：営業分から直接「翌」表記の営業時間文案を作る（例 600,1680 → "10:00〜翌4:00"） */
+export function formatGuestBusinessHours(openMinute: number, closeMinute: number): string {
+  return formatGuestHoursText(formatBusinessHours(openMinute, closeMinute));
+}
+
 /** 营业日内的时间格（开始分钟列表），[open, close) 以 slot 为步长 */
 export function businessSlots(openMinute: number, closeMinute: number, slotMinutes: number): number[] {
   if (slotMinutes <= 0) throw new Error("slotMinutes must be positive");

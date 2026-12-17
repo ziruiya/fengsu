@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { StationPage } from "@/server/guest/station";
-import { formatBusinessHours } from "@/lib/time/tokyo";
+import { formatGuestBusinessHours } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
@@ -45,7 +45,7 @@ export function StationPageView({ page, locale }: { page: StationPage; locale: L
               <dt>{l.genre}</dt>
               <dd>{s.genre}</dd>
               <dt>{l.hours}</dt>
-              <dd>{formatBusinessHours(s.openMinute, s.closeMinute)}</dd>
+              <dd>{formatGuestBusinessHours(s.openMinute, s.closeMinute)}</dd>
               <dt>{l.todayCount}</dt>
               <dd>{l.persons(s.todayCastCount)}</dd>
             </dl>
