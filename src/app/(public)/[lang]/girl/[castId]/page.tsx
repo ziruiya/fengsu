@@ -153,24 +153,13 @@ async function GirlContent({ params, searchParams }: Props) {
         ]}
       />
       <JsonLd data={castJsonLd(cast, photos[0] ? absoluteUrl(photos[0].src) : null, locale)} />
+      {photos.length > 0 && (
+        <section aria-label={t.photos}>
+          <CastGallery photos={photos} altPrefix={cast.stageName} locale={locale} photoIndexOffset={1} />
+        </section>
+      )}
       <header className="flex gap-4 pt-1">
-        {photos[0] ? (
-          // 派生图已是多尺寸 webp，直接用 srcSet；不经 next/image，免得再生成一份下架时清不掉的缓存
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={photos[0].src}
-            srcSet={photos[0].srcSet}
-            sizes="8rem"
-            width={photos[0].width}
-            height={photos[0].height}
-            loading="eager"
-            fetchPriority="high"
-            alt={photos[0].caption ?? `${cast.stageName}（${cast.homeShop.name}）`}
-            className="h-44 w-[8.25rem] shrink-0 rounded-lg object-cover"
-          />
-        ) : (
-          <Avatar name={cast.stageName} shopName={cast.homeShop.name} size="lg" />
-        )}
+        {photos.length === 0 && <Avatar name={cast.stageName} shopName={cast.homeShop.name} size="lg" />}
         <div className="min-w-0 space-y-1.5">
           {badge && (
             <span
@@ -202,12 +191,6 @@ async function GirlContent({ params, searchParams }: Props) {
           </p>
         </div>
       </header>
-      {photos.length > 1 && (
-        <section aria-label={t.photos}>
-          <CastGallery photos={photos.slice(1)} altPrefix={cast.stageName} locale={locale} photoIndexOffset={2} />
-        </section>
-      )}
-
       <section>
         <h2 className="g-h2">{t.profile}</h2>
         <dl className="g-dl tabular-nums">
