@@ -4,18 +4,28 @@ import { guestMessages } from "@/i18n/messages/guest";
 import type { PriceListView } from "@/server/pricing/display";
 
 /** 账单式料金：纸白面上コース行（左名右价、hairline 分隔），其下单列小字清单（指名料・交通費・入会金・注记）。 */
-export function PriceBill({ prices, locale }: { prices: PriceListView; locale: Locale }) {
+export function PriceBill({
+  prices,
+  locale,
+  excerpt = false,
+}: {
+  prices: PriceListView;
+  locale: Locale;
+  /** 首页用抜粋：主要コース先頭 3 件＋指名料のみ（エリア交通費の全量表は /price の PriceTable にだけ出す） */
+  excerpt?: boolean;
+}) {
   const t = guestMessages[locale].shop;
   const yen = commonMessages[locale].yen;
+  const courses = excerpt ? prices.courses.slice(0, 3) : prices.courses;
   const subRows: { label: string; amountYen: number }[] = [
     ...prices.nominations.map((n) => ({ label: n.label, amountYen: n.amountYen })),
-    ...prices.areaFees.map((a) => ({ label: a.name, amountYen: a.amountYen })),
+    ...(excerpt ? [] : prices.areaFees.map((a) => ({ label: a.name, amountYen: a.amountYen }))),
     ...(prices.admissionFeeYen > 0 ? [{ label: t.admissionFee, amountYen: prices.admissionFeeYen }] : []),
   ];
   return (
     <div className="rounded-[2px] border border-line bg-surface">
       <ul>
-        {prices.courses.map((c) => (
+        {courses.map((c) => (
           <li
             key={c.courseId}
             className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 last:border-b-0"

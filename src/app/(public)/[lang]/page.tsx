@@ -187,7 +187,7 @@ async function ShopList({
           <section>
             <h2 className="g-h2">{st.priceExcerpt}</h2>
             {extras.prices ? (
-              <PriceBill prices={extras.prices} locale={locale} />
+              <PriceBill prices={extras.prices} locale={locale} excerpt />
             ) : (
               <p className="g-info">{st.pricePreparing}</p>
             )}
