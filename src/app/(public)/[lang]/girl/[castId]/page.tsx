@@ -327,7 +327,7 @@ async function GirlContent({ params, searchParams }: Props) {
         ]}
       />
       {homePhone && (
-        <CastActionBar phone={homePhone} reserveHref={href("/schedule")} locale={locale} />
+        <CastActionBar phone={homePhone} reserveHref={href("/schedule")} locale={locale} castName={cast.stageName.replace(/[☆★]/g, "").replace(/【[^】]*】/g, "").trim()} />
       )}
     </article>
   );

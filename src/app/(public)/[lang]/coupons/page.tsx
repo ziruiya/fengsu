@@ -12,7 +12,6 @@ import { guestCouponHolder } from "@/server/guest/coupon-credential";
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { listPublicCoupons, listHeldCoupons, COUPON_EXCLUSIONS } from "@/server/pricing/coupons";
 import { getPool } from "@/server/db";
-import { formatTokyo } from "@/lib/time/tokyo";
 import { couponMessages } from "@/i18n/messages/coupons";
 import { commonMessages } from "@/i18n/messages/common";
 import { localizedPath } from "@/i18n/routing";
@@ -21,6 +20,9 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { claimCoupon } from "./actions";
 
 type Props = PageProps<"/[lang]/coupons">;
+
+/** 有効期限は日付まで（R17：分単位の時刻は出さない） */
+const expiryDateFormat = new Intl.DateTimeFormat("ja-JP", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Tokyo" });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -75,7 +77,7 @@ async function Coupons({ params }: Pick<Props, "params">) {
     {campaigns.map((campaign) => <section key={campaign.id} className="g-card space-y-2 p-4">
       <h2 className="font-display text-xl leading-7 font-bold">{campaign.title}</h2>
       <p className="text-[26px] leading-8 font-bold text-accent tabular-nums">−{commonMessages[locale].yen(campaign.discount_yen)}</p>
-      <p className="text-sm text-muted">{t.types[campaign.kind]} · {t.expiry} {formatTokyo(campaign.expires_at)}</p>
+      <p className="text-sm text-muted">{t.types[campaign.kind]} · {t.expiryDate(expiryDateFormat.format(campaign.expires_at))}</p>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         <li>{campaign.stackable ? t.stack : t.cannotStack}</li>
         {campaign.declaration_required && <li>{t.declare}</li>}

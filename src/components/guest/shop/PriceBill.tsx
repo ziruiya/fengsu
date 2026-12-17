@@ -2,6 +2,7 @@ import type { Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import type { PriceListView } from "@/server/pricing/display";
+import { NoteLines } from "@/components/PriceTable";
 
 /** 账单式料金：纸白面上コース行（左名右价、hairline 分隔），其下单列小字清单（指名料・交通費・入会金・注记）。 */
 export function PriceBill({
@@ -51,9 +52,9 @@ export function PriceBill({
         </ul>
       )}
       {prices.extraCostNote && (
-        <p className="border-t border-line px-4 py-2.5 text-[13px] leading-[19px] text-muted">
-          {prices.extraCostNote}
-        </p>
+        <div className="border-t border-line px-4 py-2.5 text-[13px] leading-[19px] text-muted">
+          <NoteLines note={prices.extraCostNote} locale={locale} />
+        </div>
       )}
     </div>
   );

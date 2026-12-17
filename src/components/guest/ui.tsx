@@ -393,7 +393,7 @@ export function ShopActionBar({ phone, locale }: { phone: string; locale: Locale
   );
 }
 
-export function CastActionBar({ phone, reserveHref, locale }: { phone: string; reserveHref: string; locale: Locale }) {
+export function CastActionBar({ phone, reserveHref, locale, castName }: { phone: string; reserveHref: string; locale: Locale; castName?: string }) {
   const t = guestUiMessages[locale].actionBar;
   return (
     <nav
@@ -409,7 +409,7 @@ export function CastActionBar({ phone, reserveHref, locale }: { phone: string; r
           {t.call}
         </a>
         <Link href={reserveHref} className="g-btn g-btn-primary flex-[0.62] sm:flex-none">
-          {t.reserveCast}
+          {castName ? t.reserveCastNamed(castName) : t.reserveCast}
         </Link>
       </div>
     </nav>
