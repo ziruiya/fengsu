@@ -16,7 +16,12 @@ export async function BookingReviewQueue({ user, locale, stage, shop, saved }: {
   const action = decideReviewAction.bind(null, stage);
   return (
     <section id="booking-reviews" className="space-y-3">
-      <h1 className="text-xl font-bold">{stage === "shop" ? t.shopReview : t.hqReview}</h1>
+      {/* shop 阶段嵌在掲載審査页（已有 h1）下用 h2；hq 阶段独立成页用 h1 */}
+      {stage === "shop" ? (
+        <h2 className="text-xl font-bold">{t.shopReview}</h2>
+      ) : (
+        <h1 className="text-xl font-bold">{t.hqReview}</h1>
+      )}
       {saved === "1" && <p role="status" className="text-sm text-green-800">{t.saved}</p>}
       {saved === "0" && <p role="alert" className="text-sm text-red-800">{t.failed}</p>}
       {queue.length === 0 && <p className="rounded border border-dashed p-3 text-sm text-gray-500">{t.queueEmpty}</p>}
