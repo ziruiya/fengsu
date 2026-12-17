@@ -105,6 +105,10 @@ export const guestMessages = defineMessages({
     },
     area: {
       title: (pref: string, city: string) => `${pref}${city}の店舗一覧`,
+      // SEO 復查 N1（2026-12-17）：一宮ハブ页だけ「店舗一覧」をやめ、エリア案内（当店案内を含む）口径にする。
+      // 配下 delihel 页（業種ランディング：風俗・デリヘル）とは検索意図を分離する。
+      ichinomiyaTitle: (pref: string, city: string, shops: string) => `${pref}${city}エリア案内｜${shops}`,
+      ichinomiyaHeading: (city: string) => `${city}エリア案内と当店のご案内`,
       description: (pref: string, city: string, shops: string) =>
         `${pref}${city}エリアの店舗（${shops}）。本日の出勤人数・営業時間・料金・お電話でのご予約。`,
       crumb: (city: string) => `${city}エリア`,

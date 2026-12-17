@@ -22,8 +22,9 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/area/[area
   const page = await areaOf((await params).area, locale);
   if (!page) return {};
   const t = guestMessages[locale].area;
+  const shopNames = page.shops.map((s) => s.name).join(commonMessages[locale].listSep);
   return publicMetadata({
-    title: t.title(page.prefecture, page.city),
+    title: page.areaSlug === "ichinomiya" ? t.ichinomiyaTitle(page.prefecture, page.city, shopNames) : t.title(page.prefecture, page.city),
     description: t.description(page.prefecture, page.city, page.shops.map((s) => s.name).join(commonMessages[locale].listSep)),
     path: `/area/${page.areaSlug}`,
     locale,
@@ -46,6 +47,11 @@ async function Area({ params }: PageProps<"/[lang]/area/[area]">) {
   const page = await areaOf(area, locale);
   if (!page) notFound();
   const m = guestMessages[locale];
+  const isIchinomiya = page.areaSlug === "ichinomiya";
+  const pageTitle = isIchinomiya
+    ? m.area.ichinomiyaTitle(page.prefecture, page.city, page.shops.map((s) => s.name).join(commonMessages[locale].listSep))
+    : m.area.title(page.prefecture, page.city);
+  const pageHeading = isIchinomiya ? m.area.ichinomiyaHeading(page.city) : m.area.title(page.prefecture, page.city);
   return (
     <article className="space-y-6">
       <Breadcrumbs
@@ -57,12 +63,12 @@ async function Area({ params }: PageProps<"/[lang]/area/[area]">) {
       />
       <JsonLd
         data={itemListJsonLd(
-          m.area.title(page.prefecture, page.city),
+          pageTitle,
           page.shops.map((s) => ({ name: s.name, path: "/" })),
           locale,
         )}
       />
-      <h1 className="pt-1 text-2xl font-bold">{m.area.title(page.prefecture, page.city)}</h1>
+      <h1 className="pt-1 text-2xl font-bold">{pageHeading}</h1>
       <p className="g-note">{m.area.resultCount(page.shops.length)}</p>
       <AreaShopList shops={page.shops} locale={locale} />
       {page.areaSlug === "ichinomiya" && (
