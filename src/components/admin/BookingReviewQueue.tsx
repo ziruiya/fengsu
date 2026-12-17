@@ -16,7 +16,7 @@ export async function BookingReviewQueue({ user, locale, stage, shop, saved }: {
   const action = decideReviewAction.bind(null, stage);
   return (
     <section id="booking-reviews" className="space-y-3">
-      <h2 className="text-xl font-bold">{stage === "shop" ? t.shopReview : t.hqReview}</h2>
+      <h1 className="text-xl font-bold">{stage === "shop" ? t.shopReview : t.hqReview}</h1>
       {saved === "1" && <p role="status" className="text-sm text-green-800">{t.saved}</p>}
       {saved === "0" && <p role="alert" className="text-sm text-red-800">{t.failed}</p>}
       {queue.length === 0 && <p className="rounded border border-dashed p-3 text-sm text-gray-500">{t.queueEmpty}</p>}
