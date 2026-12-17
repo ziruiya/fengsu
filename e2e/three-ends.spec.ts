@@ -44,7 +44,7 @@ test.describe("客人端", () => {
     await page.goto("/");
     await enterSite(page);
     for (const name of ["小牧店", "岐阜店", "名古屋店"]) {
-      await expect(page.getByRole("link", { name })).toBeVisible();
+      await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
     }
     // 封面の店名リンクは首页内の各店セクションへのアンカー。旧「店舗ページへ」導線はトップ統合で廃止し、
     // セクション内の料金リンクは根パス /price を指す（店舗ページ各タブは単店サイトの根パスに集約）
