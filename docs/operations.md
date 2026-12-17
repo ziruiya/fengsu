@@ -9,7 +9,7 @@
 |---|---|
 | 保存期限与匿名化（数据库规则） | `db/migrations/0015_data_governance.sql` |
 | 服务端入口 | `src/server/ops/`（retention / audit / log / env） |
-| 本部画面 | `/admin/hq/audit`（审计日志）、`/admin/hq/data`（保存期限）、`/admin/hq/reports`（店间分账） |
+| 本部画面 | `/admin/audit`（审计日志）、`/admin/data`（保存期限） |
 | 定时任务与运维脚本 | `scripts/ops/`、`scripts/media-sweep.ts` |
 | 环境模板 | `deploy/env/*.env.example` |
 | 健康检查 | `GET /api/health` |
@@ -40,13 +40,13 @@
 | 过期会话 | 过期后 1 天 | 删除 |
 | 审计日志 | 3 年 | 删除 |
 
-- 期限按**法人**设置，本部在 `/admin/hq/data` 修改（范围：客人信息 30〜3650 天，审计 365〜3650 天，查询失败 1〜365 天）；修改写审计 `retention.policy_update`（含前后值）。财务只读。
+- 期限按**法人**设置，本部在 `/admin/data` 修改（范围：客人信息 30〜3650 天，审计 365〜3650 天，查询失败 1〜365 天）；修改写审计 `retention.policy_update`（含前后值）。财务只读。
 - 进行中的订单（仮予約〜対応中）永远不动；判断用「实际结束时刻，没有就用预定结束时刻」。
 - 每次处理写一条审计 `retention.run`（只有件数），本部画面显示最近一次结果。
 - `booking_payments.note`（退款理由）是只追加账目，不做清空：**录入时不要写客人个人信息**（台账画面已提示）。
 - 照片：女孩撤回同意/下架即作废并删除文件（docs/media.md），不走这里的期限。
 
-## 3. 审计日志（`/admin/hq/audit`，只给本部）
+## 3. 审计日志（`/admin/audit`，只给本部）
 
 - 按东京日期范围、操作种类（前缀匹配）、店铺、操作者、对象 ID 筛选；每页 100 条，按时间倒序翻页。
 - 只看本法人：操作者属于本法人、或店铺属于本法人、或系统任务。
