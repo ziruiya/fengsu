@@ -175,7 +175,11 @@ test.describe("§11 一期验收", () => {
     await staff.getByRole("button", { name: "担当になって発信する" }).click();
     await staff.locator("select[name=result]").selectOption("no_answer");
     await staff.getByRole("button", { name: "発信を記録" }).click();
-    await expect(staff.locator("main")).toContainText("不在・未接続");
+    // 「不在・未接続」は select の選択肢にも含まれるため、文言では完了判定にならない。
+    // 到期清理が発信記録のコミット前に走ると誤分類されるので、DB に記録が入るまで待つ。
+    await expect
+      .poll(async () => (await sql<{ n: number }>("SELECT count(*)::int AS n FROM booking_call_attempts WHERE booking_id = $1", [a.bookingId]))[0].n)
+      .toBe(1);
     // B：没人拨
 
     // 两单都到硬截止（时间快进），打开台账即触发到期清理
