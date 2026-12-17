@@ -6,6 +6,7 @@ import { getShopCastCards, siteShop } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { itemListJsonLd, publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
+import { businessDateOf } from "@/lib/time/tokyo";
 import { Breadcrumbs, CastCard, CastGrid, JsonLd, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 
@@ -68,6 +69,7 @@ async function Girls({ params }: { params: PageProps<"/[lang]/girls">["params"] 
               shopName={shop.name}
               cutoffHour={shop.dayCutoffHour}
               locale={locale}
+              businessDate={businessDateOf(new Date(), shop.dayCutoffHour)}
             />
           ))}
         </CastGrid>
