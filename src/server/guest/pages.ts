@@ -2,8 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { getPool, query } from "../db";
 import { getCastPrimaryPhotos, type PublicCastPhoto } from "../content/submissions";
-import { getPublicShopBySlug, getShopById, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
-import { publicShopSql, siteShopSlug } from "../site-shop";
+import { getPublicShopBySlug, getShopById, getSiteShop, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
 import { businessDateOf } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { applyCastPrices, loadCastPriceOverrides } from "../pricing/cast-prices";
@@ -15,15 +14,13 @@ import { selectHomeCards } from "@/lib/home-cards";
 export const shopBySlug = cache(getPublicShopBySlug);
 
 /**
- * 根パス店舗ページ（/girls 等、単店化 A 档 2026-12-17）が表示する「本站の店舗」。
- * SITE_SHOP_SLUG 設定時はその店舗；未設定時は公開店舗の先頭（slug 順、ホームの並びと同一口径）。
+ * 根パス店舗ページ（/girls 等）が表示する「本站の店舗」（単店化 B-3）。
+ * 本站は唯一の公開店舗（getSiteShop が fail-closed に解析）；公開でなければ客人端には出さない。
+ * 日付に触れない（generateMetadata のプリレンダで new Date() を引かないため）。
  */
 export const siteShop = cache(async (locale: Locale = "ja"): Promise<PublicShopView | null> => {
-  const slug = siteShopSlug();
-  if (slug) return shopBySlug(slug, locale);
-  // フォールバックは日付に触れない軽い照会にする（generateMetadata のプリレンダで new Date() を引かないため）
-  const [row] = await query<{ slug: string }>(`SELECT s.slug FROM shops s WHERE ${publicShopSql("s")} ORDER BY s.slug LIMIT 1`);
-  return row ? shopBySlug(row.slug, locale) : null;
+  const site = await getSiteShop();
+  return site?.is_public ? shopBySlug(site.slug, locale) : null;
 });
 export const shopRowById = cache(getShopById);
 

@@ -7,7 +7,6 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, JsonLd } from "./ui";
 import { itemListJsonLd } from "@/lib/site";
 import { LandingLinks } from "./LandingLinks";
-import { homeNavLabel } from "@/server/site-shop";
 
 export function StationPageView({ page, locale }: { page: StationPage; locale: Locale }) {
   const m = guestMessages[locale];
@@ -21,7 +20,7 @@ export function StationPageView({ page, locale }: { page: StationPage; locale: L
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: homeNavLabel(m.nav), path: "/" },
+          { name: m.nav.top, path: "/" },
           { name: t.around(page.name), path: base },
           ...(page.genreSlug ? [{ name: heading, path: `${base}/${page.genreSlug}` }] : []),
         ]}

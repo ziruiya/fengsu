@@ -10,7 +10,6 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { PriceTable } from "@/components/PriceTable";
-import { homeNavLabel } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/price">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -47,7 +46,7 @@ async function Price({ params }: { params: PageProps<"/[lang]/price">["params"] 
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: homeNavLabel(m.nav), path: "/" },
+          { name: m.nav.top, path: "/" },
           { name: m.nav.price, path: "/price" },
         ]}
       />

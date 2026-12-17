@@ -2,7 +2,6 @@ import { query } from "./db";
 import { addDays, fromBusinessMinutes } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { l10n } from "@/i18n/content";
-import { publicCastSql, publicShopSql, siteShopSlug } from "./site-shop";
 
 export type BusinessType = "store" | "dispatch";
 
@@ -132,6 +131,7 @@ export type PublicShopListItem = PublicShopView & { todayCastCount: number };
 
 /** 店铺列表（不排名，按 slug 固定顺序）。todayCastCount = 该营业日在本店有已确认出勤的公开女孩数。 */
 export async function listPublicShops(businessDate: string, locale: Locale = "ja"): Promise<PublicShopListItem[]> {
+  const site = await getSiteShop();
   const shops = await query<ShopRow & { today_cast_count: number }>(
     `SELECT ${SHOP_COLUMNS},
        (SELECT count(DISTINCT sh.cast_id)::int
@@ -141,8 +141,8 @@ export async function listPublicShops(businessDate: string, locale: Locale = "ja
                  ($1::date + make_interval(mins => s.open_minute))::timestamp AT TIME ZONE 'Asia/Tokyo',
                  ($1::date + make_interval(mins => s.close_minute))::timestamp AT TIME ZONE 'Asia/Tokyo')
        ) AS today_cast_count
-     FROM shops s WHERE ${publicShopSql("s")} ORDER BY s.slug`,
-    [businessDate],
+     FROM shops s WHERE ${siteShopCondition("s", "$2")} ORDER BY s.slug`,
+    [businessDate, site?.id ?? null],
   );
   const areas = await dispatchAreasByShop(shops.map((s) => s.id), locale);
   return shops.map((s) => ({
@@ -152,9 +152,11 @@ export async function listPublicShops(businessDate: string, locale: Locale = "ja
 }
 
 export async function getPublicShopBySlug(slug: string, locale: Locale = "ja"): Promise<PublicShopView | null> {
-  const [shop] = await query<ShopRow>(`SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.slug = $1 AND ${publicShopSql("s")}`, [
-    slug,
-  ]);
+  const site = await getSiteShop();
+  const [shop] = await query<ShopRow>(
+    `SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.slug = $1 AND ${siteShopCondition("s", "$2")}`,
+    [slug, site?.id ?? null],
+  );
   if (!shop) return null;
   const areas = await dispatchAreasByShop([shop.id], locale);
   return toPublicShopView(shop, areas.get(shop.id) ?? [], locale);
@@ -166,18 +168,72 @@ export async function getShopById(id: string): Promise<ShopRow | null> {
 }
 
 /**
- * 本站店铺（单店化 B-2，管理端用）：确定性解析为唯一一家店。
- * - SITE_SHOP_SLUG 已设定（生产）：按 slug 取（不看 is_public，关公开也要能进管理端改回来）。
- * - 未设定（开发/测试）：取最早创建的一家店（种子里即第一家 komaki）；库里仍有演示店
- *   （gifu/nagoya）时管理端也只认这一家，不列出、不切换。
- * B-3 摘除 SITE_SHOP_SLUG 机制时再收敛为无条件单店。
+ * 本站店铺（单店化 B-3）：单店是代码固有形态，不再靠环境变量指定 slug。
+ * 解析规则（fail-closed，不许静默选错店）：
+ * - 恰好一家 is_public 店：它就是本站（客人端与管理端共用同一解析）。
+ * - 多家 is_public：配置错误，直接抛错。部署时须先把演示店等非本站店铺置 is_public=false，
+ *   否则客人端与管理端都会报错而不是悄悄展示其中一家。
+ * - 零家 is_public 且全库仅一家店：用它（保管理端可进、能把公开开关改回来；
+ *   客人端查询另带 is_public 条件，所以此时客人端仍看不到这家店）。
+ * - 零家 is_public 且多家店：抛错（无法判定本站是哪家，不猜）。
+ * - 全库零家店：返回 null（未初始化，调用方按无店处理）。
+ * 不做跨请求缓存：is_public 一改立即生效，且测试之间互不串扰；shops 表极小，解析成本可忽略。
  */
 export async function getSiteShop(): Promise<ShopRow | null> {
-  const slug = siteShopSlug();
-  const [shop] = slug
-    ? await query<ShopRow>(`SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.slug = $1`, [slug])
-    : await query<ShopRow>(`SELECT ${SHOP_COLUMNS} FROM shops s ORDER BY s.created_at, s.slug LIMIT 1`);
-  return shop ?? null;
+  const publicShops = await query<ShopRow>(
+    `SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.is_public ORDER BY s.slug LIMIT 2`,
+  );
+  if (publicShops.length > 1) {
+    throw new Error(
+      `本站解析失败：存在多家公开店铺（${publicShops.map((s) => s.slug).join(", ")}…），` +
+        "单店站点只允许一家 is_public 店，请把非本站店铺置为非公开",
+    );
+  }
+  if (publicShops.length === 1) return publicShops[0];
+  const shops = await query<ShopRow>(`SELECT ${SHOP_COLUMNS} FROM shops s ORDER BY s.slug LIMIT 2`);
+  if (shops.length > 1) {
+    throw new Error("本站解析失败：没有公开店铺且库中有多家店，无法判定本站，请把本站店铺置为公开");
+  }
+  return shops[0] ?? null;
+}
+
+const ALIAS_RE = /^[a-z_][a-z0-9_]{0,30}$/;
+const PLACEHOLDER_RE = /^\$[1-9][0-9]*$/;
+
+function sqlAlias(a: string): string {
+  if (!ALIAS_RE.test(a)) throw new Error(`invalid SQL alias: ${a}`);
+  return a;
+}
+
+function sqlPlaceholder(p: string): string {
+  if (!PLACEHOLDER_RE.test(p)) throw new Error(`invalid SQL placeholder: ${p}`);
+  return p;
+}
+
+/**
+ * 客人端「店铺可见」条件：该 shops 别名必须是本站（按解析出的 shop_id 过滤）且公开。
+ * placeholder 是调用方参数表里本站 shop_id 的占位符（如 "$2"），值传 getSiteShop()?.id ?? null；
+ * 本站不存在（空库）时 id 为 null，条件恒假。别名与占位符都过白名单，不引入注入。
+ */
+export function siteShopCondition(shopAlias: string, placeholder: string): string {
+  const s = sqlAlias(shopAlias);
+  return `(${s}.is_public AND ${s}.id = ${sqlPlaceholder(placeholder)}::uuid)`;
+}
+
+/**
+ * 客人端「女孩可见」的店铺侧条件（调用方仍自己写 c.status = 'active' AND c.profile_public）。
+ * homeShopAlias 是 JOIN 到 c.home_shop_id 的 shops 别名，placeholder 同 siteShopCondition。
+ * 可见口径与单店化前一致：所属店是本站；或所属店公开且近 30 天内在本店有确认出勤。
+ * 非公开的演示店所属女孩因此不可见（即使她在本店有出勤，所属店非公开也挡住）。
+ */
+export function siteCastCondition(castAlias: string, homeShopAlias: string, placeholder: string): string {
+  const c = sqlAlias(castAlias);
+  const s = sqlAlias(homeShopAlias);
+  const site = sqlPlaceholder(placeholder);
+  return `(${s}.is_public AND (${s}.id = ${site}::uuid OR EXISTS (
+      SELECT 1 FROM shifts _ss_sh
+       WHERE _ss_sh.cast_id = ${c}.id AND _ss_sh.status = 'confirmed' AND _ss_sh.shop_id = ${site}::uuid
+         AND upper(_ss_sh.period) > now() - interval '30 days')))`;
 }
 
 // ───────────────────────── 女孩与出勤（一人一身份，班次带勤務店列） ─────────────────────────
@@ -218,7 +274,9 @@ type CastRow = {
 
 /**
  * 本店 N 天的出勤表（女孩×营业日）：本店所属的女孩 + 区间内在本店有班次的女孩。班次只显示本店的。
- * publicOnly=true（客人端）只含公开资料的女孩与已生效班次；false（管理端）另含申请中与请假冻结的班次。
+ * publicOnly=true（客人端，shop 即本站）只含公开资料、且按本站口径可见的女孩（siteCastCondition：
+ * 所属店公开且为本站或近 30 天在本店有确认出勤，非公开演示店的女孩不出现）与已生效班次；
+ * false（管理端）另含申请中与请假冻结的班次，不做客人端可见过滤。
  */
 export async function getShopWeekBoard(
   shop: Pick<ShopRow, "id" | "day_cutoff_hour">,
@@ -242,11 +300,13 @@ export async function getShopWeekBoard(
   );
 
   const casts = await query<CastRow>(
-    `SELECT id, stage_name, age, height_cm, fs_l10n(catch_copy, catch_copy_zh, $4) AS catch_copy, profile_public, home_shop_id
-       FROM casts
-      WHERE status = 'active' AND ($2::boolean = false OR profile_public)
-        AND (home_shop_id = $1 OR id = ANY($3::uuid[]))
-      ORDER BY (home_shop_id <> $1), sort, stage_name`,
+    `SELECT c.id, c.stage_name, c.age, c.height_cm, fs_l10n(c.catch_copy, c.catch_copy_zh, $4) AS catch_copy,
+            c.profile_public, c.home_shop_id
+       FROM casts c JOIN shops home ON home.id = c.home_shop_id
+      WHERE c.status = 'active' AND ($2::boolean = false OR c.profile_public)
+        AND (c.home_shop_id = $1 OR c.id = ANY($3::uuid[]))
+        AND ($2::boolean = false OR ${siteCastCondition("c", "home", "$1")})
+      ORDER BY (c.home_shop_id <> $1), c.sort, c.stage_name`,
     [shop.id, publicOnly, [...new Set(shifts.map((x) => x.cast_id))], locale],
   );
 
@@ -309,12 +369,13 @@ export async function getPublicCastProfile(
   locale: Locale = "ja",
 ): Promise<PublicCastProfile | null> {
   if (!/^[0-9a-f-]{36}$/i.test(castId)) return null;
+  const site = await getSiteShop();
   const [c] = await query<CastRow & { home_slug: string; home_name: string }>(
     `SELECT c.id, c.stage_name, c.age, c.height_cm, fs_l10n(c.catch_copy, c.catch_copy_zh, $2) AS catch_copy,
             c.profile_public, c.home_shop_id, s.slug AS home_slug, fs_l10n(s.name, s.name_zh, $2) AS home_name
        FROM casts c JOIN shops s ON s.id = c.home_shop_id
-      WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND ${publicCastSql("c", "s")}`,
-    [castId, locale],
+      WHERE c.id = $1 AND c.status = 'active' AND c.profile_public AND ${siteCastCondition("c", "s", "$3")}`,
+    [castId, locale, site?.id ?? null],
   );
   if (!c) return null;
   const shifts = await query<{
@@ -331,17 +392,16 @@ export async function getPublicCastProfile(
             to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => s.day_cutoff_hour),
                     'YYYY-MM-DD') AS business_date
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id
-      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND ${publicShopSql("s")} AND sh.period && tstzrange($2, $3)
+      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND ${siteShopCondition("s", "$5")} AND sh.period && tstzrange($2, $3)
       ORDER BY lower(sh.period)`,
-    [castId, from, to, locale],
+    [castId, from, to, locale, site?.id ?? null],
   );
-  // 一店一站：所属不是本站的女孩在本站也只以本店名义出现（不暴露其他店）
-  const site = siteShopSlug();
+  // 单店：所属不是本站的女孩在本站也只以本店名义出现（不暴露其他店）
   let homeShop = { id: c.home_shop_id, slug: c.home_slug, name: c.home_name };
-  if (site && c.home_slug !== site) {
-    const siteShop = await getPublicShopBySlug(site, locale);
-    if (!siteShop) return null;
-    homeShop = { id: siteShop.id, slug: siteShop.slug, name: siteShop.name };
+  if (site && c.home_shop_id !== site.id) {
+    const siteView = await getPublicShopBySlug(site.slug, locale);
+    if (!siteView) return null;
+    homeShop = { id: siteView.id, slug: siteView.slug, name: siteView.name };
   }
   return {
     castId: c.id,

@@ -12,7 +12,6 @@ import { localeOf } from "@/server/guest/locale";
 // 店铺装修（一店一站：各店分支只改这两个文件，见 docs/shop-branches.md）
 import { GUEST_THEME, guestFontVariables } from "./theme";
 import "./theme.css";
-import { homeNavLabel, isSingleShopSite } from "@/server/site-shop";
 
 
 /** 页面壳在构建时预渲染（日语单语言，URL 无前缀，见 docs/i18n.md） */
@@ -30,7 +29,7 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
       <header className="sticky top-0 z-30 bg-ink text-white">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-3 px-4">
           <Link href={localizedPath("/", locale)} className="min-w-0 leading-tight">
-            <span className="block truncate font-display text-lg font-bold tracking-wider">{isSingleShopSite() ? SITE_NAME : t.brand}</span>
+            <span className="block truncate font-display text-lg font-bold tracking-wider">{SITE_NAME}</span>
             <span className="block truncate text-[10px] text-white/60">{ui.tagline}</span>
           </Link>
           <div className="flex shrink-0 items-center gap-2">
@@ -47,7 +46,7 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
       <footer className="bg-ink px-4 pt-6 pb-8 text-center text-xs text-white/70">
         <nav aria-label={ui.footerNav} className="mb-4 flex flex-wrap justify-center gap-x-5 gap-y-2">
           <Link href={localizedPath("/", locale)} className="py-1 text-white/90 underline">
-            {homeNavLabel(m.nav)}
+            {m.nav.top}
           </Link>
           <Link href={localizedPath("/girls", locale)} className="py-1 text-white/90 underline">
             {m.nav.girls}

@@ -5,9 +5,8 @@ import { loadEffectivePriceBook } from "../pricing/repo";
 import { basePrice, NOMINATION_CODES, type PriceBook } from "../pricing/engine";
 import { markFor, shopMark, type Range, type ShopMark, type SlotInput, type SlotMark, type WebWindow } from "@/lib/availability";
 import { addDays, businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/tokyo";
-import type { ShopRow } from "../shops";
+import { getSiteShop, siteShopCondition, type ShopRow } from "../shops";
 import type { Locale } from "@/i18n/config";
-import { publicShopSql } from "../site-shop";
 
 /**
  * 客人端时间表的数据装配（计划书 §1.1 时间表网格、§6 空档）。
@@ -183,6 +182,7 @@ export type CastSegment = {
  * 营业日按本店切换时刻判定。
  */
 export async function getCastDaySegments(castId: string, date: string, now: Date, locale: Locale = "ja"): Promise<CastSegment[]> {
+  const site = await getSiteShop();
   const shifts = await query<{
     shop_id: string;
     slug: string;
@@ -198,10 +198,10 @@ export async function getCastDaySegments(castId: string, date: string, now: Date
     `SELECT s.id AS shop_id, s.slug, fs_l10n(s.name, s.name_zh, $3) AS name, lower(sh.period) AS lo, upper(sh.period) AS hi,
             s.open_minute, s.close_minute, s.day_cutoff_hour, s.slot_minutes, s.accepting_reservations
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id
-      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND ${publicShopSql("s")}
+      WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND ${siteShopCondition("s", "$4")}
         AND to_char((lower(sh.period) AT TIME ZONE 'Asia/Tokyo') - make_interval(hours => s.day_cutoff_hour), 'YYYY-MM-DD') = $2
       ORDER BY lower(sh.period)`,
-    [castId, date, locale],
+    [castId, date, locale, site?.id ?? null],
   );
   return Promise.all(
     shifts.map(async (sh): Promise<CastSegment> => {

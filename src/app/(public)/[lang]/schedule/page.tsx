@@ -14,7 +14,6 @@ import { Breadcrumbs, DateTabs, Loading, RelatedLinks, ShopTabs } from "@/compon
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { ShopTimetable } from "@/components/guest/Timetable";
 import { WeekBoard } from "@/components/WeekBoard";
-import { homeNavLabel } from "@/server/site-shop";
 
 type Props = PageProps<"/[lang]/schedule">;
 
@@ -69,7 +68,7 @@ async function Schedule({ params, searchParams }: Pick<Props, "params" | "search
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: homeNavLabel(m.nav), path: "/" },
+          { name: m.nav.top, path: "/" },
           { name: m.nav.schedule, path: "/schedule" },
         ]}
       />

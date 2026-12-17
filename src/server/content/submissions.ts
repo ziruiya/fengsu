@@ -7,7 +7,7 @@ import { diaryAudienceSql, diarySchema, type DiaryPayload } from "./diary-policy
 import { getMediaStorage } from "../media/storage";
 import { makeVideoMaster, VideoRejected, type VideoError } from "../media/video";
 import { ImageRejected, makeDerivatives, makeMaster, type DerivativeVariant, type ImageError } from "../media/image";
-import { publicCastSql } from "../site-shop";
+import { getSiteShop, siteCastCondition } from "../shops";
 import { notifyIndexNowSoon } from "../indexnow";
 
 /**
@@ -605,6 +605,7 @@ export function privateMediaUrl(submissionId: string): string {
 /** 公开派生图：每次查库，只给「投稿 approved + 文件未作废」的 */
 export async function getPublicMedia(token: string, variant: string, memberId?: string): Promise<{ bytes: Buffer; mime: string; isDiary: boolean } | null> {
   if (!/^[A-Za-z0-9_-]{22}$/.test(token) || !(PUBLIC_VARIANTS as readonly string[]).includes(variant)) return null;
+  const site = await getSiteShop();
   const [row] = await query<{ storage_key: string; mime: string; is_diary: boolean }>(
     `SELECT m.storage_key, m.mime, s.kind = 'diary' AS is_diary FROM content_submissions s
        JOIN media_objects m ON m.submission_id = s.id AND m.role = 'derivative' AND m.deleted_at IS NULL AND m.variant = $2
@@ -612,8 +613,8 @@ export async function getPublicMedia(token: string, variant: string, memberId?: 
        JOIN shops sh ON sh.id = c.home_shop_id
       WHERE s.public_key = $1 AND s.status = 'approved'
         AND (s.kind = 'photo' OR (s.kind = 'diary' AND c.status = 'active' AND c.profile_public
-             AND ${publicCastSql("c", "sh")} AND ${diaryAudienceSql("$3")}))`,
-    [token, variant, memberId ?? null],
+             AND ${siteCastCondition("c", "sh", "$4")} AND ${diaryAudienceSql("$3")}))`,
+    [token, variant, memberId ?? null, site?.id ?? null],
   );
   if (!row) return null;
   const bytes = await getMediaStorage().get(row.storage_key);
@@ -682,16 +683,18 @@ export type SitemapVideo = {
 
 /** sitemap 视频扩展用（SEO 审计 2026-12-13）：全部公开中视频，公开条件与 getPublicCastVideos 一致，另要求所属店公开 */
 export async function listSitemapVideos(): Promise<SitemapVideo[]> {
+  const site = await getSiteShop();
   return query<SitemapVideo>(
     `SELECT s.cast_id AS "castId", c.stage_name AS "stageName", sh.name AS "shopName",
             s.public_key AS "publicKey", m.duration_ms AS "durationMs", s.reviewed_at AS "reviewedAt"
        FROM content_submissions s
        JOIN casts c ON c.id = s.cast_id
-       JOIN shops sh ON sh.id = c.home_shop_id AND ${publicCastSql("c", "sh")}
+       JOIN shops sh ON sh.id = c.home_shop_id AND ${siteCastCondition("c", "sh", "$1")}
        JOIN media_objects m ON m.submission_id = s.id AND m.role = 'original' AND m.deleted_at IS NULL
       WHERE s.kind = 'video' AND s.status = 'approved' AND s.public_key IS NOT NULL
         AND c.status = 'active' AND c.profile_public
       ORDER BY s.cast_id, s.sort, s.reviewed_at, s.id`,
+    [site?.id ?? null],
   );
 }
 

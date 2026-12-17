@@ -4,8 +4,7 @@ import { normalizePhone } from "@/lib/guest-booking";
 import { businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/tokyo";
 import { canAccessSiteShop, type SessionUser } from "../authz";
 import { query, withTransaction } from "../db";
-import { getShopById } from "../shops";
-import { siteShopSlug } from "../site-shop";
+import { getShopById, getSiteShop } from "../shops";
 import { displayPriceBook, shortestCourseMinutes } from "./timetable";
 
 type ShopScope = { id: string; corporationId: string };
@@ -15,8 +14,8 @@ export async function registerWaitlist(shopId: string, castId: string, start: Da
   const phone = normalizePhone(rawPhone);
   if (!phone || !Number.isFinite(start.getTime())) return null;
   const shop = await getShopById(shopId);
-  const site = siteShopSlug();
-  if (!shop?.is_public || !shop.accepting_reservations || (site && shop.slug !== site)) return null;
+  const site = await getSiteShop();
+  if (!shop?.is_public || !shop.accepting_reservations || shop.id !== site?.id) return null;
   const date = businessDateOf(start, shop.day_cutoff_hour);
   if (!businessSlots(shop.open_minute, shop.close_minute, shop.slot_minutes)
     .some((m) => +fromBusinessMinutes(date, m) === +start)) return null;

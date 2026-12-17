@@ -32,7 +32,6 @@ import { memberMessages } from "@/i18n/messages/member";
 import { favoriteAction } from "../../member/actions";
 import { videoMessages } from "@/i18n/messages/video";
 import { getPublicCastPhotos, getPublicCastVideos } from "@/server/content/submissions";
-import { homeNavLabel } from "@/server/site-shop";
 
 type Props = PageProps<"/[lang]/girl/[castId]">;
 
@@ -148,7 +147,7 @@ async function GirlContent({ params, searchParams }: Props) {
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: homeNavLabel(m.nav), path: "/" },
+          { name: m.nav.top, path: "/" },
           { name: m.nav.girls, path: "/girls" },
           { name: cast.stageName, path: `/girl/${cast.castId}` },
         ]}

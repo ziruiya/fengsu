@@ -12,7 +12,7 @@ import { diaryPath, getDiary } from "@/server/content/diaries";
 import { query } from "@/server/db";
 import { guestMessages } from "@/i18n/messages/guest";
 import { localeOf } from "@/server/guest/locale";
-import { homeNavLabel, siteShopSlug } from "@/server/site-shop";
+import { getSiteShop } from "@/server/shops";
 
 type Props = PageProps<"/[lang]/girl/[castId]/diary/[diaryId]">;
 
@@ -42,23 +42,20 @@ async function DiaryContent({ params }: Pick<Props, "params">) {
   if (!diary) notFound();
   const locale = await localeOf(params);
   const t = diaryMessages[locale];
-  // 一店一站：所属店不是本站店铺时显示本站店铺，不暴露其他分店
-  const site = siteShopSlug();
-  const [homeShop] = site
+  // 单店：只显示本站店铺，不暴露女孩所属的其他（演示）店
+  const site = await getSiteShop();
+  const [homeShop] = site?.is_public
     ? await query<{ slug: string; name: string }>(
-        'SELECT s.slug, fs_l10n(s.name, s.name_zh, $2) AS name FROM shops s WHERE s.slug = $1 AND s.is_public',
-        [site, locale],
+        'SELECT s.slug, fs_l10n(s.name, s.name_zh, $2) AS name FROM shops s WHERE s.id = $1 AND s.is_public',
+        [site.id, locale],
       )
-    : await query<{ slug: string; name: string }>(
-        'SELECT s.slug, fs_l10n(s.name, s.name_zh, $2) AS name FROM casts c JOIN shops s ON s.id = c.home_shop_id WHERE c.id = $1',
-        [castId, locale],
-      );
+    : [];
   return (
     <article className="space-y-4">
       <Breadcrumbs
         locale={locale}
         items={[
-          { name: homeNavLabel(guestMessages[locale].nav), path: "/" },
+          { name: guestMessages[locale].nav.top, path: "/" },
           { name: guestMessages[locale].nav.girls, path: "/girls" },
           { name: diary.stageName, path: `/girl/${castId}` },
           { name: diary.title, path: diaryPath(castId, diaryId) },

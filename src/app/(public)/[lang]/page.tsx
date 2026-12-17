@@ -31,15 +31,13 @@ import { getShopCastRanking } from "@/server/guest/reviews";
 import { listPublicCoupons } from "@/server/pricing/coupons";
 import { getPool } from "@/server/db";
 import { shopJsonLd } from "@/server/guest/seo";
-import { isSingleShopSite } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const locale = await localeOf(params);
   const t = guestMessages[locale].home;
-  // 一店一站：首页就是本店的门面，标题只用站名，不写「店舗一覧」
-  const single = isSingleShopSite();
-  const title = single ? t.seoTitle(SITE_NAME) : t.title(SITE_NAME);
-  const description = single ? t.seoDescription(SITE_NAME) : t.description;
+  // 单店：首页就是本店的门面，标题只用站名，不写「店舗一覧」
+  const title = t.seoTitle(SITE_NAME);
+  const description = t.seoDescription(SITE_NAME);
   return {
     ...publicMetadata({ title, description, path: "/", locale }),
     // 首页标题不加模板后缀（已含站名）
@@ -91,10 +89,9 @@ async function ShopList({
     getCastPrimaryPhotos([...new Set(diaries.map((entry) => entry.castId))]),
   ]);
 
-  // 単店化 A 档（2026-12-17）：旧店舗トップをホームへ統合。
-  // 単店サイト（公開店舗 1 件）でのみ、店舗トップ固有の内容ブロックと LocalBusiness JSON-LD を出す。
-  // 統合の対応表は docs/single-shop-a-tier-review-20261217.md を参照。
-  const singleShop = isSingleShopSite() && shops.length === 1 ? shops[0] : null;
+  // 旧店舗トップをホームへ統合済み：公開店舗は本站 1 件のみ（単店化 B-3），
+  // 店舗トップ固有の内容ブロックと LocalBusiness JSON-LD を出す。
+  const singleShop = shops.length === 1 ? shops[0] : null;
   const extras = singleShop
     ? await (async () => {
         const [{ cards }, prices, ranking, campaigns, pickup] = await Promise.all([
@@ -139,7 +136,7 @@ async function ShopList({
           />
         </>
       )}
-      {isSingleShopSite() && shops.length === 1 && <HomeIntro shop={shops[0]} locale={locale} />}
+      {shops.length === 1 && <HomeIntro shop={shops[0]} locale={locale} />}
       {singleShop && extras && (
         <>
           <ConceptSection shop={singleShop} locale={locale} />
