@@ -75,7 +75,7 @@ export async function webHold(
   cast: string,
   start: string,
   minutes: number,
-  opts: { date?: string; phone?: string } = {},
+  opts: { date?: string; phone?: string; customerName?: string } = {},
 ) {
   const s = state();
   const date = opts.date ?? s.day;
@@ -97,7 +97,7 @@ export async function webHold(
       endsAt: new Date(startsAt.getTime() + minutes * 60_000),
       channel: "web",
       phone: opts.phone ?? "09000001234",
-      customerName: "E2Eテスト客",
+      customerName: opts.customerName ?? "E2Eテスト客",
       priceQuoteId: q.id,
     });
     await c.query("COMMIT");
@@ -110,7 +110,8 @@ export async function webHold(
   }
 }
 
-export const bookingUrl = (shop: string, bookingId: string) => `/admin/shops/${state().shopIds[shop]}/bookings/${bookingId}`;
+/** 单店化 B-2：管理端 URL 无店铺段（shop 参数保留签名兼容旧调用，忽略） */
+export const bookingUrl = (_shop: string, bookingId: string) => `/admin/bookings/${bookingId}`;
 
 /** 管理端：打开电话入单画面并直接带上内容（与店员在表单里选好后点「料金を計算」等价） */
 export async function openPhoneOrder(
@@ -130,7 +131,7 @@ export async function openPhoneOrder(
     nom: opts.nom ?? "main",
     ext: "0",
   });
-  await page.goto(`/admin/shops/${s.shopIds[shop]}/bookings/new?${p}`);
+  await page.goto(`/admin/bookings/new?${p}`);
   await expect(page.getByRole("heading", { name: "内容の確認" })).toBeVisible();
 }
 
@@ -312,7 +313,7 @@ export async function shiftAt(shop: string, cast: string, date: string, from: st
   return r;
 }
 
-export const shiftsUrl = (shop: string, week = state().day) => `/admin/shops/${state().shopIds[shop]}/shifts?week=${week}`;
+export const shiftsUrl = (_shop: string, week = state().day) => `/admin/shifts?week=${week}`;
 
 /** 出勤管理画面：代理登録（approveNow 默认勾选，staff 无此项） */
 export async function proxyShift(

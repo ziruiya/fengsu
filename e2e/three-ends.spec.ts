@@ -155,7 +155,7 @@ test.describe("管理端", () => {
   test("网页仮予約进入台账「電話確認待ち」；号码默认遮盖，查看完整号码留痕", async ({ browser }) => {
     const h = await webHold("komaki", "sakura", "17:00", 60, { phone: "09033334444" });
     const staff = await loginAs(browser, "komaki.staff");
-    await staff.goto(`/admin/shops/${state().shopIds.komaki}/ledger`);
+    await staff.goto("/admin/ledger");
     const waiting = staff.locator("section", { has: staff.getByRole("heading", { name: /電話確認待ち/ }) });
     await expect(waiting).toContainText("さくら");
     await expect(waiting).toContainText("090-****-4444");
@@ -169,36 +169,60 @@ test.describe("管理端", () => {
   });
 
   test("电话入单 → 派单看板可见；日报可打开", async ({ browser }) => {
-    const staff = await loginAs(browser, "gifu.staff");
-    const o = await phoneOrder(staff, "gifu", "yui", "18:00", 70, { customerName: "三端テスト客" });
+    const staff = await loginAs(browser, "komaki.staff");
+    const o = await phoneOrder(staff, "komaki", "sakura", "14:00", 60, { customerName: "三端テスト客" });
     expect(o.ok, o.message).toBe(true);
-    await staff.goto(`/admin/shops/${state().shopIds.gifu}/dispatch`);
+    await staff.goto("/admin/dispatch");
     await expect(staff.locator("main")).toBeVisible();
-    await staff.goto(`/admin/shops/${state().shopIds.gifu}/reports/daily`);
+    await staff.goto("/admin/reports/daily");
     await expect(staff.getByRole("heading", { name: /日報/ })).toBeVisible();
   });
 
-  test("出勤管理・掲載審査・料金画面可打开（店长），他店一律 404，掲載審査店员进不去", async ({ browser }) => {
+  test("单店管理端：功能区在 /admin 根层级、页眉显示本店店名无切换器、旧 URL 301 到新路径、掲載審査店员进不去", async ({ browser }) => {
     const s = state().shopIds;
     const mgr = await loginAs(browser, "komaki.manager");
-    for (const sub of ["shifts", "review", "prices"]) {
-      const res = await mgr.goto(`/admin/shops/${s.komaki}/${sub}`);
+    for (const sub of ["shifts", "review", "prices", "ledger", "dispatch", "customers", "coupons", "casts", "staff", "settings"]) {
+      const res = await mgr.goto(`/admin/${sub}`);
       expect(res?.status(), sub).toBe(200);
       await expect(mgr.getByRole("heading", { level: 1 })).toBeVisible();
-      // 鉴权在 Suspense 内，流式渲染下 HTTP 状态为 200，正文是 404 页（与台账/单据页同一做法）
-      await mgr.goto(`/admin/shops/${s.nagoya}/${sub}`);
-      await expect(mgr.locator("body"), `他店 ${sub}`).toContainText("404");
-      await expect(mgr.locator("body"), `他店 ${sub}`).not.toContainText("名古屋店");
     }
+    // 页眉显示本店店名，没有店铺切换器/演示店名
+    await mgr.goto("/admin");
+    await expect(mgr.locator("header")).toContainText("小牧店");
+    await expect(mgr.locator("body")).not.toContainText("岐阜店");
+    await expect(mgr.locator("body")).not.toContainText("名古屋店");
+    // 旧管理端 URL 301 到新路径（演示店 id 也落到本站新路径，不列出演示店）
+    await mgr.goto(`/admin/shops/${s.nagoya}/shifts`);
+    await expect(mgr).toHaveURL(/\/admin\/shifts$/);
+    await expect(mgr.locator("body")).not.toContainText("名古屋店");
+    await mgr.goto(`/admin/shops/${s.komaki}/ledger`);
+    await expect(mgr).toHaveURL(/\/admin\/ledger$/);
     const staff = await loginAs(browser, "komaki.staff");
-    await staff.goto(`/admin/shops/${s.komaki}/review`);
+    await staff.goto("/admin/review");
     await expect(staff.locator("body")).toContainText("404");
+  });
+
+  test("HQ 并入单店管理端：backs/audit/data/reviews 在 /admin 根层级，旧 /admin/hq/* 301，master 并入设置", async ({ browser }) => {
+    const hq = await loginAs(browser, "hq");
+    for (const sub of ["backs", "audit", "data", "reviews"]) {
+      const res = await hq.goto(`/admin/${sub}`);
+      expect(res?.status(), sub).toBe(200);
+      await expect(hq.getByRole("heading", { level: 1 })).toBeVisible();
+    }
+    await hq.goto("/admin/hq/backs");
+    await expect(hq).toHaveURL(/\/admin\/backs$/);
+    await hq.goto("/admin/hq/master");
+    await expect(hq).toHaveURL(/\/admin\/settings$/);
+    // 店长进不了 hq-only 区
+    const mgr = await loginAs(browser, "komaki.manager");
+    await mgr.goto("/admin/audit");
+    await expect(mgr.locator("body")).toContainText("404");
   });
 
   test("出勤双控：女孩申请→店员不能批、店长批准才确定；店员代理登録（理由必填）→店长批准；店长代理登録同时批准即确定", async ({ browser }) => {
     const s = state();
     const mio = await stageName("mio");
-    const rin = await stageName("rin");
+    const sakura = await stageName("sakura");
 
     // ① 女孩本人申请（所属店小牧）
     const cast = await loginAs(browser, "cast.mio");
@@ -235,22 +259,21 @@ test.describe("管理端", () => {
     expect((await approveOnShifts(mgr, "komaki", mio)).get("ok")).toBe("shift_approved");
     expect((await shiftAt("komaki", "mio", s.day, "18:00")).status).toBe("confirmed");
 
-    // ③ 店长代理登録本店女孩并同时批准 → 即确定，出勤一览可见
-    const gifu = await loginAs(browser, "gifu.manager");
-    const entered = await proxyShift(gifu, "gifu", { cast: "rin", from: "14:00", to: "18:00", reason: "店長代理登録（E2E）" });
+    // ③ 店长代理登録本站女孩并同时批准 → 即确定，出勤一览可见
+    const entered = await proxyShift(mgr, "komaki", { cast: "sakura", from: "20:00", to: "22:00", reason: "店長代理登録（E2E）" });
     expect(entered.get("ok")).toBe("shift_entered_confirmed");
-    expect((await shiftAt("gifu", "rin", s.day, "14:00")).status).toBe("confirmed");
-    await gifu.goto(shiftsUrl("gifu"));
-    await expect(gifu.locator("tr", { hasText: rin }).filter({ hasText: "14:00〜18:00" })).toBeVisible();
+    expect((await shiftAt("komaki", "sakura", s.day, "20:00")).status).toBe("confirmed");
+    await mgr.goto(shiftsUrl("komaki"));
+    await expect(mgr.locator("tr", { hasText: sakura }).filter({ hasText: "20:00〜22:00" })).toBeVisible();
   });
   test("掲載審査：女孩投稿照片 → 店长看私有预览后承認公开 → 客人端女孩页出现 → 取り下げ后公开地址 404；另一张却下后本人看到理由", async ({ browser, request }) => {
     const s = state();
-    const kaede = await stageName("kaede"); // 岐阜所属
+    const mioName = await stageName("mio"); // 小牧所属
     // 纯色虚构测试图（不用任何真实照片）
     const png = (r: number, g: number, b: number) =>
       sharp({ create: { width: 640, height: 800, channels: 3, background: { r, g, b } } }).png().toBuffer();
 
-    const cast = await loginAs(browser, "cast.kaede");
+    const cast = await loginAs(browser, "cast.mio");
     const submit = async (buf: Buffer, caption: string) => {
       await cast.goto("/cast/profile");
       const form = cast.locator("form", { has: cast.locator("input[name=photo]") });
@@ -264,15 +287,15 @@ test.describe("管理端", () => {
     await submit(await png(60, 120, 200), "E2E却下テスト");
     const subs = await sql<{ id: string; status: string; caption: string }>(
       "SELECT id, status, payload->>'caption' AS caption FROM content_submissions WHERE cast_id = $1 AND kind = 'photo' ORDER BY submitted_at",
-      [s.castIds.kaede],
+      [s.castIds.mio],
     );
     expect(subs.map((x) => x.status)).toEqual(["pending", "pending"]);
 
     // 店长：审核队列里有两张，私有预览能显示
-    const mgr = await loginAs(browser, "gifu.manager");
-    await mgr.goto(`/admin/shops/${s.shopIds.gifu}/review`);
+    const mgr = await loginAs(browser, "komaki.manager");
+    await mgr.goto("/admin/review");
     const item = (caption: string) => mgr.locator("article", { hasText: caption });
-    await expect(item("E2E公開テスト")).toContainText(kaede);
+    await expect(item("E2E公開テスト")).toContainText(mioName);
     const preview = item("E2E公開テスト").locator("img").first();
     await expect.poll(() => preview.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
 
@@ -287,7 +310,7 @@ test.describe("管理端", () => {
 
     // 客人端女孩页出现公开图，地址可取
     const guest = await browser.newPage();
-    await guest.goto(`/girl/${s.castIds.kaede}`);
+    await guest.goto(`/girl/${s.castIds.mio}`);
     await enterSite(guest);
     const img = guest.locator("main img").first();
     await expect(img).toBeVisible();
@@ -301,7 +324,7 @@ test.describe("管理端", () => {
     await expect(cast.locator("main")).toContainText("顔がはっきり写っていないため（E2E）");
 
     // 取り下げ → 公开地址 404
-    await mgr.goto(`/admin/shops/${s.shopIds.gifu}/review`);
+    await mgr.goto("/admin/review");
     const pub = mgr.locator("li", { hasText: "E2E公開テスト" }).filter({ has: mgr.getByRole("button", { name: "取り下げ" }) });
     await pub.locator("input[name=reason]").fill("掲載期間終了（E2E）");
     await pub.getByRole("button", { name: "取り下げ" }).click();
@@ -311,26 +334,26 @@ test.describe("管理端", () => {
   });
   test("料金：店长建草稿改价 → 发布前客人端不变、预览已变 → 发布后客人端女孩页＝预览，新入单用新价，旧单价格快照不变", async ({ browser, page }) => {
     const s = state();
-    const yui = await stageName("yui"); // 岐阜所属
-    const course = (await coursesOf("gifu"))[0];
+    const aoi = await stageName("aoi"); // 小牧所属
+    const course = (await coursesOf("komaki"))[0];
     const norm = (t: string) => t.replace(/\s+/g, "");
     const guestTable = async () => {
-      await page.goto(`/girl/${s.castIds.yui}`);
+      await page.goto(`/girl/${s.castIds.aoi}`);
       await enterSite(page);
       const tb = page.locator("section", { has: page.getByRole("heading", { name: "料金" }) }).locator("table tbody").first();
       await expect(tb.locator("tr").first()).toBeVisible();
       return norm((await tb.textContent()) ?? "");
     };
     // 改价前先有一张旧单（价格快照）
-    const oldHold = await webHold("gifu", "yui", "13:30", course.minutes, { phone: "09012120005" });
+    const oldHold = await webHold("komaki", "aoi", "14:00", course.minutes, { phone: "09012120005" });
     const [old] = await sql<{ id: string; total_yen: number }>(
       "SELECT b.id, q.total_yen FROM bookings b JOIN price_quotes q ON q.id = b.price_quote_id WHERE b.id = $1",
       [oldHold.bookingId],
     );
     const before = await guestTable();
 
-    const mgr = await loginAs(browser, "gifu.manager");
-    await mgr.goto(`/admin/shops/${s.shopIds.gifu}/prices`);
+    const mgr = await loginAs(browser, "komaki.manager");
+    await mgr.goto("/admin/prices");
     await mgr.getByRole("button", { name: "最新版から草稿を作成" }).click();
     await mgr.waitForURL(/ok=created/);
     const bookId = new URL(mgr.url()).searchParams.get("book")!;
@@ -342,10 +365,10 @@ test.describe("管理端", () => {
 
     // 发布前：客人端不变；预览（同一计算）已反映新价
     expect(await guestTable()).toBe(before);
-    await mgr.goto(`/admin/shops/${s.shopIds.gifu}/prices?book=${bookId}&preview=${s.castIds.yui}`);
+    await mgr.goto(`/admin/prices?book=${bookId}&preview=${s.castIds.aoi}`);
     const pv = mgr
       .locator("section", { has: mgr.getByRole("heading", { name: /プレビュー/ }) })
-      .locator("div", { has: mgr.locator("h3", { hasText: yui }) })
+      .locator("div", { has: mgr.locator("h3", { hasText: aoi }) })
       .locator("table tbody")
       .first();
     await expect(pv.locator("tr").first()).toBeVisible();
@@ -363,8 +386,8 @@ test.describe("管理端", () => {
     // 客人端女孩页 = 预览
     expect(await guestTable()).toBe(previewText);
     // 新入单报价用新价（コース行）
-    const staff = await loginAs(browser, "gifu.staff");
-    await openPhoneOrder(staff, "gifu", "yui", "19:00", course.minutes);
+    const staff = await loginAs(browser, "komaki.staff");
+    await openPhoneOrder(staff, "komaki", "aoi", "17:00", course.minutes);
     const row = staff.locator("h2:has-text('内容の確認') ~ table").first().locator("tr", { hasText: course.name });
     await expect(row).toContainText((oldAmount + 1000).toLocaleString("ja-JP"));
     // 旧单价格快照不变
@@ -389,10 +412,10 @@ test.describe("女孩端", () => {
   });
 
   test("女孩端不显示客人完整电话", async ({ browser }) => {
-    const staff = await loginAs(browser, "nagoya.staff");
-    const o = await phoneOrder(staff, "nagoya", "nana", "18:30", 60, { phone: "09055556666", customerName: "女孩端テスト客" });
+    const staff = await loginAs(browser, "komaki.staff");
+    const o = await phoneOrder(staff, "komaki", "aoi", "17:00", 60, { phone: "09055556666", customerName: "女孩端テスト客" });
     expect(o.ok, o.message).toBe(true);
-    const cast = await loginAs(browser, "cast.nana");
+    const cast = await loginAs(browser, "cast.aoi");
     for (const path of ["/cast", `/cast/schedule?from=${state().day}`]) {
       await cast.goto(path);
       await expect(cast.locator("body")).not.toContainText("09055556666");

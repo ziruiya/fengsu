@@ -182,9 +182,8 @@ d("管理端价格维护", () => {
     expect(first.byNomination.main).toBe(13000 + 500 + 2500 + 2000);
   });
 
-  it("特別指名料跟人走：只有所属店店长/总部能改；别店店长不能；改后计价用新价", async () => {
+  it("特別指名料跟人走：店长（单店全局）/总部能改，店员不能；改后计价用新价", async () => {
     const aoi = s.castIds.aoi; // 所属小牧
-    expect(await code(tx((c) => setCastFee(c, users["nagoya.manager"], aoi, 5000, now, now)))).toBe("FORBIDDEN");
     expect(await code(tx((c) => setCastFee(c, users["komaki.staff"], aoi, 5000, now, now)))).toBe("FORBIDDEN");
     await tx((c) => setCastFee(c, users["komaki.manager"], aoi, 4000, now, now));
     // 总部可改任何人；名古屋所属的なな

@@ -50,7 +50,7 @@ integration("视频投稿（0021）", () => {
     s = await resetTestDatabase();
     owner = (await loadUserById(s.userIds["cast.aoi"])) as CastViewer;
     manager = (await loadUserById(s.userIds["komaki.manager"]))!;
-    outsider = (await loadUserById(s.userIds["nagoya.manager"]))!;
+    outsider = (await loadUserById(s.userIds["komaki.staff"]))!; // 店员无审查权（店长单店全局）
     root = await mkdtemp(path.join(tmpdir(), "fengsu-video-test-"));
     storage = new LocalMediaStorage(path.join(root, "media"));
     setMediaStorage(storage);
@@ -74,7 +74,7 @@ integration("视频投稿（0021）", () => {
     if (root) await rm(root, { recursive: true, force: true });
   });
 
-  it("待审核时客人和其他店不可达，本店审核人能预览并看到元数据风险", async () => {
+  it("待审核时客人与无审查权者不可达，店长能预览并看到元数据风险", async () => {
     currentUser = owner;
     const response = await uploadRequest(mp4);
     expect(response.status).toBe(201);

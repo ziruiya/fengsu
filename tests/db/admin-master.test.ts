@@ -7,7 +7,7 @@ import type { SessionUser } from "@/server/authz";
 import { masterErrorCode } from "@/server/admin/master-common";
 import {
   createArea,
-  createShop,
+  getCorporationMaster,
   deleteArea,
   getShopMaster,
   linkStation,
@@ -32,7 +32,7 @@ import {
   createCastLogin,
   createStaffUser,
   grantRole,
-  listShopUsers,
+  listAdminUsers,
   resetPassword,
   revokeRole,
   setUserActive,
@@ -46,7 +46,7 @@ import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
  * 管理端主数据录入（店铺・エリア/駅・女孩档案/合同・员工账号）：权限范围、校验、中文栏空→NULL 由画面保证，
- * 这里验服务端的权限、法人/店铺隔离、错误码、审计与触发器联动（会话失效）。
+ * 这里验服务端的权限（单店化 B-2：角色单店全局，店员/经理仍被拦）、法人隔离、错误码、审计与触发器联动（会话失效）。
  */
 const d = TEST_DATABASE_URL ? describe : describe.skip;
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
@@ -97,7 +97,7 @@ d("管理端・主数据录入", () => {
     form.set("nomination_main", "3210");
     form.set("special_fee", "4567");
 
-    expect(await code(saveCastPrices(u["nagoya.manager"], shopId, castId, form))).toBe("forbidden");
+    expect(await code(saveCastPrices(u["komaki.staff"], shopId, castId, form))).toBe("forbidden");
     await saveCastPrices(manager, shopId, castId, form);
     expect((await lastAudit("master.cast_prices_save")).detail).toMatchObject({
       courses: { [courseId]: [null, 23456] },
@@ -156,7 +156,7 @@ d("管理端・主数据录入", () => {
       const matrix = new FormData();
       for (const row of rows) matrix.set(`price_${row.id}`, "");
       matrix.set(`available_${item.id}`, "on");
-      expect(await code(saveCastPlayItems(u["nagoya.manager"], shopId, cast.id, matrix))).toBe("forbidden");
+      expect(await code(saveCastPlayItems(u["komaki.staff"], shopId, cast.id, matrix))).toBe("forbidden");
       await saveCastPlayItems(manager, shopId, cast.id, matrix);
       expect(await publicItems()).toMatchObject([{ id: item.id, price_yen: option.amountYen }]);
 
@@ -180,10 +180,10 @@ d("管理端・主数据录入", () => {
     }
   });
 
-  it("店铺资料：本店店长可改，别店店长/店员/经理不可；改业态为無店舗型不要地址，店舗型必须有地址", async () => {
+  it("店铺资料：店长（单店全局）可改，店员/经理不可；改业态为無店舗型不要地址，店舗型必须有地址", async () => {
     const original = await profileOf("komaki");
     const p = { ...original, business_type: "store" as const };
-    expect(await code(updateShopProfile(u["nagoya.manager"], s.shopIds.komaki, p))).toBe("forbidden");
+    expect(await code(updateShopProfile(u["nagoya.manager"], s.shopIds.komaki, p))).toBe("ok");
     expect(await code(updateShopProfile(u["komaki.staff"], s.shopIds.komaki, p))).toBe("forbidden");
     expect(await code(updateShopProfile(u.finance, s.shopIds.komaki, p))).toBe("forbidden");
     expect(await code(updateShopProfile(u.hq, s.shopIds.komaki, p))).toBe("ok");
@@ -298,12 +298,12 @@ d("管理端・主数据录入", () => {
     expect(await code(createStation(u.hq, input))).toBe("ok");
   });
 
-  it("新开店铺：本部才行；新店自动有予約運用设定", async () => {
-    const p = { ...(await profileOf("gifu")), name: "テスト新店（架空）", name_zh: null };
-    const slugs = { slug: "test-new", area_slug: null, genre_slug: null };
-    expect(await code(createShop(u["gifu.manager"], p, slugs))).toBe("forbidden");
-    const id = await createShop(u.hq, { ...p, is_public: false }, slugs);
-    expect((await getShopMaster(u.hq, id))!.settings.hold_minutes).toBe(20);
+  it("法人主数据（原 HQ master 并入设置区）：只含法人名与车站总表，无店铺列表；店长不可见", async () => {
+    const corp = await getCorporationMaster(u.hq);
+    expect(corp).not.toBeNull();
+    expect(corp).not.toHaveProperty("shops");
+    expect(corp!.stations.length).toBeGreaterThan(0);
+    expect(await getCorporationMaster(u["komaki.manager"])).toBeNull();
   });
 
   const newCast = (stage: string): CastProfile => ({
@@ -328,12 +328,13 @@ d("管理端・主数据录入", () => {
     pickup_sort: 0,
   });
 
-  it("女孩档案：所属店店长/本部可登记；别店店长看不到；源氏名全连锁唯一；审计不留实名", async () => {
-    expect(await code(createCast(u["nagoya.manager"], s.shopIds.komaki, newCast("テストA")))).toBe("forbidden");
+  it("女孩档案：店长/本部可登记；店员不可；源氏名全连锁唯一；审计不留实名", async () => {
+    expect(await code(createCast(u["komaki.staff"], s.shopIds.komaki, newCast("テストA")))).toBe("forbidden");
     const id = await createCast(u["komaki.manager"], s.shopIds.komaki, newCast("テストA"));
     expect(await code(createCast(u["gifu.manager"], s.shopIds.gifu, newCast("テストA")))).toBe("dup.stage_name");
     expect(await code(createCast(u["komaki.manager"], s.shopIds.komaki, { ...newCast("テストB"), age: 17 }))).toBe("invalid.age");
-    expect(await getCastMaster(u["nagoya.manager"], s.shopIds.komaki, id)).toBeNull();
+    expect(await getCastMaster(u["komaki.staff"], s.shopIds.komaki, id)).toBeNull();
+    expect(await getCastMaster(u["nagoya.manager"], s.shopIds.komaki, id)).not.toBeNull();
     expect(await getCastMaster(u["komaki.manager"], s.shopIds.nagoya, id)).toBeNull();
     expect((await listShopCasts(u["komaki.manager"], s.shopIds.komaki))!.some((c) => c.id === id)).toBe(true);
     expect(await listShopCasts(u["komaki.staff"], s.shopIds.komaki)).toBeNull();
@@ -375,7 +376,7 @@ d("管理端・主数据录入", () => {
     expect(await code(addContract(m, id, { effectiveFrom: future, note: null, rules: [{ ...rules[0], rateBp: 10001 }] }))).toBe(
       "invalid.rate",
     );
-    expect(await code(addContract(u["nagoya.manager"], id, { effectiveFrom: future, note: null, rules }))).toBe("forbidden");
+    expect(await code(addContract(u["komaki.staff"], id, { effectiveFrom: future, note: null, rules }))).toBe("forbidden");
     await addContract(m, id, { effectiveFrom: future, note: "テスト", rules });
     const cm = (await getCastMaster(m, s.shopIds.komaki, id))!;
     expect(cm.contracts).toHaveLength(1);
@@ -394,27 +395,28 @@ d("管理端・主数据录入", () => {
     expect(await code(createCastLogin(u["komaki.manager"], id, "cast.test-e2", "kasou-pass-1234"))).toBe("dup.cast_login");
     const cu = (await loadUserById(userId))!;
     expect(cu.castId).toBe(id);
-    expect(cu.roles).toEqual([{ role: "cast", shopId: null }]);
+    expect(cu.roles).toEqual([{ role: "cast" }]);
     await pool.query(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('\\x01', $1, now() + interval '1 hour')`, [
       userId,
     ]);
-    expect(await code(resetPassword(u["nagoya.manager"], userId, "another-pass-99"))).toBe("forbidden");
+    expect(await code(resetPassword(u["komaki.staff"], userId, "another-pass-99"))).toBe("forbidden");
     await resetPassword(u["komaki.manager"], userId, "another-pass-99");
     expect((await pool.query(`SELECT 1 FROM sessions WHERE user_id = $1`, [userId])).rowCount).toBe(0);
     expect(await authenticate("cast.test-e", "another-pass-99")).toBe(userId);
   });
 
-  it("员工账号：店长只能建本店店员、管不了店长/别店；本部可授店长；不能动自己", async () => {
+  it("员工账号：店长只能建/授店员、管不了店长/本部；本部可授全部角色；不能动自己", async () => {
     const m = u["komaki.manager"];
+    const siteShopId = s.shopIds.komaki;
     const base = { displayName: "テスト店員", password: "kasou-pass-1234" };
     expect(
-      await code(createStaffUser(m, { ...base, loginId: "t.mgr", grants: [{ role: "manager", shopId: s.shopIds.komaki }] })),
+      await code(createStaffUser(m, { ...base, loginId: "t.mgr", grants: [{ role: "manager" }] }, siteShopId)),
     ).toBe("forbidden");
     expect(
-      await code(createStaffUser(m, { ...base, loginId: "t.ng", grants: [{ role: "staff", shopId: s.shopIds.nagoya }] })),
+      await code(createStaffUser(m, { ...base, loginId: "t.hq", grants: [{ role: "hq" }] }, siteShopId)),
     ).toBe("forbidden");
     expect(
-      await code(createStaffUser(m, { ...base, loginId: "T!", grants: [{ role: "staff", shopId: s.shopIds.komaki }] })),
+      await code(createStaffUser(m, { ...base, loginId: "T!", grants: [{ role: "staff" }] }, siteShopId)),
     ).toBe("invalid.login_id");
     expect(
       await code(
@@ -422,29 +424,40 @@ d("管理端・主数据录入", () => {
           ...base,
           loginId: "t.short",
           password: "short",
-          grants: [{ role: "staff", shopId: s.shopIds.komaki }],
-        }),
+          grants: [{ role: "staff" }],
+        }, siteShopId),
       ),
     ).toBe("invalid.password");
-    const id = await createStaffUser(m, { ...base, loginId: "t.staff", grants: [{ role: "staff", shopId: s.shopIds.komaki }] });
+    const id = await createStaffUser(m, { ...base, loginId: "t.staff", grants: [{ role: "staff" }] }, siteShopId);
+    // DB 列保留到 C 档：staff 的 shop_id 填本站（满足 CHECK），授权判定不读它
+    const staffGrant = (await pool.query(`SELECT shop_id FROM user_roles WHERE user_id = $1 AND role = 'staff'`, [id])).rows[0];
+    expect(staffGrant.shop_id).toBe(siteShopId);
     expect(
-      await code(createStaffUser(m, { ...base, loginId: "t.staff", grants: [{ role: "staff", shopId: s.shopIds.komaki }] })),
+      await code(createStaffUser(m, { ...base, loginId: "t.staff", grants: [{ role: "staff" }] }, siteShopId)),
     ).toBe("dup.login");
-    const rows = await listShopUsers(m, s.shopIds.komaki);
+    const rows = await listAdminUsers(m);
     expect(rows.find((r) => r.id === id)?.manageable).toBe(true);
     expect(rows.find((r) => r.id === m.id)?.manageable).toBe(false);
+    // 原 HQ 本部/经理账号并入员工区一览；店长只能看、不能管
+    expect(rows.find((r) => r.id === s.userIds.hq)?.manageable).toBe(false);
+    expect(rows.find((r) => r.id === s.userIds.finance)?.manageable).toBe(false);
     expect(await code(setUserActive(m, m.id, false))).toBe("self_lock");
     expect(await code(setUserActive(m, s.userIds["komaki.manager"], false))).toBe("self_lock");
     // 本部授店长后，店长就管不了他了
-    await grantRole(u.hq, id, { role: "manager", shopId: s.shopIds.komaki });
+    await grantRole(u.hq, id, { role: "manager" }, siteShopId);
+    const mgrGrant = (await pool.query(`SELECT id, shop_id FROM user_roles WHERE user_id = $1 AND role = 'manager'`, [id])).rows[0];
+    expect(mgrGrant.shop_id).toBe(siteShopId);
     expect(await code(setUserActive(m, id, false))).toBe("forbidden");
-    const grant = (await pool.query(`SELECT id FROM user_roles WHERE user_id = $1 AND role = 'manager'`, [id])).rows[0];
-    expect(await code(revokeRole(m, id, grant.id))).toBe("forbidden");
-    await revokeRole(u.hq, id, grant.id);
+    expect(await code(revokeRole(m, id, mgrGrant.id))).toBe("forbidden");
+    await revokeRole(u.hq, id, mgrGrant.id);
     await setUserActive(m, id, false);
     expect(await authenticate("t.staff", base.password)).toBeNull();
-    expect(await code(grantRole(u.hq, id, { role: "hq", shopId: s.shopIds.komaki }))).toBe("invalid.role");
-    expect(await code(grantRole(u.hq, id, { role: "staff", shopId: s.shopIds.komaki }))).toBe("dup.role");
+    // 本部可授 hq（DB shop_id 为空）；重复授予 staff → dup.role
+    await grantRole(u.hq, id, { role: "hq" }, siteShopId);
+    const hqGrant = (await pool.query(`SELECT id, shop_id FROM user_roles WHERE user_id = $1 AND role = 'hq'`, [id])).rows[0];
+    expect(hqGrant.shop_id).toBeNull();
+    await revokeRole(u.hq, id, hqGrant.id);
+    expect(await code(grantRole(u.hq, id, { role: "staff" }, siteShopId))).toBe("dup.role");
     const audit = await lastAudit("master.user_create");
     expect(JSON.stringify(audit.detail)).not.toContain("kasou");
   });

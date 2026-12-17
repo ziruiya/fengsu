@@ -27,13 +27,15 @@ export function dbUrl(): string {
 export const at = (date: string, label: string) => fromBusinessMinutes(date, parseHourLabel(label));
 
 /** 各用例的班次（本店×女孩×时段）。 */
-export const SCENARIO_SHIFTS: { shop: string; cast: string; from: string; to: string; purpose: string }[] = [
+export const SCENARIO_SHIFTS: { shop: string; cast: string; from: string; to: string; purpose: string; dateOffset?: number }[] = [
   { shop: "komaki", cast: "hinata", from: "12:00", to: "20:00", purpose: "④ 未确认不可派遣 / ⑨ 价格同源" },
   { shop: "komaki", cast: "sakura", from: "12:00", to: "20:00", purpose: "① 网页与电话抢同一区间" },
   { shop: "komaki", cast: "aoi", from: "14:00", to: "18:00", purpose: "§11② 15:30 / §15.6② 17:00 / §15.6④ 14:00（各留 15 分前后缓冲）" },
   { shop: "nagoya", cast: "mei", from: "12:00", to: "24:00", purpose: "⑥ 派出后禁约" },
   { shop: "nagoya", cast: "nana", from: "12:00", to: "20:00", purpose: "⑦ 改期失败原单保留 / ⑨" },
-  { shop: "gifu", cast: "yui", from: "12:00", to: "20:00", purpose: "⑤ 未接通两种期限切れ / ⑨" },
+  { shop: "gifu", cast: "yui", from: "12:00", to: "20:00", purpose: "客人端多店场景保留" },
+  // 单店化 B-2：管理端只认本站（小牧），⑤⑥⑦ 改用小牧 mio 在场景日+1（避开当日双控用例）
+  { shop: "komaki", cast: "mio", from: "12:00", to: "24:00", purpose: "⑤⑥⑦ 管理端单店", dateOffset: 1 },
 ];
 
 export async function applyScenario(pool: Pool, s: SeedResult): Promise<E2EState> {
@@ -47,7 +49,7 @@ export async function applyScenario(pool: Pool, s: SeedResult): Promise<E2EState
       await c.query(
         `INSERT INTO shifts (shop_id, cast_id, period, status, entered_by, host_approved_by, host_approved_at)
          VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, $6, now())`,
-        [s.shopIds[sh.shop], s.castIds[sh.cast], at(day, sh.from), at(day, sh.to), s.userIds[`cast.${sh.cast}`], s.userIds[`${sh.shop}.manager`]],
+        [s.shopIds[sh.shop], s.castIds[sh.cast], at(addDays(day, sh.dateOffset ?? 0), sh.from), at(addDays(day, sh.dateOffset ?? 0), sh.to), s.userIds[`cast.${sh.cast}`], s.userIds[`${sh.shop}.manager`]],
       );
     }
     await c.query("COMMIT");

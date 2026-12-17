@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDraftForm, parseLocalTokyo } from "@/app/admin/shops/[shopId]/prices/form";
+import { parseDraftForm, parseLocalTokyo } from "@/app/admin/prices/form";
 import { completenessProblems, validateDraftInput, type EditorData } from "@/server/pricing/admin";
 import { flashText, problemText } from "@/i18n/messages/prices";
 
