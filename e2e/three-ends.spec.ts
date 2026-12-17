@@ -170,7 +170,7 @@ test.describe("管理端", () => {
 
   test("电话入单 → 派单看板可见；日报可打开", async ({ browser }) => {
     const staff = await loginAs(browser, "komaki.staff");
-    const o = await phoneOrder(staff, "komaki", "sakura", "14:00", 60, { customerName: "三端テスト客" });
+    const o = await phoneOrder(staff, "komaki", "sakura", "14:30", 60, { customerName: "三端テスト客" });
     expect(o.ok, o.message).toBe(true);
     await staff.goto("/admin/dispatch");
     await expect(staff.locator("main")).toBeVisible();
