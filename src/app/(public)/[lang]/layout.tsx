@@ -9,6 +9,7 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { guestUiMessages } from "@/i18n/messages/guest-ui";
 import { SITE_NAME, showDevBadge } from "@/lib/site";
 import { localeOf } from "@/server/guest/locale";
+import { PHONE_ONLY_MODE } from "@/lib/features";
 // 店铺装修（一店一站：各店分支只改这两个文件，见 docs/shop-branches.md）
 import { GUEST_THEME, guestFontVariables } from "./theme";
 import "./theme.css";
@@ -34,9 +35,11 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
           </Link>
           <div className="flex shrink-0 items-center gap-2">
             {showDevBadge() && (<span className="hidden rounded-full border border-gold/60 px-2 py-0.5 text-[10px] text-gold sm:inline">{t.devBadge}</span>)}
-            <Link href={localizedPath("/member/register", locale)} className="whitespace-nowrap text-xs text-white underline">
-              {memberMessages[locale].register}
-            </Link>
+            {!PHONE_ONLY_MODE && (
+              <Link href={localizedPath("/member/register", locale)} className="whitespace-nowrap text-xs text-white underline">
+                {memberMessages[locale].register}
+              </Link>
+            )}
           </div>
         </div>
         <div className="h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent" aria-hidden="true" />
@@ -63,15 +66,19 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
           <Link href={localizedPath("/info", locale)} className="py-1 text-white/90 underline">
             {m.nav.info}
           </Link>
-          <Link href={localizedPath("/reservation", locale)} className="py-1 text-white/90 underline">
-            {m.nav.lookup}
-          </Link>
-          <Link href={localizedPath("/member", locale)} className="py-1 text-white/90 underline">
-            {memberMessages[locale].title}
-          </Link>
-          <Link href={localizedPath("/member/register", locale)} className="py-1 text-white/90 underline">
-            {memberMessages[locale].register}
-          </Link>
+          {!PHONE_ONLY_MODE && (
+            <>
+              <Link href={localizedPath("/reservation", locale)} className="py-1 text-white/90 underline">
+                {m.nav.lookup}
+              </Link>
+              <Link href={localizedPath("/member", locale)} className="py-1 text-white/90 underline">
+                {memberMessages[locale].title}
+              </Link>
+              <Link href={localizedPath("/member/register", locale)} className="py-1 text-white/90 underline">
+                {memberMessages[locale].register}
+              </Link>
+            </>
+          )}
           <Link href="/login" className="py-1 text-white/90 underline">
             店舗スタッフログイン
           </Link>

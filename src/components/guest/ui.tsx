@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PHONE_ONLY_MODE } from "@/lib/features";
 import Link from "next/link";
 import { breadcrumbJsonLd, jsonLdString } from "@/lib/site";
 import { businessDateOf, formatBusinessDateShort, formatGuestDisplayHourLabel, formatGuestDisplayRange } from "@/lib/time/tokyo";
@@ -386,7 +387,7 @@ export function ShopActionBar({ phone, locale }: { phone: string; locale: Locale
           {t.call}
         </a>
         <Link href={localizedPath("/schedule", locale)} className="g-btn g-btn-primary flex-[0.62] sm:flex-none">
-          {t.schedule}
+          {PHONE_ONLY_MODE ? "空き時間を見る" : t.schedule}
         </Link>
       </div>
     </nav>
@@ -409,7 +410,7 @@ export function CastActionBar({ phone, reserveHref, locale, castName }: { phone:
           {t.call}
         </a>
         <Link href={reserveHref} className="g-btn g-btn-primary flex-[0.62] sm:flex-none">
-          {castName ? t.reserveCastNamed(castName) : t.reserveCast}
+          {PHONE_ONLY_MODE ? "空き時間を見る" : castName ? t.reserveCastNamed(castName) : t.reserveCast}
         </Link>
       </div>
     </nav>

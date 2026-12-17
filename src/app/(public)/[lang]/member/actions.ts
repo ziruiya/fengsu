@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { PHONE_ONLY_MODE } from "@/lib/features";
 import { z } from "zod";
 import { endMemberSession, getCurrentMember, startMemberSession } from "@/lib/auth/member-session";
 import { normalizePhone, parseBookingRef, parseLast4 } from "@/lib/guest-booking";
@@ -24,6 +25,8 @@ const girlPath = (value: string) => z.uuid().safeParse(value).success ? `/girl/$
 
 export async function memberAuthAction(locale: Locale, mode: "register" | "login", _: string | null, form: FormData): Promise<string> {
   if (!isLocale(locale)) locale = "ja";
+  // 電話専営モード：会員登録・ログインは受け付けない
+  if (PHONE_ONLY_MODE) redirect(localizedPath("/phone-guide", locale));
   const t = memberMessages[locale];
   const phone = normalizePhone(input(form, "phone").slice(0, 41));
   const password = input(form, "password");
@@ -61,6 +64,7 @@ export async function logoutMemberAction(locale: Locale) {
 
 export async function claimMemberAction(locale: Locale, _: string | null, form: FormData): Promise<string> {
   if (!isLocale(locale)) locale = "ja";
+  if (PHONE_ONLY_MODE) redirect(localizedPath("/phone-guide", locale));
   const member = await getCurrentMember();
   if (!member) redirect(localizedPath("/member/login", locale));
   const ref = parseBookingRef(input(form, "ref").slice(0, 40));
@@ -73,6 +77,7 @@ export async function claimMemberAction(locale: Locale, _: string | null, form: 
 }
 
 export async function favoriteAction(locale: Locale, castId: string, saved: boolean, fromMember = false) {
+  if (PHONE_ONLY_MODE) return;
   if (!isLocale(locale)) locale = "ja";
   if (!z.uuid().safeParse(castId).success) return;
   const member = await getCurrentMember();

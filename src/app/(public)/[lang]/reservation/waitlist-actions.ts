@@ -1,5 +1,7 @@
 "use server";
 
+import { PHONE_ONLY_MODE } from "@/lib/features";
+
 import { businessDateOf } from "@/lib/time/tokyo";
 import { clientIp } from "@/lib/request-meta";
 import { isLimited, RATE_LIMITS, recordHit } from "@/server/security/rate-limit";
@@ -9,6 +11,7 @@ import { lookupWaitlist, registerWaitlist } from "@/server/guest/waitlist";
 export type WaitlistFormState = { receipt?: string; status?: "waiting" | "available" | "expired"; startsAt?: Date; schedulePath?: string; error?: "noSlot" | "notFound" } | undefined;
 
 export async function lookupWaitlistAction(_prev: WaitlistFormState, data: FormData): Promise<WaitlistFormState> {
+  if (PHONE_ONLY_MODE) return { error: "notFound" };
   const receipt = String(data.get("receipt") ?? "").trim();
   const result = isUuid(receipt) ? await lookupWaitlist(receipt, String(data.get("phone") ?? "")) : null;
   if (!result) return { error: "notFound" };
@@ -20,6 +23,7 @@ export async function lookupWaitlistAction(_prev: WaitlistFormState, data: FormD
 export async function registerWaitlistAction(
   shop: string, cast: string, slot: string, _prev: WaitlistFormState, data: FormData,
 ): Promise<WaitlistFormState> {
+  if (PHONE_ONLY_MODE) return { error: "noSlot" };
   if (!isUuid(shop) || !isUuid(cast)) return { error: "noSlot" };
   const ip = await clientIp();
   if (await isLimited(RATE_LIMITS.waitlistPerClient, ip)) return { error: "noSlot" };

@@ -3,6 +3,7 @@ import { query } from "@/server/db";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { splitLocalePath } from "@/i18n/routing";
 import { getSiteShop, siteCastCondition, siteShopCondition } from "@/server/shops";
+import { PHONE_ONLY_MODE } from "@/lib/features";
 
 /**
  * 客人端（公开页）的入口，三件事：
@@ -126,6 +127,13 @@ export async function proxy(request: NextRequest) {
   }
 
   const { locale, path } = splitLocalePath(pathname);
+  // 電話専営モード：予約・会員系の客人URLは電話ガイドへ rewrite（200 でガイド表示、フォームは一切出さない）
+  if (PHONE_ONLY_MODE && ["reserve", "reservation", "member"].includes(path.split("/")[1] ?? "")) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/${DEFAULT_LOCALE}/phone-guide`;
+    url.search = "";
+    return NextResponse.rewrite(url);
+  }
   const entity = entityOf(path);
   if (entity && (await entityExists(...entity)) === false) {
     return NextResponse.rewrite(new URL("/_not-found-entity", request.url), { status: 404 });

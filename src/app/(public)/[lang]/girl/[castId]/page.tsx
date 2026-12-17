@@ -17,6 +17,7 @@ import { getCastExtras } from "@/server/guest/pages";
 import { getCastDaySegments, loadWorkingCastIds, weekDates } from "@/server/guest/timetable";
 import { localeOf } from "@/server/guest/locale";
 import { absoluteUrl, publicMetadata } from "@/lib/site";
+import { PHONE_ONLY_MODE } from "@/lib/features";
 import { castJsonLd } from "@/server/guest/seo";
 import { addDays, formatBusinessDateShort, formatGuestDisplayHourLabel, formatGuestDisplayRange, fromBusinessMinutes } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
@@ -173,15 +174,16 @@ async function GirlContent({ params, searchParams }: Props) {
             <span className="ml-2 font-sans text-base font-normal text-muted">({cast.age})</span>
           </h1>
           <p className="text-sm text-muted tabular-nums">{formatSizes(cast.heightCm, extras)}</p>
-          {member ? (
-            <form action={favoriteAction.bind(null, locale, cast.castId, !saved, false)}>
-              <button className="g-btn g-btn-ghost text-xs">{saved ? favorites.unsave : favorites.save}</button>
-            </form>
-          ) : (
-            <Link className="g-btn g-btn-ghost text-xs" href={`${href("/member/login")}?girl=${cast.castId}`}>
-              {favorites.loginToSave}
-            </Link>
-          )}
+          {!PHONE_ONLY_MODE &&
+            (member ? (
+              <form action={favoriteAction.bind(null, locale, cast.castId, !saved, false)}>
+                <button className="g-btn g-btn-ghost text-xs">{saved ? favorites.unsave : favorites.save}</button>
+              </form>
+            ) : (
+              <Link className="g-btn g-btn-ghost text-xs" href={`${href("/member/login")}?girl=${cast.castId}`}>
+                {favorites.loginToSave}
+              </Link>
+            ))}
           {cast.catchCopy && <p className="font-display text-sm leading-relaxed">{cast.catchCopy}</p>}
           <p className="text-xs text-muted">
             {t.home}

@@ -12,6 +12,8 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
+import { guestUiMessages } from "@/i18n/messages/guest-ui";
+import { PHONE_ONLY_MODE, SHOP_PHONE_DISPLAY, SHOP_PHONE_TEL_HREF } from "@/lib/features";
 import { AvailabilityStrip, CampaignStrip, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
 import { DiaryList } from "@/components/guest/DiaryList";
 import { getCurrentMember } from "@/lib/auth/member-session";
@@ -56,15 +58,27 @@ export default async function HomePage({ params, searchParams }: PageProps<"/[la
       <Suspense fallback={<Loading />}>
         <ShopList locale={locale} searchParams={searchParams} />
       </Suspense>
-      <Link
-        href={localizedPath("/reservation", locale)}
-        className="g-card flex min-h-14 items-center justify-between px-4 text-sm font-bold hover:border-accent/50"
-      >
-        {m.nav.lookup}
-        <span aria-hidden="true" className="text-gold">
-          ›
-        </span>
-      </Link>
+      {PHONE_ONLY_MODE ? (
+        <a
+          href={SHOP_PHONE_TEL_HREF}
+          className="g-card flex min-h-14 items-center justify-between px-4 text-sm font-bold hover:border-accent/50"
+        >
+          {guestUiMessages[locale].actionBar.call}（{SHOP_PHONE_DISPLAY}）
+          <span aria-hidden="true" className="text-gold">
+            ›
+          </span>
+        </a>
+      ) : (
+        <Link
+          href={localizedPath("/reservation", locale)}
+          className="g-card flex min-h-14 items-center justify-between px-4 text-sm font-bold hover:border-accent/50"
+        >
+          {m.nav.lookup}
+          <span aria-hidden="true" className="text-gold">
+            ›
+          </span>
+        </Link>
+      )}
     </div>
   );
 }

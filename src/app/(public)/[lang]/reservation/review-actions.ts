@@ -1,5 +1,7 @@
 "use server";
 
+import { PHONE_ONLY_MODE } from "@/lib/features";
+
 import { getCurrentMember } from "@/lib/auth/member-session";
 import { parseBookingRef, parseLast4 } from "@/lib/guest-booking";
 import { clientIp } from "@/lib/request-meta";
@@ -12,6 +14,7 @@ export type ReviewFormState = Awaited<ReturnType<typeof submitReview>> | undefin
 export async function submitReviewAction(
   locale: Locale, ref: string, last4: string | null, _prev: ReviewFormState, data: FormData,
 ): Promise<ReviewFormState> {
+  if (PHONE_ONLY_MODE) return "ineligible";
   if (!isLocale(locale)) return "ineligible";
   const booking = parseBookingRef(ref);
   if (!booking) return "ineligible";

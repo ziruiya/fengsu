@@ -12,6 +12,8 @@ import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Avatar, Breadcrumbs, formatSizes, Loading, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
+import { PHONE_ONLY_MODE } from "@/lib/features";
+import { telHref } from "@/components/guest/ui";
 
 type Props = PageProps<"/[lang]/available">;
 
@@ -93,24 +95,39 @@ async function Available({ params, searchParams }: Props) {
                   {c.fromYen !== null && (
                     <p className="text-xs font-bold text-accent tabular-nums">{m.badge.fromPrice(commonMessages[locale].yen(c.fromYen))}</p>
                   )}
-                  <Link
-                    href={href(`/reserve?shop=${shop.slug}&cast=${c.castId}&start=${startParam}`)}
-                    rel="nofollow"
-                    className="g-btn g-btn-primary mt-2 w-full"
-                  >
-                    {t.choose}
-                  </Link>
+                  {PHONE_ONLY_MODE ? (
+                    <a href={telHref(shop.phone)} className="g-btn g-btn-primary mt-2 w-full">
+                      電話で空きを確認する
+                    </a>
+                  ) : (
+                    <Link
+                      href={href(`/reserve?shop=${shop.slug}&cast=${c.castId}&start=${startParam}`)}
+                      rel="nofollow"
+                      className="g-btn g-btn-primary mt-2 w-full"
+                    >
+                      {t.choose}
+                    </Link>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
-          <Link
-            href={href(`/reserve?shop=${shop.slug}&cast=free&start=${startParam}`)}
-            rel="nofollow"
-            className="g-btn w-full border border-dashed border-accent/60 bg-surface text-accent"
-          >
-            {t.free}
-          </Link>
+          {PHONE_ONLY_MODE ? (
+            <a
+              href={telHref(shop.phone)}
+              className="g-btn w-full border border-dashed border-accent/60 bg-surface text-accent"
+            >
+              フリー（女の子おまかせ）はお電話で
+            </a>
+          ) : (
+            <Link
+              href={href(`/reserve?shop=${shop.slug}&cast=free&start=${startParam}`)}
+              rel="nofollow"
+              className="g-btn w-full border border-dashed border-accent/60 bg-surface text-accent"
+            >
+              {t.free}
+            </Link>
+          )}
         </>
       )}
     </article>

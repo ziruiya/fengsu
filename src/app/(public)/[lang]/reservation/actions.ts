@@ -1,5 +1,7 @@
 "use server";
 
+import { PHONE_ONLY_MODE } from "@/lib/features";
+
 import { refresh } from "next/cache";
 import { cancelBooking, clientKeyOf, findByCredential, lookupBooking, type Credential, type GuestBookingView } from "@/server/guest/booking";
 import { getPool } from "@/server/db";
@@ -34,6 +36,8 @@ async function refCredential(refInput: string, last4Input: string): Promise<Cred
 export async function lookupAction(_prev: LookupState, formData: FormData): Promise<LookupState> {
   const locale = localeOf(formData);
   const t = guestMessages[locale];
+  // 電話専営モード：ネット照会・キャンセルは受け付けない（確認はお電話で）
+  if (PHONE_ONLY_MODE) return { error: t.lookup.inputError };
   const ref = String(formData.get("ref") ?? "");
   const last4 = String(formData.get("last4") ?? "");
   const cred = await refCredential(ref, last4);
@@ -58,6 +62,8 @@ export async function lookupAction(_prev: LookupState, formData: FormData): Prom
 export async function cancelOwnAction(_prev: LookupState, formData: FormData): Promise<LookupState> {
   const locale = localeOf(formData);
   const t = guestMessages[locale];
+  // 電話専営モード：ネットキャンセルは受け付けない（お電話で）
+  if (PHONE_ONLY_MODE) return { error: t.lookup.inputError };
   const bookingRef = String(formData.get("bookingRef") ?? "");
   // 令牌不出服务端：逐个本机令牌找到对应那一件
   for (const token of await readGuestTokens()) {

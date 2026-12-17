@@ -63,7 +63,7 @@ export const guestMessages = defineMessages({
         firstHeading: "初めての方へ（ご予約は3ステップ）",
         steps: [
           "女の子一覧・出勤情報から、気になる女の子をお選びください。",
-          "空き時間からそのままネット予約できます（会員登録不要）。お急ぎの方はお電話 090-3589-1818 が確実です。",
+          "空き時間をご確認のうえ、お電話 090-3589-1818 でご予約ください。",
           "ご指定の場所（ご自宅・ホテル等）でお待ちください。ご予約後、店舗から確認のお電話をいたします。",
         ],
       },
@@ -118,7 +118,7 @@ export const guestMessages = defineMessages({
           flowHeading: "ご利用の流れ",
           steps: (phone: string) => [
             "女の子一覧・出勤情報から、気になる女の子をお選びください。",
-            `空き時間からそのままネット予約できます（会員登録不要）。お急ぎの方はお電話 ${phone} が確実です。`,
+            `空き時間をご確認のうえ、お電話 ${phone} でご予約ください。`,
             "ご指定の場所（ご自宅・ホテル等）でお待ちください。ご予約後、店舗から確認のお電話をいたします。",
           ],
           faqHeading: "よくあるご質問",
@@ -272,8 +272,8 @@ export const guestMessages = defineMessages({
       ageValue: (n: number) => `${n}歳`,
       height: "身長",
       sizes: "スリーサイズ",
-      availability: "空き時間・ネット予約",
-      availabilityNote: (date: string) => `${date}の空き状況です。○を押すと、その日時で予約に進めます♪`,
+      availability: "空き時間",
+      availabilityNote: (date: string) => `${date}の空き状況です。○を押すと、その日時でお電話いただけます♪`,
       schedule: "出勤予定（店舗別）",
       shopComment: "店長コメント",
       appeal: "アピールコメント",

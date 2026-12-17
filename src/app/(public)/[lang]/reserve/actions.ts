@@ -1,5 +1,7 @@
 "use server";
 
+import { PHONE_ONLY_MODE } from "@/lib/features";
+
 import { guestCouponHolder } from "@/server/guest/coupon-credential";
 import { getPublicShopBySlug } from "@/server/shops";
 import { getCurrentMember } from "@/lib/auth/member-session";
@@ -50,6 +52,8 @@ const invalid = (locale: Locale) => ({ ok: false as const, message: guestMessage
 
 export async function previewAction(ref: unknown, selection: unknown, lang: unknown): Promise<PreviewResult> {
   const locale = localeFrom(lang);
+  // 電話専営モード：ネット予約のプレビューは受け付けない
+  if (PHONE_ONLY_MODE) return invalid(locale);
   const r = RefSchema.safeParse(ref);
   const s = SelectionSchema.safeParse(selection);
   if (!r.success || !s.success) return invalid(locale);
@@ -67,6 +71,8 @@ export async function submitAction(
   lang: unknown,
 ): Promise<Extract<SubmitResult, { ok: false }>> {
   const locale = localeFrom(lang);
+  // 電話専営モード：ネット予約の送信は受け付けない
+  if (PHONE_ONLY_MODE) return invalid(locale);
   const r = RefSchema.safeParse(ref);
   const s = SelectionSchema.safeParse(selection);
   const c = ContactSchema.safeParse(contact);

@@ -9,6 +9,7 @@ import { guestMessages } from "@/i18n/messages/guest";
 
 import { guestUiMessages } from "@/i18n/messages/guest-ui";
 import { telHref } from "./ui";
+import { PHONE_ONLY_MODE } from "@/lib/features";
 
 /**
  * 格子样式：可约程度用臙脂的浓淡表达（◎ 实心 > ○ 淡底 > △ 描边），TEL 为墨色描边，不可约只留时刻。
@@ -114,7 +115,17 @@ export function CastTimetable({
               const label = formatGuestDisplayHourLabel(c.start, date);
               return (
                 <li key={c.start.toISOString()} data-mark={c.mark}>
-                  {c.mark === "open" ? (
+                  {c.mark === "open" && PHONE_ONLY_MODE ? (
+                    <a
+                      href={telHref(phones[seg.shop.id] ?? "")}
+                      className={`${CELL} ${SHOP_CELL.some} active:scale-95`}
+                      aria-label={t.slotTel(label)}
+                    >
+                      <span className="text-[11px] opacity-85">{label}</span>
+                      <span className="text-lg font-bold" aria-hidden="true">{SLOT_MARK_LABEL.open}</span>
+                      <span className="sr-only">{t.castOpenSr}</span>
+                    </a>
+                  ) : c.mark === "open" ? (
                     <Link
                       href={localizedPath(`/reserve?shop=${seg.shop.slug}&cast=${castId}&start=${encodeURIComponent(c.start.toISOString())}`, locale)}
                       className={`${CELL} ${SHOP_CELL.some} active:scale-95`}
@@ -124,6 +135,11 @@ export function CastTimetable({
                       <span className="text-lg font-bold" aria-hidden="true">{SLOT_MARK_LABEL.open}</span>
                       <span className="sr-only">{t.castOpenSr}</span>
                     </Link>
+                  ) : c.waitlist && PHONE_ONLY_MODE ? (
+                    <a href={telHref(phones[seg.shop.id] ?? "")} className={`${CELL} ${TEL_CELL}`} aria-label={t.slotTel(label)}>
+                      <span className="text-[11px]">{label}</span>
+                      <span className="text-xs font-bold" aria-hidden="true">TEL</span>
+                    </a>
                   ) : c.waitlist ? (
                     <Link
                       href={localizedPath(`/reservation?${new URLSearchParams({ waitShop: seg.shop.id, waitCast: castId, waitStart: c.start.toISOString() })}#waitlist-register`, locale)}

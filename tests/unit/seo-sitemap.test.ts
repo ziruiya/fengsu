@@ -36,6 +36,7 @@ const PRIVATE_ROUTES = [
   "/reservation",
   "/reserve",
   "/reserve/complete",
+  "/phone-guide", // 電話ガイド（noindex、電話専営モードの案内先）
 ];
 
 describe("孤立页防卫：sitemap と公開ルートの一致（SEO A12）", () => {
