@@ -3,17 +3,20 @@ import type { Locale } from "@/i18n/config";
 import { reviewMessages } from "@/i18n/messages/reviews";
 import { listPublicReviews } from "@/server/guest/reviews";
 
-export async function PublicReviews({ locale, scope, path, page, date }: {
+export async function PublicReviews({ locale, scope, path, page, date, hideWhenEmpty = false }: {
   locale: Locale;
   scope: { shopId: string } | { castId: string };
   path: string;
   page: string | string[] | undefined;
   date?: string;
+  /** true のとき口コミが 0 件なら整段出さない（トップページ用、映射表 首页 #9） */
+  hideWhenEmpty?: boolean;
 }) {
   const t = reviewMessages[locale];
   const requested = typeof page === "string" ? Number(page) : 1;
   const current = Number.isSafeInteger(requested) && requested > 0 && requested <= 214_748_364 ? requested : 1;
   const { average, reviews, count } = await listPublicReviews(scope, current, locale);
+  if (hideWhenEmpty && count === 0) return null;
   const url = (number: number) => {
     const params = new URLSearchParams({ reviews: String(number) });
     if (date) params.set("d", date);

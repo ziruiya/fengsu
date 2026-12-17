@@ -204,6 +204,18 @@ export const guestMessages = defineMessages({
       pickupHeading: "店長おすすめ",
       couponHeading: "クーポン",
       couponSeeConditions: "クーポンの条件・受け取り方を見る",
+      newsHeading: "お知らせ",
+      holiday: "定休日",
+      infoBar: {
+        heading: "店舗の基本情報",
+        cheapest: "最安料金",
+        hours: "営業時間",
+        noHoliday: "年中無休",
+        area: "派遣エリア",
+        areaMore: " ほか",
+        phoneCta: "電話で予約・空き確認",
+        courseFrom: (min: number, yen: string) => `${min}分 ${yen}〜`,
+      },
       // 内部リンク（SEO A11）：アンカーテキストは行き先が分かる記述型。「こちら」「詳細」単独は使わない。
       relatedHeading: "関連ページ",
       related: {

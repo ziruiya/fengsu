@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { breadcrumbJsonLd, jsonLdString } from "@/lib/site";
-import { businessDateOf, formatBusinessDateShort, formatGuestDisplayHourLabel } from "@/lib/time/tokyo";
+import { businessDateOf, formatBusinessDateShort, formatGuestDisplayHourLabel, formatGuestDisplayRange } from "@/lib/time/tokyo";
 import type { CastBadge } from "@/server/guest/timetable";
 import type { CastExtras, ShopCastCard } from "@/server/guest/pages";
 import type { Locale } from "@/i18n/config";
@@ -85,12 +85,16 @@ export function CastCard({
   shopName,
   cutoffHour,
   locale,
+  businessDate,
 }: {
   card: ShopCastCard;
   shopName: string;
   cutoffHour: number;
   locale: Locale;
+  /** 本日出勤時間の表示用（営業日）。渡された場合のみ本日の班次帯をカードに出す */
+  businessDate?: string;
 }) {
+  const todayShifts = businessDate ? (card.shifts[businessDate] ?? []) : [];
   const href = localizedPath(`/girl/${card.castId}`, locale);
   return (
     <li className="relative flex flex-col" data-cast={card.castId}>
@@ -128,6 +132,12 @@ export function CastCard({
           <span className="ml-1 font-sans text-xs font-normal text-muted">({card.age})</span>
         </Link>
         <p className="text-xs text-muted tabular-nums">{formatSizes(card.heightCm, card.extras)}</p>
+        {card.catchCopy && <p className="line-clamp-1 text-xs text-muted">{card.catchCopy}</p>}
+        {todayShifts.length > 0 && businessDate && (
+          <p className="text-xs font-bold tabular-nums">
+            {todayShifts.map((sh) => formatGuestDisplayRange(sh.from, sh.to, businessDate)).join(" / ")}
+          </p>
+        )}
         {card.fromYen !== null && (
           <p className="text-xs font-bold text-accent tabular-nums">
             {guestMessages[locale].badge.fromPrice(commonMessages[locale].yen(card.fromYen))}

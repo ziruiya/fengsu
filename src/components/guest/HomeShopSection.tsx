@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { PublicShopListItem } from "@/server/shops";
 import type { HomeShopCasts } from "@/server/guest/pages";
-import { formatGuestBusinessHours } from "@/lib/time/tokyo";
+import { businessDateOf, formatGuestBusinessHours } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
@@ -70,6 +70,7 @@ export function HomeShopSection({
               shopName={shop.name}
               cutoffHour={shop.dayCutoffHour}
               locale={locale}
+              businessDate={businessDateOf(new Date(), shop.dayCutoffHour)}
             />
           ))}
         </CastGrid>
