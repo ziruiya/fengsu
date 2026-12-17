@@ -1,5 +1,6 @@
 import { displayHourLabel, formatBusinessDateShort, formatGuestDisplayRange } from "@/lib/time/tokyo";
 import type { CastWeekRow } from "@/server/shops";
+import type { PublicCastPhoto } from "@/server/content/submissions";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 
 const LABELS: Record<Locale, { caption: string; name: string; requested: string; frozen: string }> = {
@@ -17,10 +18,13 @@ export function WeekBoard({
   castHref,
   guest = false,
   locale = DEFAULT_LOCALE,
+  photos,
 }: {
   dates: string[];
   casts: CastWeekRow[];
   showRequested?: boolean;
+  /** 客人端の行頭サムネイル（任意）。管理端では渡さない */
+  photos?: Map<string, PublicCastPhoto>;
   /** 客人端表示：24時以降を「翌H:MM」にする（管理端は既定の30時間制のまま） */
   guest?: boolean;
   castHref?: (c: CastWeekRow) => string;
@@ -45,6 +49,19 @@ export function WeekBoard({
           {casts.map((c) => (
             <tr key={c.castId}>
               <th scope="row" className="sticky left-0 border bg-surface p-2 text-left whitespace-nowrap">
+                {guest && photos?.get(c.castId) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={photos.get(c.castId)!.src}
+                    srcSet={photos.get(c.castId)!.srcSet}
+                    sizes="40px"
+                    width={photos.get(c.castId)!.width}
+                    height={photos.get(c.castId)!.height}
+                    alt=""
+                    loading="lazy"
+                    className="mr-2 inline-block aspect-[3/4] w-10 rounded object-cover align-middle"
+                  />
+                )}
                 {castHref ? (
                   <a href={castHref(c)} className="text-accent underline">
                     {c.stageName}
