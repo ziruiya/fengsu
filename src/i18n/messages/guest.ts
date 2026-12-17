@@ -68,7 +68,7 @@ export const guestMessages = defineMessages({
         ],
       },
       heading: "店舗一覧",
-      coverTitle: "ピチピチ肌と、まだまだ未開発の女の子と大切な時間をお過ごし下さい。",
+      coverTitle: "小牧・名古屋へ、初々しくて可愛い女の子がお伺いします♪ 初めての方も、まずはお気軽にお電話ください。",
       shopNavAria: "店舗へのリンク",
       // 画像 alt（SEO A7）：内容を正確に描写し、地名・店名は自然な範囲で。キーワードの詰め込み禁止。
       coverAlt: (shop: string) => `${shop}のトップ写真`,
