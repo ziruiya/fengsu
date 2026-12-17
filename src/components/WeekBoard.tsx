@@ -2,6 +2,7 @@ import { displayHourLabel, formatBusinessDateShort, formatGuestDisplayRange } fr
 import type { CastWeekRow } from "@/server/shops";
 import type { PublicCastPhoto } from "@/server/content/submissions";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
+import { GuestWeekTabs, type GuestWeekCast } from "@/components/guest/GuestWeekTabs";
 
 const LABELS: Record<Locale, { caption: string; name: string; requested: string; frozen: string }> = {
   ja: { caption: "7日間の出勤表", name: "名前", requested: "（申請中）", frozen: "（休業で凍結）" },
@@ -10,6 +11,8 @@ const LABELS: Record<Locale, { caption: string; name: string; requested: string;
 /**
  * 7 日出勤表：女孩一行、营业日一列。只含本店（勤務店）的班次。
  * 管理端（既定）は 30 小时制の内部表記、客人端（guest）は「翌4:00」表記。
+ * 客人端のモバイル（md 未満）は 7 列テーブルを出さず、日付タブ＋女孩行の
+ * GuestWeekTabs に切り替える（390px で列が潰れて文字が重なる事故の再発防止）。
  */
 export function WeekBoard({
   dates,
@@ -31,7 +34,7 @@ export function WeekBoard({
   locale?: Locale;
 }) {
   const l = LABELS[locale];
-  return (
+  const table = (
     <div className="overflow-x-auto rounded-lg border bg-surface">
       <table className="min-w-full border-collapse text-xs tabular-nums">
         <caption className="sr-only">{l.caption}</caption>
@@ -92,5 +95,35 @@ export function WeekBoard({
         </tbody>
       </table>
     </div>
+  );
+  if (!guest) return table;
+  const mobileCasts: GuestWeekCast[] = casts.map((c) => {
+    const photo = photos?.get(c.castId);
+    return {
+      castId: c.castId,
+      stageName: c.stageName,
+      age: c.age,
+      href: castHref ? castHref(c) : undefined,
+      photo: photo ? { src: photo.src, srcSet: photo.srcSet, width: photo.width, height: photo.height } : null,
+      days: Object.fromEntries(
+        dates.map((d) => [
+          d,
+          (c.shifts[d] ?? []).map((s) => ({
+            label: formatGuestDisplayRange(s.from, s.to, d),
+            fromIso: s.from.toISOString(),
+            toIso: s.to.toISOString(),
+          })),
+        ]),
+      ),
+    };
+  });
+  const dateLabels = Object.fromEntries(dates.map((d) => [d, formatBusinessDateShort(d, locale)]));
+  return (
+    <>
+      <div className="md:hidden">
+        <GuestWeekTabs dates={dates} dateLabels={dateLabels} casts={mobileCasts} />
+      </div>
+      <div className="hidden md:block">{table}</div>
+    </>
   );
 }
