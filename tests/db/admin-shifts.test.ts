@@ -4,8 +4,8 @@ import { addDays, fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import type { SeedResult } from "@/server/seed";
 import * as k from "@/server/booking/kernel";
 import { createPriceQuote } from "@/server/pricing/repo";
-import { approveShift, DISPATCH_ERRORS, DispatchError, listPendingApprovals, requestShift } from "@/server/dispatch/shifts";
-import { getCastFreeRanges } from "@/server/dispatch/availability";
+import { approveShift, listOpenFollowups, listPendingApprovals, registerAbsence, requestShift, SHIFT_ERRORS, ShiftError } from "@/server/shifts";
+import { getCastFreeRanges } from "@/server/availability";
 import { loadUserById } from "@/server/users";
 import { closePool } from "@/server/db";
 import type { SessionUser } from "@/server/authz";
@@ -32,8 +32,8 @@ import { adminErrorText, adminMessages } from "@/i18n/messages/admin";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
- * 管理端出勤管理（docs/admin-console.md §出勤）：代理登録、店长确认、応援借用/派出的双店长确认、
- * 取消审批链与受影响订单待办、请假冻结与再申请、店铺范围隔离。规则本身在 0006，这里验管理端的权限与范围。
+ * 管理端出勤管理（docs/admin-console.md §出勤）：代理登録、店长确认、
+ * 取消审批链与受影响订单待办、请假冻结与再申请、店铺范围隔离。规则本身在数据库，这里验管理端的权限与范围。
  */
 const d = TEST_DATABASE_URL ? describe : describe.skip;
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
@@ -71,10 +71,9 @@ d("管理端・出勤管理", () => {
     date: string,
     from: string,
     to: string,
-    extra: Partial<{ working: string; approveNow: boolean; reason: string }> = {},
+    extra: Partial<{ approveNow: boolean; reason: string }> = {},
   ) => ({
     castId: s.castIds[cast],
-    workingShopId: s.shopIds[extra.working ?? shop],
     from: at(date, from),
     to: at(date, to),
     reason: extra.reason ?? "本人から電話で依頼",
@@ -87,7 +86,7 @@ d("管理端・出勤管理", () => {
       (x: unknown) => x,
     );
     if (e instanceof AdminError) expect((e.detail as { code: string }).code).toBe(code);
-    else if (e instanceof DispatchError) expect(e.code).toBe(code);
+    else if (e instanceof ShiftError) expect(e.code).toBe(code);
     else throw new Error(`expected ${code}, got ${String(e)}`);
   }
 
@@ -115,10 +114,10 @@ d("管理端・出勤管理", () => {
     await closePool();
   });
 
-  it("勤務店直接编辑応援班次：即时更新可用性、逐次审计、禁止所属店越权", async () => {
+  it("直接编辑本店班次：即时更新可用性、逐次审计、禁止他店越权", async () => {
     const date = nextDate();
-    const host = scopes.nagoya;
-    const staff = users["nagoya.staff"];
+    const host = scopes.komaki;
+    const staff = users["komaki.staff"];
     const castId = s.castIds.aoi;
     const initial = { from: at(date, "18:00"), to: at(date, "23:00") };
     const updated = { from: at(date, "19:00"), to: at(date, "24:00") };
@@ -128,8 +127,7 @@ d("管理端・出勤管理", () => {
     const shiftId = await editConfirmedShiftAt(staff, host, { kind: "create", castId, ...initial });
     const readShift = async () =>
       (await pool.query(
-        `SELECT status, period::text, home_shop_id, is_ouen, entered_by, proxy_reason,
-                host_approved_at, home_approved_at
+        `SELECT status, period::text, entered_by, proxy_reason, host_approved_at
            FROM shifts WHERE id = $1`,
         [shiftId],
       )).rows[0];
@@ -145,19 +143,21 @@ d("管理端・出勤管理", () => {
 
     const created = await readShift();
     expect(created).toMatchObject({
-      status: "confirmed", home_shop_id: scopes.komaki.id, is_ouen: true,
-      entered_by: staff.id, proxy_reason: "店舗による調整", host_approved_at: null, home_approved_at: null,
+      status: "confirmed",
+      entered_by: staff.id, proxy_reason: "店舗による調整", host_approved_at: null,
     });
     expect(await availability()).toEqual([initial]);
     const createLog = auditEntry("create", null, created.period);
     expect(await logs()).toEqual([createLog]);
 
-    await expectCode(editConfirmedShiftAt(users["komaki.staff"], host, { kind: "update", shiftId, ...updated }), "forbidden");
+    await expectCode(editConfirmedShiftAt(users["nagoya.staff"], host, { kind: "update", shiftId, ...updated }), "forbidden");
     await expectCode(
-      editConfirmedShiftAt(users["komaki.staff"], scopes.komaki, { kind: "update", shiftId, ...updated }),
+      editConfirmedShiftAt(users["nagoya.staff"], scopes.nagoya, { kind: "update", shiftId, ...updated }),
       "not_found",
     );
-    await expectCode(editConfirmedShiftAt(users["komaki.staff"], scopes.komaki, { kind: "delete", shiftId }), "not_found");
+    await expectCode(editConfirmedShiftAt(users["nagoya.staff"], scopes.nagoya, { kind: "delete", shiftId }), "not_found");
+    // 他店所属の女孩不能在本店直改登记
+    await expectCode(editConfirmedShiftAt(staff, host, { kind: "create", castId: s.castIds.nana, ...updated }), "not_found");
     await expectCode(editConfirmedShiftAt(staff, host, { kind: "create", castId, ...updated }), "shift_overlap");
     expect(await logs()).toEqual([createLog]);
 
@@ -190,61 +190,36 @@ d("管理端・出勤管理", () => {
     const row = list.find((x) => x.id === r.shiftId)!;
     expect(row).toMatchObject({
       status: "confirmed",
-      direction: "here",
-      isOuen: false,
       enteredByCast: false,
       proxyReason: "本人から電話で依頼",
     });
     expect(row.enteredByName).toBeTruthy();
   });
 
-  it("応援借用：受入店店长登记并本侧确认 → 所属店店长的承認待ちに出る → 所属店确认后生效；所属店一览只看到派出方向", async () => {
+  it("代理登録只能本店所属の女孩；店长同时确认即生效，店员登记进本店承認待ち", async () => {
     const date = nextDate();
-    // ななは名古屋所属 → 小牧で応援
-    const r = await enterProxyShift(
-      users["komaki.manager"],
-      scopes.komaki,
-      proxy("komaki", "nana", date, "18:00", "24:00", { approveNow: true }),
-    );
-    expect(r).toMatchObject({ isOuen: true, status: "requested" });
-    const pending = await listPendingApprovals(pool, scopes.nagoya.id);
-    expect(pending.find((p) => p.shiftId === r.shiftId)).toMatchObject({ action: "activate", side: "home" });
-    // 第三店（岐阜）的店长碰不到
-    await expectCode(approveShiftAt(users["gifu.manager"], scopes.gifu, r.shiftId), "not_found");
-    expect(await approveShiftAt(users["nagoya.manager"], scopes.nagoya, r.shiftId)).toBe("confirmed");
-    const nagoya = (await listShopShifts(users["nagoya.staff"], scopes.nagoya, ...window(date)))!;
-    expect(nagoya.find((x) => x.id === r.shiftId)).toMatchObject({ direction: "out", shopId: s.shopIds.komaki });
-  });
-
-  it("応援派出：只有店长、且只能派本店所属的女孩；对方店确认前不生效", async () => {
-    const date = nextDate();
+    // ななは名古屋所属 → 小牧では代理登録できない
     await expectCode(
-      enterProxyShift(
-        users["komaki.staff"],
-        scopes.komaki,
-        proxy("komaki", "mio", date, "18:00", "24:00", { working: "nagoya" }),
-      ),
-      "forbidden",
-    );
-    await expectCode(
-      enterProxyShift(
-        users["komaki.manager"],
-        scopes.komaki,
-        proxy("komaki", "nana", date, "18:00", "24:00", { working: "gifu" }),
-      ),
-      "forbidden",
+      enterProxyShift(users["komaki.manager"], scopes.komaki, proxy("komaki", "nana", date, "18:00", "24:00", { approveNow: true })),
+      "not_found",
     );
     const r = await enterProxyShift(
       users["komaki.manager"],
       scopes.komaki,
-      proxy("komaki", "mio", date, "18:00", "24:00", { working: "nagoya", approveNow: true }),
+      proxy("komaki", "mio", date, "18:00", "24:00", { approveNow: true }),
     );
-    expect(r.status).toBe("requested");
-    const nagoya = (await listShopShifts(users["nagoya.staff"], scopes.nagoya, ...window(date)))!;
-    expect(nagoya.find((x) => x.id === r.shiftId)).toMatchObject({ direction: "here", homeApproved: true, hostApproved: false });
-    await rejectShiftAt(users["nagoya.manager"], scopes.nagoya, r.shiftId, "当日は枠が埋まっている");
-    const after = (await listShopShifts(users["komaki.manager"], scopes.komaki, ...window(date)))!;
-    expect(after.find((x) => x.id === r.shiftId)).toMatchObject({ status: "rejected", rejectedNote: "当日は枠が埋まっている" });
+    expect(r.status).toBe("confirmed");
+    const pendingDate = nextDate();
+    const req = await enterProxyShift(users["komaki.staff"], scopes.komaki, proxy("komaki", "mio", pendingDate, "18:00", "24:00"));
+    expect(req.status).toBe("requested");
+    const pending = await listPendingApprovals(pool, scopes.komaki.id);
+    expect(pending.find((x) => x.shiftId === req.shiftId)).toMatchObject({ action: "activate" });
+    // 他店の承認待ちには出ない
+    const other = await listPendingApprovals(pool, scopes.nagoya.id);
+    expect(other.some((x) => x.shiftId === req.shiftId)).toBe(false);
+    await rejectShiftAt(users["komaki.manager"], scopes.komaki, req.shiftId, "当日は枠が埋まっている");
+    const after = (await listShopShifts(users["komaki.manager"], scopes.komaki, ...window(pendingDate)))!;
+    expect(after.find((x) => x.id === req.shiftId)).toMatchObject({ status: "rejected", rejectedNote: "当日は枠が埋まっている" });
   });
 
   it("范围隔离：别店账号看不到/动不了本店班次；本部只读", async () => {
@@ -329,7 +304,7 @@ d("管理端・出勤管理", () => {
     expect(again.find((x) => x.id === r.shiftId)?.status).toBe("requested");
   });
 
-  it("同一女孩跨店移动缓冲：管理端登记时由数据库拒绝，并给出日语提示", async () => {
+  it("同一女孩班次重叠：管理端登记时由数据库拒绝，并给出日语提示", async () => {
     const date = nextDate();
     await tx(system, async (c) => {
       const x = await requestShift(c, {
@@ -341,19 +316,105 @@ d("管理端・出勤管理", () => {
       });
       await approveShift(c, x.shiftId, s.userIds["komaki.manager"]);
     });
-    const e = await enterProxyShift(users["nagoya.manager"], scopes.nagoya, proxy("nagoya", "aoi", date, "17:30", "22:00")).then(
+    const e = await enterProxyShift(users["komaki.manager"], scopes.komaki, proxy("komaki", "aoi", date, "16:30", "22:00")).then(
       () => null,
       (x: unknown) => x,
     );
-    expect(e).toBeInstanceOf(DispatchError);
-    expect(shiftErrorCode(e)).toBe("dispatch.travel_buffer_violated");
+    expect(e).toBeInstanceOf(ShiftError);
+    expect(shiftErrorCode(e)).toBe("shift.shift_overlap");
+  });
+
+  it("请假按人生效：未确认班次冻结、已确认班次保留、已约订单逐单待办、期间不可约也不可排班", async () => {
+    const date = nextDate();
+    const confirmed = await enterProxyShift(
+      users["komaki.manager"],
+      scopes.komaki,
+      proxy("komaki", "aoi", date, "12:00", "17:00", { approveNow: true }),
+    );
+    const pending = await tx(system, (c) =>
+      requestShift(c, {
+        castId: s.castIds.aoi,
+        shopId: s.shopIds.komaki,
+        startsAt: at(addDays(date, 1), "12:00"),
+        endsAt: at(addDays(date, 1), "17:00"),
+        enteredBy: s.userIds["cast.aoi"],
+      }),
+    );
+    const order = await tx({ id: null, role: "guest", source: "web" }, async (c) => {
+      const startsAt = at(date, "13:00");
+      const q = await createPriceQuote(c, s.shopIds.komaki, {
+        startAt: startsAt,
+        courseId: course60.komaki,
+        nomination: "main",
+        castId: s.castIds.aoi,
+      });
+      return k.createHold(c, {
+        shopId: s.shopIds.komaki,
+        castId: s.castIds.aoi,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + q.courseMinutes * 60_000),
+        channel: "web",
+        phone: "09000002222",
+        priceQuoteId: q.id,
+      });
+    });
+
+    await tx(system, (c) =>
+      registerAbsence(c, {
+        castId: s.castIds.aoi,
+        kind: "leave",
+        from: at(date, "06:00"),
+        to: at(addDays(date, 2), "06:00"),
+        reason: "体調不良",
+        createdBy: s.userIds["komaki.manager"],
+      }),
+    );
+    const statusOf = async (id: string) =>
+      (await pool.query<{ status: string }>("SELECT status FROM shifts WHERE id = $1", [id])).rows[0].status;
+    expect(await statusOf(pending.shiftId)).toBe("frozen");
+    expect(await statusOf(confirmed.shiftId)).toBe("confirmed"); // 已确认的班次与订单交给店员逐单处理
+    expect(
+      (await listOpenFollowups(pool, s.shopIds.komaki)).filter((t) => t.reason === "cast_absence").map((t) => t.bookingId),
+    ).toEqual([order.bookingId]);
+    await expect(
+      tx({ id: null, role: "guest", source: "web" }, async (c) => {
+        const startsAt = at(date, "15:00");
+        const q = await createPriceQuote(c, s.shopIds.komaki, {
+          startAt: startsAt,
+          courseId: course60.komaki,
+          nomination: "main",
+          castId: s.castIds.aoi,
+        });
+        return k.createHold(c, {
+          shopId: s.shopIds.komaki,
+          castId: s.castIds.aoi,
+          startsAt,
+          endsAt: new Date(startsAt.getTime() + q.courseMinutes * 60_000),
+          channel: "web",
+          phone: "09000003333",
+          priceQuoteId: q.id,
+        });
+      }),
+    ).rejects.toMatchObject({ code: "cast_absent" });
+    await expect(
+      tx(system, (c) =>
+        requestShift(c, {
+          castId: s.castIds.aoi,
+          shopId: s.shopIds.komaki,
+          startsAt: at(addDays(date, 1), "19:00"),
+          endsAt: at(addDays(date, 1), "20:00"),
+          enteredBy: s.userIds["cast.aoi"],
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "cast_absent" });
+    expect(await getCastFreeRanges(s.castIds.aoi, s.shopIds.komaki, at(date, "06:00"), at(date, "30:00"))).toEqual([]);
   });
 
   it("错误码：每个出勤错误码都有日语文案", () => {
-    for (const code of Object.values(DISPATCH_ERRORS)) {
+    for (const code of Object.values(SHIFT_ERRORS)) {
       for (const locale of ["ja"] as const) {
         const t = adminMessages[locale];
-        expect(adminErrorText(t, shiftErrorCode(new DispatchError(code, "X", "")))).not.toBe(t.err.unknown);
+        expect(adminErrorText(t, shiftErrorCode(new ShiftError(code, "X", "")))).not.toBe(t.err.unknown);
       }
     }
     expect(shiftErrorCode(new AdminError({ code: "forbidden" }))).toBe("forbidden");

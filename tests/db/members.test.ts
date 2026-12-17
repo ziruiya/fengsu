@@ -44,11 +44,10 @@ d("会员与积分", () => {
     const date = addDays(seed.startDate, slot++);
     const staff = seed.userIds[`${shop}.manager`];
     const shopId = seed.shopIds[shop];
-    const homeStaff = seed.homeShopOf[cast] === shop ? null : seed.userIds[`${seed.homeShopOf[cast]}.manager`];
     await query(
-      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at, home_approved_by, home_approved_at)
-       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now(), $6, CASE WHEN $6::uuid IS NULL THEN NULL ELSE now() END)`,
-      [shopId, seed.castIds[cast], at(date, "12:00"), at(date, "18:00"), staff, homeStaff],
+      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at)
+       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now())`,
+      [shopId, seed.castIds[cast], at(date, "12:00"), at(date, "18:00"), staff],
     );
     const [{ id: courseId }] = await query<{ id: string }>("SELECT id FROM courses WHERE shop_id = $1 AND minutes = 60", [shopId]);
     const ref: DraftRef = { shopSlug: shop, cast: seed.castIds[cast], start: at(date, "13:00").toISOString() };
@@ -128,7 +127,7 @@ d("会员与积分", () => {
     const m = await member();
     const origin = await book(await draft(), m);
     await grant(m.id, origin.id, "future");
-    const ctx = await draft("nagoya", "aoi");
+    const ctx = await draft("nagoya", "mei");
     const normal = await previewBooking(ctx.ref, ctx.selection, new Date(), "ja", m);
     const preview = await previewBooking(ctx.ref, { ...ctx.selection, points: 100 }, new Date(), "ja", m);
     if (!normal.ok || !preview.ok) throw new Error("quote unavailable");

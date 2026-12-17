@@ -197,7 +197,6 @@ function Lane({
                   </Link>
                   <div className="flex flex-wrap gap-1">
                     <StatusBadge label={title} tone={statusTone(r.status)} />
-                    {r.isOuen && <StatusBadge label={t.ouen} tone="blue" />}
                     {alerts.map(({ kind, minutes }) => (
                       <StatusBadge key={kind} label={`${D[kind]} ${minutes}${D.minutes}`} tone="red" />
                     ))}

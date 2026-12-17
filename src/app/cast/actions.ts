@@ -4,14 +4,13 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireCast } from "@/lib/auth/session";
 import { withTransaction } from "@/server/db";
-import { DispatchError } from "@/server/dispatch/shifts";
+import { ShiftError } from "@/server/shifts";
 import {
   CastPortalError,
   declineMyTask,
   pauseAccepting,
   requestMyShift,
   requestMyShiftCancel,
-  respondMyOuen,
   resubmitMyShift,
   resumeAccepting,
   withdrawMyShift,
@@ -52,7 +51,7 @@ async function run<T>(path: string, okCode: string | ((r: T) => string), fn: () 
     const r = await fn();
     target = withResult(path, "ok", typeof okCode === "string" ? okCode : okCode(r));
   } catch (err) {
-    if (err instanceof CastPortalError || err instanceof DispatchError || err instanceof ContentError)
+    if (err instanceof CastPortalError || err instanceof ShiftError || err instanceof ContentError)
       target = withResult(path, "err", err.code);
     else if (err instanceof z.ZodError) target = withResult(path, "err", "bad_input");
     else throw err;
@@ -93,7 +92,6 @@ export async function resumeAction(formData: FormData) {
 // ───────────── 出勤申请与班次 ─────────────
 
 const ShiftRequestSchema = z.object({
-  shopId: uuid,
   businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   start: z.string().trim().max(5),
   end: z.string().trim().max(5),
@@ -102,7 +100,7 @@ const ShiftRequestSchema = z.object({
 export async function requestShiftAction(formData: FormData) {
   const user = await requireCast();
   await run(back(formData), "requested", async () => {
-    const input = ShiftRequestSchema.parse(Object.fromEntries(["shopId", "businessDate", "start", "end"].map((k) => [k, formData.get(k)])));
+    const input = ShiftRequestSchema.parse(Object.fromEntries(["businessDate", "start", "end"].map((k) => [k, formData.get(k)])));
     await withTransaction((c) => requestMyShift(c, user, input));
   });
 }
@@ -129,17 +127,6 @@ export async function requestCancelAction(formData: FormData) {
     const shiftId = uuid.parse(formData.get("shiftId"));
     const reason = z.string().trim().min(1).max(500).parse(formData.get("reason"));
     await withTransaction((c) => requestMyShiftCancel(c, user, shiftId, reason));
-  });
-}
-
-export async function respondOuenAction(formData: FormData) {
-  const user = await requireCast();
-  await run(back(formData), "responded", async () => {
-    const shiftId = uuid.parse(formData.get("shiftId"));
-    const response = z.enum(["acknowledged", "objected"]).parse(formData.get("response"));
-    const text = note.parse(formData.get("note") ?? "");
-    if (response === "objected" && !text) throw new CastPortalError("objection_needs_note");
-    await withTransaction((c) => respondMyOuen(c, user, shiftId, response, text));
   });
 }
 

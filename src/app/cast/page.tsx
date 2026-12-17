@@ -7,7 +7,6 @@ import {
   listMyNotices,
   listMySchedule,
   listMyTasks,
-  type MyShift,
   type MyTask,
   type Notice,
 } from "@/server/cast/portal";
@@ -26,7 +25,7 @@ import type { Locale } from "@/i18n/config";
 import { getLocale } from "@/i18n/server";
 import { castMessages, type CastMessages } from "@/i18n/messages/cast";
 import { commonMessages } from "@/i18n/messages/common";
-import { declineTaskAction, pauseAction, respondOuenAction, resumeAction } from "./actions";
+import { declineTaskAction, pauseAction, resumeAction } from "./actions";
 import { Badge, CastFrame, pickResult } from "./ui";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -59,22 +58,10 @@ async function CastHomeContent({ searchParams }: { searchParams: PageProps<"/cas
   const todayShifts = upcoming.filter(
     (s) => businessDateOf(s.from, s.dayCutoffHour) === today && (s.status === "confirmed" || s.status === "requested"),
   );
-  const needsResponse = upcoming.filter((s) => s.castResponse === "pending" && (s.status === "confirmed" || s.status === "requested"));
 
   return (
     <CastFrame user={user} locale={locale} current="today" result={result}>
       <PauseCard t={t} locale={locale} pause={pause} now={now} today={today} />
-
-      {needsResponse.length > 0 && (
-        <section>
-          <h2 className="mb-2 font-bold">{t.home.ouenTitle(needsResponse.length)}</h2>
-          <ul className="space-y-3">
-            {needsResponse.map((s) => (
-              <OuenConfirmCard key={s.shiftId} t={t} locale={locale} shift={s} />
-            ))}
-          </ul>
-        </section>
-      )}
 
       <section>
         <h2 className="mb-2 font-bold">
@@ -187,42 +174,6 @@ function PauseCard({
   );
 }
 
-function OuenConfirmCard({ t, locale, shift }: { t: CastMessages; locale: Locale; shift: MyShift }) {
-  const date = businessDateOf(shift.from, shift.dayCutoffHour);
-  return (
-    <li className="rounded border border-sky-300 p-3 text-sm">
-      <p className="font-bold">
-        {formatBusinessDateShort(date, locale)} {displayHourLabel(shift.from, date)}〜{displayHourLabel(shift.to, date)} {shift.shopName}
-        <Badge tone="ouen">{t.badge.ouen}</Badge>
-        {shift.status === "requested" && <Badge tone="muted">{t.home.managerChecking}</Badge>}
-      </p>
-      <p className="mt-1 text-gray-600">{t.home.ouenHome(shift.homeShopName)}</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <form action={respondOuenAction}>
-          <input type="hidden" name="back" value="/cast" />
-          <input type="hidden" name="shiftId" value={shift.shiftId} />
-          <input type="hidden" name="response" value="acknowledged" />
-          <button type="submit" className="rounded bg-sky-700 px-3 py-1.5 text-white">
-            {t.home.acknowledge}
-          </button>
-        </form>
-        <details className="flex-1">
-          <summary className="cursor-pointer rounded border px-3 py-1.5 text-center">{t.home.hasObjection}</summary>
-          <form action={respondOuenAction} className="mt-2 space-y-2">
-            <input type="hidden" name="back" value="/cast" />
-            <input type="hidden" name="shiftId" value={shift.shiftId} />
-            <input type="hidden" name="response" value="objected" />
-            <textarea name="note" required maxLength={500} rows={2} placeholder={t.home.objectionPlaceholder} className="w-full rounded border p-2" />
-            <button type="submit" className="rounded border border-red-500 px-3 py-1.5 text-red-700">
-              {t.home.sendObjection}
-            </button>
-          </form>
-        </details>
-      </div>
-    </li>
-  );
-}
-
 function TaskItem({ t, locale, task, today }: { t: CastMessages; locale: Locale; task: MyTask; today: string }) {
   const lines = [...task.lines].sort((a, b) => LINE_KIND_ORDER.indexOf(a.kind) - LINE_KIND_ORDER.indexOf(b.kind));
   const declinable = !task.declined && (task.status === "confirmed" || task.status === "dispatched");
@@ -242,7 +193,6 @@ function TaskItem({ t, locale, task, today }: { t: CastMessages; locale: Locale;
       </div>
       <p className="mt-1">
         {task.shopName}
-        {task.isOuen && <Badge tone="ouen">{t.badge.ouen}</Badge>}
         {task.areaName && <span className="ml-2 text-gray-600">{t.home.area(task.areaName)}</span>}
         <span className="ml-2 text-xs text-gray-500">No.{task.bookingNo}</span>
       </p>

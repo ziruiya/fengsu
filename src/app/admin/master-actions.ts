@@ -11,7 +11,6 @@ import {
   createStation,
   deleteArea,
   linkStation,
-  setTravelBuffer,
   unlinkStation,
   updateArea,
   updateBookingSettings,
@@ -30,7 +29,6 @@ import {
   createCast,
   saveCastPrices,
   saveCastPlayItems,
-  transferCast,
   updateCastProfile,
   type CastProfile,
 } from "@/server/admin/master-casts";
@@ -116,7 +114,6 @@ function shopProfile(r: Reader): ShopProfile {
     slot_minutes: r.reqInt("slot_minutes", "slot"),
     accepting_reservations: r.bool("accepting_reservations"),
     is_public: r.bool("is_public"),
-    show_ouen_badge: r.bool("show_ouen_badge"),
   };
 }
 
@@ -214,13 +211,8 @@ export async function saveCorporationAction(f: FormData) {
     updateCorporation(u, {
       name: r.req("name", "name", 100),
       name_zh: r.zh("name_zh", 100),
-      cross_shop_travel_buffer_minutes: r.reqInt("cross_shop_travel_buffer_minutes", "buffer"),
     }),
   );
-}
-
-export async function saveTravelBufferAction(f: FormData) {
-  await run(f, "buffer_saved", (u, r) => setTravelBuffer(u, r.str("shopA"), r.str("shopB"), r.int("minutes", "buffer")));
 }
 
 // ───────────────────────── 女孩 ─────────────────────────
@@ -265,17 +257,6 @@ export async function saveCastPricesAction(f: FormData) {
 
 export async function saveCastAction(f: FormData) {
   await run(f, "cast_saved", (u, r) => updateCastProfile(u, r.str("castId"), castProfile(r)));
-}
-
-export async function transferCastAction(f: FormData) {
-  await run(f, "cast_transferred", async (u, r) => {
-    const castId = r.str("castId");
-    const to = await transferCast(u, castId, r.str("toShopId"));
-    // 转走后原店画面看不到她了：跳到新所属店的档案（无权看新店时回原店一览）
-    return u.roles.some((g) => g.role === "hq" || (g.role === "manager" && g.shopId === to))
-      ? `/admin/shops/${to}/casts/${castId}`
-      : `/admin/shops/${r.str("shopId")}/casts`;
-  });
 }
 
 export async function addContractAction(f: FormData) {

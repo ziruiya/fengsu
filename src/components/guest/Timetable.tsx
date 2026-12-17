@@ -8,7 +8,7 @@ import { reviewMessages } from "@/i18n/messages/reviews";
 import { guestMessages } from "@/i18n/messages/guest";
 
 import { guestUiMessages } from "@/i18n/messages/guest-ui";
-import { OuenBadge, telHref } from "./ui";
+import { telHref } from "./ui";
 
 /**
  * 格子样式：可约程度用臙脂的浓淡表达（◎ 实心 > ○ 淡底 > △ 描边），TEL 为墨色描边，不可约只留时刻。
@@ -105,7 +105,6 @@ export function CastTimetable({
             <Link href={localizedPath("/", locale)} className="g-link">
               {seg.shop.name}
             </Link>
-            {seg.shop.isOuen && <OuenBadge locale={locale} />}
             <span className="font-normal text-muted tabular-nums">
               {displayHourLabel(seg.shiftFrom, date)}〜{displayHourLabel(seg.shiftTo, date)}
             </span>

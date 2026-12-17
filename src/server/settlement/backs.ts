@@ -5,15 +5,15 @@ import { canReviewBacks } from "./back-reviews";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 
 /**
- * バック（女孩本人报酬）明细——本部・经理用（计划书 §7.5、§15.4）。
- * 数据源是 booking_settlements（对応完了时数据库自动计提：营收记勤務店、バック按服务开始时生效的本人合同）。
+ * バック（女孩本人报酬）明细——本部・经理用（计划书 §7.5）。
+ * 数据源是 booking_settlements（对応完了时数据库自动计提：营收记本店、バック按服务开始时生效的本人合同）。
  * 本模块只读汇总，外加一个「补算」：合同事后补登后，把「合同未登録で未計算」的计提冲正并重新计提
  * （分录只追加，不改写历史）。
  * 本部与经理看本法人；店铺角色只看本店女孩在本店的分录。
  */
 
 export const canViewBacks = (u: SessionUser) => hasRole(u, ["hq", "finance"]) || backDetailShopIds(u).length > 0;
-/** CSV 导出只给经理（与店间分账报表同口径），导出留痕 */
+/** CSV 导出只给经理，导出留痕 */
 export const canExportBacks = (u: SessionUser) => hasRole(u, ["finance"]);
 
 export const MAX_RANGE_DAYS = 366;
@@ -34,7 +34,6 @@ export type CastBackSummary = {
   homeShopName: string;
   /** 净件数（冲正抵消） */
   bookings: number;
-  ouenBookings: number;
   revenueYen: number;
   backYen: number;
   /** 有效计提中「没有合同、バック未计算」的件数 */
@@ -55,7 +54,6 @@ export async function listCastBackSummary(
     stage_name: string;
     home_shop_name: string;
     bookings: number;
-    ouen_bookings: number;
     revenue_yen: string;
     back_yen: string;
     pending: number;
@@ -69,7 +67,6 @@ export async function listCastBackSummary(
      SELECT c.id AS cast_id, c.stage_name,
             fs_l10n(hs.name, hs.name_zh, $4) AS home_shop_name,
             sum(CASE st.entry_kind WHEN 'accrual' THEN 1 ELSE -1 END)::int AS bookings,
-            sum(CASE WHEN st.is_ouen THEN CASE st.entry_kind WHEN 'accrual' THEN 1 ELSE -1 END ELSE 0 END)::int AS ouen_bookings,
             sum(st.revenue_yen)::bigint AS revenue_yen,
             coalesce(sum(st.back_yen), 0)::bigint AS back_yen,
             (SELECT count(*)::int FROM live l
@@ -89,7 +86,6 @@ export async function listCastBackSummary(
     stageName: r.stage_name,
     homeShopName: r.home_shop_name,
     bookings: r.bookings,
-    ouenBookings: r.ouen_bookings,
     revenueYen: Number(r.revenue_yen),
     backYen: Number(r.back_yen),
     pending: r.pending,
@@ -170,9 +166,9 @@ export async function exportBacksCsv(viewer: SessionUser, from: string, to: stri
     const safe = /^[=+\-@\t\r]/.test(s) && typeof v === "string" ? `'${s}` : s;
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  const header = ["cast_id", "stage_name", "home_shop", "bookings", "ouen_bookings", "revenue_yen", "back_yen", "pending"];
+  const header = ["cast_id", "stage_name", "home_shop", "bookings", "revenue_yen", "back_yen", "pending"];
   const lines = rows.map((r) =>
-    [r.castId, r.stageName, r.homeShopName, r.bookings, r.ouenBookings, r.revenueYen, r.backYen, r.pending].map(esc).join(","),
+    [r.castId, r.stageName, r.homeShopName, r.bookings, r.revenueYen, r.backYen, r.pending].map(esc).join(","),
   );
   return [`# ${from}..${to}`, header.join(","), ...lines].join("\r\n") + "\r\n";
 }

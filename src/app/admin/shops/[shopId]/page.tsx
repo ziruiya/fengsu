@@ -7,7 +7,7 @@ import { businessDateOf, displayHourLabel, formatBusinessDateShort, formatBusine
 import { WeekBoard } from "@/components/WeekBoard";
 import { AdminShell, Loading } from "@/components/admin/AdminShell";
 import { getLedger, listMissedCallAlerts, shopScope, sweepExpiredHolds } from "@/server/admin/ledger";
-import { listOpenFollowups, listPendingApprovals } from "@/server/dispatch/shifts";
+import { listOpenFollowups, listPendingApprovals } from "@/server/shifts";
 import { canAccessShop } from "@/server/authz";
 import { getPool } from "@/server/db";
 import { getLocale } from "@/i18n/server";

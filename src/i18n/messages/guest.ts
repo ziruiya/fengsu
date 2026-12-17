@@ -234,13 +234,11 @@ export const guestMessages = defineMessages({
       areaLink: (pref: string, city: string) => `${pref}${city}の店舗`,
       girlsHeading: (n: number) => `女の子一覧（${n}名）`,
       girlsEmpty: "在籍情報は準備中です。",
-      girlsNote: "基本料金＝最安コース＋指名料（特別指名料を含む）。応援＝他店舗所属の女の子の当店出勤。",
-      girlsNoteSingle: "基本料金＝最安コース＋指名料（特別指名料を含む）。",
+      girlsNote: "基本料金＝最安コース＋指名料（特別指名料を含む）。",
       scheduleHeading: "出勤情報・空き状況",
       dayAvailability: (date: string) => `${date}の空き状況`,
       webClosedNow: "ただいまネット予約の受付時間外です（お店から確認のお電話ができる時間のみ受付）。空き時間は TEL 表示になります。",
       weekBoard: "7日間の出勤表",
-      priceOuenNote: "他店舗所属の女の子が応援出勤する日も、当店の料金表でご案内します（特別指名料は女の子ごと）。",
     },
     available: {
       title: (name: string) => `ご予約可能な女の子｜${name}`,
@@ -288,7 +286,6 @@ export const guestMessages = defineMessages({
       closed: "受付終了",
       nextDay: (date: string) => `次回出勤 ${date}`,
       noPlan: "出勤予定なし",
-      ouen: "応援",
       fromPrice: (yen: string) => `基本料金 ${yen}〜`,
     },
     timetable: {

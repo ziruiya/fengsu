@@ -1,40 +1,17 @@
 import { defineMessages } from "../config";
 
 /**
- * 本部画面（/admin/hq/*）：店舗間精算レポート、監査ログ、個人情報の保存期間。
+ * 本部画面（/admin/hq/*）：監査ログ、個人情報の保存期間。
  * 監査ログの操作名は既知のものだけ訳し、未知のものは英字コードのまま出す。
  */
 export const hqMessages = defineMessages({
   ja: {
     area: "管理画面",
     back: "担当店舗",
-    nav: { reports: "店舗間精算", audit: "監査ログ", data: "個人情報の保存期間" },
+    nav: { audit: "監査ログ", data: "個人情報の保存期間" },
     show: "表示",
     from: "開始",
     to: "終了",
-    reports: {
-      title: "店舗間精算レポート（所属店 × 勤務店）",
-      last7: "直近7日",
-      thisMonth: "今月",
-      invalid: "期間が正しくないため今月を表示しています（最長 1 年）。",
-      ouenBookings: "応援 件数",
-      ouenRevenue: "応援 売上（勤務店計上）",
-      ouenBack: "応援 バック",
-      ouenShifts: "応援 出勤",
-      count: (n: number) => `${n}件`,
-      times: (n: number) => `${n}回`,
-      matrix: "売上マトリクス（行＝所属店、列＝勤務店）",
-      corner: "所属店 ＼ 勤務店",
-      cellSub: (n: number, back: string) => `${n}件・バック ${back}`,
-      matrixNote:
-        "売上は勤務店に計上（完了時の精算記録、取消の反対仕訳を含む）。灰色のマスは自店勤務。店舗間で実際に精算するかは未定（データのみ保持）。",
-      detail: "応援明細",
-      none: "この期間の応援はありません。",
-      col: { home: "所属店", working: "勤務店", attendance: "出勤（回／人）", bookings: "件数", revenue: "売上", back: "バック" },
-      attendance: (shifts: number, casts: number) => `${shifts}回／${casts}人`,
-      csv: "CSV 出力（記録されます）",
-      csvFinanceOnly: "CSV 出力は経理権限のみ。",
-    },
     audit: {
       title: "監査ログ",
       intro: "電話番号の表示、出力、審査、料金変更などの記録です。個人情報そのものは記録していません。",
@@ -58,7 +35,6 @@ export const hqMessages = defineMessages({
         "content.reject": "掲載審査：差し戻し",
         "content.take_down": "掲載の取り下げ",
         "content.withdraw_consent": "本人による掲載同意の撤回",
-        "report.inter_shop.export": "店舗間精算 CSV 出力",
         "retention.run": "保存期間の定期処理",
         "retention.policy_update": "保存期間の変更",
       } as Record<string, string>,

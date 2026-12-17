@@ -205,7 +205,6 @@ async function PricesContent({ params, searchParams }: Props) {
                     defaultChecked={picked.some((p) => p.castId === c.castId)}
                   />{" "}
                   {c.stageName}
-                  {c.isOuen && <span className="ml-1 text-xs text-gray-500">（{m.ouen}）</span>}
                 </label>
               ))}
               <button className="rounded border px-2 py-1">{m.previewApply}</button>
@@ -239,8 +238,7 @@ async function PricesContent({ params, searchParams }: Props) {
                 <tr key={c.castId}>
                   <td className="border p-2">
                     {c.stageName}
-                    {c.isOuen && <span className="ml-1 text-xs text-gray-500">（{m.ouen}）</span>}
-                  </td>
+                    </td>
                   <td className="border p-2">{c.homeShopName}</td>
                   <td className="border p-2 text-right">{c.current ? money(c.current.amountYen) : m.none}</td>
                   <td className="border p-2">

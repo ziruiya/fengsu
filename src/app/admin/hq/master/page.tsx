@@ -27,7 +27,6 @@ import {
   saveCorporationAction,
   savePlayItemAction,
   saveStationAction,
-  saveTravelBufferAction,
 } from "@/app/admin/master-actions";
 import { listPlayItems, type PlayItem } from "@/server/admin/master-play-items";
 import { playItemMessages } from "@/i18n/messages/play-items";
@@ -53,7 +52,7 @@ export default function HqMasterPage(props: PageProps<"/admin/hq/master">) {
 
 const BACK = "/admin/hq/master";
 
-/** 本部主数据：法人设定、店铺一览与新开店、店间移动缓冲、车站总表、本部/经理账号。只有本部。 */
+/** 本部主数据：法人设定、店铺一览与新开店、车站总表、本部/经理账号。只有本部。 */
 async function Content({ searchParams }: PageProps<"/admin/hq/master">) {
   const user = await requireAdmin(BACK);
   if (!isHq(user)) notFound();
@@ -67,8 +66,6 @@ async function Content({ searchParams }: PageProps<"/admin/hq/master">) {
   const flash = masterFlashText(t, ok, err);
   const shopLabel = (s: (typeof m.shops)[number]) => l10n(s.name, s.name_zh, locale);
   const shopOptions = m.shops.map((s) => ({ id: s.id, label: shopLabel(s) }));
-  const pairs = m.shops.flatMap((a, i) => m.shops.slice(i + 1).map((b) => (a.id < b.id ? [a, b] : [b, a])));
-  const buffer = (a: string, b: string) => m.buffers.find((x) => x.shopAId === a && x.shopBId === b)?.minutes;
 
   return (
     <>
@@ -87,16 +84,6 @@ async function Content({ searchParams }: PageProps<"/admin/hq/master">) {
           <form action={saveCorporationAction} className="space-y-3">
             <Hidden values={{ back: BACK, anchor: "corp" }} />
             <JaZh t={t} label={h.corpName} name="name" ja={m.name} zh={m.name_zh} required max={100} />
-            <div className="w-64">
-              <Num
-                label={h.travelDefault}
-                name="cross_shop_travel_buffer_minutes"
-                value={m.cross_shop_travel_buffer_minutes}
-                min={0}
-                max={600}
-                required
-              />
-            </div>
             <button className={btnCls}>{t.save}</button>
           </form>
         </Section>
@@ -124,29 +111,6 @@ async function Content({ searchParams }: PageProps<"/admin/hq/master">) {
               <button className={btnCls}>{t.create}</button>
             </form>
           </details>
-        </Section>
-
-        <Section id="buffers" title={h.buffers} help={h.buffersHelp}>
-          {pairs.map(([a, b]) => (
-            <form key={`${a.id}${b.id}`} action={saveTravelBufferAction} className="flex flex-wrap items-center gap-2 text-sm">
-              <Hidden values={{ back: BACK, anchor: "buffers", shopA: a.id, shopB: b.id }} />
-              <span className="min-w-64">
-                {shopLabel(a)} ⇔ {shopLabel(b)}
-              </span>
-              <input
-                type="number"
-                name="minutes"
-                defaultValue={buffer(a.id, b.id) ?? ""}
-                min={0}
-                max={600}
-                placeholder={String(m.cross_shop_travel_buffer_minutes)}
-                aria-label={`${shopLabel(a)} ⇔ ${shopLabel(b)}`}
-                className="w-24 rounded border p-1"
-              />
-              {t.minutesSuffix}
-              <button className={subBtnCls}>{t.save}</button>
-            </form>
-          ))}
         </Section>
 
         <Section id="stations" title={h.stations}>

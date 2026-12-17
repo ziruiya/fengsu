@@ -57,15 +57,6 @@ export function CastBadgeView({ badge, cutoffHour, locale }: { badge: CastBadge;
   );
 }
 
-/** 応援（他店所属の女の子の当店出勤）标记 */
-export function OuenBadge({ locale }: { locale: Locale }) {
-  return (
-    <span className="inline-block rounded-[2px] border border-fuji/40 bg-white px-2 py-0.5 text-[11px] leading-none font-bold text-fuji">
-      {guestMessages[locale].badge.ouen}
-    </span>
-  );
-}
-
 /**
  * 照片接入（审核区 → 公开派生图）前的占位。alt 文案 = 艺名＋店名（14.1.6）。
  * 墨→臙脂的底色上放明朝体首字，金茶细框——看起来是「待上照片」而不是破图。
@@ -93,13 +84,11 @@ export function CastCard({
   card,
   shopName,
   cutoffHour,
-  showOuenBadge,
   locale,
 }: {
   card: ShopCastCard;
   shopName: string;
   cutoffHour: number;
-  showOuenBadge: boolean;
   locale: Locale;
 }) {
   const href = localizedPath(`/girl/${card.castId}`, locale);
@@ -125,7 +114,6 @@ export function CastCard({
         )}
         <div className={`absolute top-2 left-2 flex flex-wrap items-center gap-1 ${card.isNew ? "right-14 [&_[data-badge]]:whitespace-normal" : "right-2"}`}>
           <CastBadgeView badge={card.badge} cutoffHour={cutoffHour} locale={locale} />
-          {showOuenBadge && card.ouenHere && <OuenBadge locale={locale} />}
         </div>
         {card.isNew && (
           <span className="absolute top-2 right-2 rounded-[2px] bg-accent px-2 py-0.5 text-[11px] font-bold text-white">

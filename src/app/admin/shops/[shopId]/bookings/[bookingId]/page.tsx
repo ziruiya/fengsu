@@ -76,7 +76,6 @@ async function BookingContent({ params, searchParams }: PageProps<"/admin/shops/
         <h1 className="text-xl font-bold">{T.heading(b.bookingNo)}</h1>
         <StatusBadge label={t.status[b.status]} tone={statusTone(b.status)} />
         <StatusBadge label={t.channel[b.channel]} tone="gray" />
-        {b.isOuen && <StatusBadge label={T.ouenFrom(b.homeShopName)} tone="blue" />}
       </header>
 
       {b.customer && <CustomerStrip customer={b.customer} locale={locale} />}

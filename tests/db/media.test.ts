@@ -27,16 +27,10 @@ import {
   withdrawSubmission,
   type CastViewer,
 } from "@/server/content/submissions";
-import {
-  exportInterShopReportCsv,
-  getInterShopReport,
-  interShopReportCsv,
-} from "@/server/dispatch/inter-shop-report";
-import { addDays } from "@/lib/time/tokyo";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
- * 照片与媒体（docs/media.md）、店间分账报表（docs/cross-shop-dispatch.md）。
+ * 照片与媒体（docs/media.md）。
  * 测试图全部由 sharp 现场生成（纯色块 + 虚构 EXIF/GPS），不使用任何真实照片。
  */
 const d = TEST_DATABASE_URL ? describe : describe.skip;
@@ -319,63 +313,5 @@ d("照片与媒体", () => {
     expect(now).toContain(newOrphan);
     for (const k of liveBefore) expect(now).toContain(k);
     expect((await sweepMedia(0)).deleted).toEqual([newOrphan]);
-  });
-});
-
-d("店间分账报表", () => {
-  let s: SeedResult;
-  const u: Record<string, SessionUser> = {};
-  let pool: Pool;
-
-  beforeAll(async () => {
-    s = await resetTestDatabase(new Date());
-    pool = new Pool({ connectionString: TEST_DATABASE_URL, max: 2 });
-    for (const k of ["komaki.manager", "hq", "finance"]) u[k] = (await loadUserById(s.userIds[k]))!;
-  });
-  afterAll(async () => {
-    await pool?.end();
-    await closePool();
-  });
-
-  it("只给本部/财务看；范围非法返回 null；种子里的応援出勤（小牧→名古屋）出现在矩阵里", async () => {
-    const from = addDays(s.startDate, -1);
-    const to = addDays(s.startDate, 14);
-    expect(await getInterShopReport(u["komaki.manager"], from, to)).toBeNull();
-    expect(await getInterShopReport(u.hq, to, from)).toBeNull();
-    expect(await getInterShopReport(u.hq, "2026-01-01", "2027-06-01")).toBeNull();
-    const r = (await getInterShopReport(u.hq, from, to))!;
-    expect(r.shops.map((x) => x.slug)).toEqual(["gifu", "komaki", "nagoya"]);
-    const ouen = r.rows.find((x) => x.homeShopId === s.shopIds.komaki && x.workingShopId === s.shopIds.nagoya)!;
-    expect(ouen.isOuen).toBe(true);
-    expect(ouen.ouenShifts).toBeGreaterThan(0);
-    expect(ouen.ouenCasts).toBe(1);
-    expect(r.totals.ouenShifts).toBe(r.rows.filter((x) => x.isOuen).reduce((n, x) => n + x.ouenShifts, 0));
-  });
-
-  it("CSV 导出单独授权：只给财务，每次写审计；本部能看不能导", async () => {
-    const from = s.startDate;
-    const to = addDays(s.startDate, 7);
-    expect(await exportInterShopReportCsv(u.hq, from, to)).toBeNull();
-    const csv = (await exportInterShopReportCsv(u.finance, from, to))!;
-    expect(csv.startsWith("﻿期間開始,期間終了,所属店,勤務店")).toBe(true);
-    expect(csv).toContain("応援");
-    const logs = (await pool.query(`SELECT actor_user_id, action, detail FROM audit_logs WHERE action = 'report.inter_shop.export'`)).rows;
-    expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ actor_user_id: s.userIds.finance, detail: { from, to } });
-  });
-
-  it("CSV 转义与公式注入防护", () => {
-    const csv = interShopReportCsv({
-      from: "2026-12-01",
-      to: "2026-12-31",
-      shops: [
-        { id: "a", name: '=HYPERLINK("x")', slug: "a" },
-        { id: "b", name: "店,B", slug: "b" },
-      ],
-      rows: [{ homeShopId: "a", workingShopId: "b", isOuen: true, bookings: -1, revenueYen: -5000, backYen: 0, ouenShifts: 1, ouenCasts: 1 }],
-      totals: { ouenBookings: -1, ouenRevenueYen: -5000, ouenBackYen: 0, ouenShifts: 1 },
-    });
-    const line = csv.split("\r\n")[1];
-    expect(line).toBe(`2026-12-01,2026-12-31,"'=HYPERLINK(""x"")","店,B",応援,-1,-5000,0,1,1`);
   });
 });

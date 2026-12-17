@@ -4,10 +4,9 @@ import { Suspense, type ReactNode } from "react";
 import { requireShopAccess } from "@/lib/auth/session";
 import { addDays, businessDateOf, formatBusinessDateShort } from "@/lib/time/tokyo";
 import { yen } from "@/lib/format";
-import { AdminShell, Loading, StatusBadge } from "@/components/admin/AdminShell";
+import { AdminShell, Loading } from "@/components/admin/AdminShell";
 import { shopScope } from "@/server/admin/ledger";
 import { getDailyReport } from "@/server/admin/reports";
-import { getOuenOutReport } from "@/server/dispatch/settlement";
 import type { LineKind, NominationCode } from "@/server/pricing/engine";
 import type { BookingChannel, BookingStatus } from "@/server/booking/kernel";
 import { getLocale } from "@/i18n/server";
@@ -40,11 +39,7 @@ async function DailyReportContent({ params, searchParams }: PageProps<"/admin/sh
   const today = businessDateOf(new Date(), shop.day_cutoff_hour);
   const date = typeof sp.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
   const scope = shopScope(shop);
-  const [r, ouenOut, pay] = await Promise.all([
-    getDailyReport(user, scope, date, locale),
-    getOuenOutReport(user, scope, date, date),
-    getPaymentSummary(user, scope, date),
-  ]);
+  const [r, pay] = await Promise.all([getDailyReport(user, scope, date, locale), getPaymentSummary(user, scope, date)]);
   if (!r) return null;
   const base = `/admin/shops/${shop.id}/reports/daily`;
 
@@ -76,7 +71,6 @@ async function DailyReportContent({ params, searchParams }: PageProps<"/admin/sh
         <Tile label={R.received} value={money(r.receivedYen - r.refundedYen)} />
         <Tile label={R.unpaid} value={R.unpaidValue(money(r.unpaidYen), r.unpaidBookings)} warn={r.unpaidBookings > 0} />
         <Tile label={R.refunded} value={money(r.refundedYen)} />
-        <Tile label={R.ouenIn} value={t.units(r.ouenIn)} />
         <Tile label={R.open} value={t.count(r.open)} />
       </section>
 
@@ -140,9 +134,7 @@ async function DailyReportContent({ params, searchParams }: PageProps<"/admin/sh
       <Table title={R.byCast} head={[R.cast, R.units, R.nominated, R.revenue]} empty={t.none}>
         {r.byCast.map((c) => (
           <tr key={c.castId}>
-            <td className="border p-2">
-              {c.stageName} {c.isOuen && <StatusBadge label={t.ouen} tone="blue" />}
-            </td>
+            <td className="border p-2">{c.stageName}</td>
             <td className="border p-2 text-right">{c.completed}</td>
             <td className="border p-2 text-right">{c.nominated}</td>
             <td className="border p-2 text-right">{money(c.revenueYen)}</td>
@@ -168,18 +160,6 @@ async function DailyReportContent({ params, searchParams }: PageProps<"/admin/sh
         </section>
       )}
 
-      {ouenOut && ouenOut.length > 0 && (
-        <Table title={R.ouenOut} head={[R.workingShop, R.shifts, R.people, R.bookings]} empty={t.none}>
-          {ouenOut.map((o) => (
-            <tr key={o.workingShopId}>
-              <td className="border p-2">{o.workingShopName}</td>
-              <td className="border p-2 text-right">{o.shifts}</td>
-              <td className="border p-2 text-right">{o.casts}</td>
-              <td className="border p-2 text-right">{o.bookings}</td>
-            </tr>
-          ))}
-        </Table>
-      )}
     </AdminShell>
   );
 }

@@ -23,7 +23,6 @@ export function PickupSection({ cards, shop, locale }: {
               card={c}
               shopName={shop.name}
               cutoffHour={shop.dayCutoffHour}
-              showOuenBadge={shop.showOuenBadge}
               locale={locale}
             />
           ))}

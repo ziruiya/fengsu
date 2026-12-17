@@ -4,7 +4,7 @@ import { addDays, fromBusinessMinutes, MAX_BUSINESS_MINUTES, parseHourLabel } fr
  * 女孩端出勤申请的输入校验（纯函数，便于单测）。
  * 时间用勤務店的营业日 + 30 小时制表记（如 12/12 的 "27:00" = 12/13 03:00）。
  * 规则：30 分钟一格（计划书 §1.1 / §6.1）、落在勤務店营业时间内、开始在未来、最远 MAX_DAYS_AHEAD 天。
- * 重叠、跨店移动缓冲、请假中等不变量由数据库守卫判定（FS060/FS062/23P01），这里不重复。
+ * 重叠、请假中等不变量由数据库守卫判定（FS062/23P01），这里不重复。
  */
 
 export const SHIFT_STEP_MINUTES = 30;

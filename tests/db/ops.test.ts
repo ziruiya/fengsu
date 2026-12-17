@@ -4,7 +4,7 @@ import { addDays, fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import type { SeedResult } from "@/server/seed";
 import * as k from "@/server/booking/kernel";
 import { createPriceQuote } from "@/server/pricing/repo";
-import { approveShift, requestShift } from "@/server/dispatch/shifts";
+import { approveShift, requestShift } from "@/server/shifts";
 import { loadUserById } from "@/server/users";
 import { closePool } from "@/server/db";
 import type { SessionUser } from "@/server/authz";

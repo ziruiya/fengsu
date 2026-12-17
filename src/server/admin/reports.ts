@@ -7,8 +7,8 @@ import { lineLabel } from "@/i18n/content";
 import { summarize, TERMINAL_STATUSES, type BookingDetail, type ShopScope } from "./ledger";
 
 /**
- * 基础日报（计划书 §5.2 财务报表一期部分、§15.4 营收记勤務店）。
- * 口径：营业日（30 小时制、店铺切换时刻）内「开始」的本店（勤務店）预约。
+ * 基础日报（计划书 §5.2 财务报表一期部分）。
+ * 口径：营业日（30 小时制、店铺切换时刻）内「开始」的本店预约。
  *   - 売上＝对応完了单的报价快照总额（与 booking_settlements 的营收同源），按明细种类拆分
  *   - 入金・返金＝这些单的收款流水；未収＝売上 − 净入金
  *   - 取消与爽约按终止分支逐项计数，不混为「取消」
@@ -29,8 +29,7 @@ export type DailyReport = {
   channels: Record<BookingChannel, number>;
   terminals: Partial<Record<BookingStatus, number>>;
   open: number;
-  ouenIn: number;
-  byCast: { castId: string; stageName: string; isOuen: boolean; completed: number; revenueYen: number; nominated: number }[];
+  byCast: { castId: string; stageName: string; completed: number; revenueYen: number; nominated: number }[];
   byCourse: { label: string; count: number; amountYen: number }[];
   byOption: { label: string; count: number; amountYen: number }[];
   /** 店长・本部・经理才有；结算分录口径（冲正已抵消） */
@@ -56,14 +55,13 @@ export async function getDailyReport(
     channel: BookingChannel;
     cast_id: string;
     stage_name: string;
-    is_ouen: boolean;
     total_yen: number;
     nomination_code: NominationCode;
     lines: QuoteLine[];
     received_yen: number;
     refunded_yen: number;
   }>(
-    `SELECT b.id, b.status, b.channel, b.cast_id, c.stage_name, b.is_ouen, q.total_yen, q.nomination_code, q.lines,
+    `SELECT b.id, b.status, b.channel, b.cast_id, c.stage_name, q.total_yen, q.nomination_code, q.lines,
             ps.received_yen, ps.refunded_yen
        FROM bookings b
        JOIN casts c ON c.id = b.cast_id
@@ -88,7 +86,6 @@ export async function getDailyReport(
     channels: { web: 0, phone: 0, walk_in: 0 },
     terminals: {},
     open: 0,
-    ouenIn: 0,
     byCast: [],
     byCourse: [],
     byOption: [],
@@ -118,7 +115,6 @@ export async function getDailyReport(
       r.unpaidYen += b.total_yen - net;
       r.unpaidBookings += 1;
     }
-    if (b.is_ouen) r.ouenIn += 1;
     r.nominations[b.nomination_code] = (r.nominations[b.nomination_code] ?? 0) + 1;
     for (const l of b.lines) {
       r.byLineKind[l.kind] = (r.byLineKind[l.kind] ?? 0) + l.amountYen;
@@ -134,7 +130,6 @@ export async function getDailyReport(
     const c = casts.get(b.cast_id) ?? {
       castId: b.cast_id,
       stageName: b.stage_name,
-      isOuen: b.is_ouen,
       completed: 0,
       revenueYen: 0,
       nominated: 0,
@@ -169,7 +164,6 @@ export type DispatchBoardRow = {
   status: BookingStatus;
   castId: string;
   castName: string;
-  isOuen: boolean;
   startsAt: Date;
   endsAt: Date;
   summary: string;
@@ -186,8 +180,7 @@ export type DispatchBoardRow = {
 const BOARD_KINDS = new Set(["course", "option", "extension"]);
 
 /**
- * 派单与在途看板：本营业日（及之前未结束的）確定待派、派遣中、対応中。
- * 只看本店的单；下一单也只找本店的（她在他店的单不暴露，§15.5）。
+ * 派单与在途看板：本营业日（及之前未结束的）確定待派、派遣中、対応中。只看本店的单。
  */
 export async function getDispatchBoard(
   viewer: SessionUser,
@@ -202,7 +195,6 @@ export async function getDispatchBoard(
     status: BookingStatus;
     cast_id: string;
     stage_name: string;
-    is_ouen: boolean;
     starts_at: Date;
     ends_at: Date;
     summary_lines: QuoteLine[];
@@ -216,7 +208,7 @@ export async function getDispatchBoard(
     next_no: string | null;
     next_starts_at: Date | null;
   }>(
-    `SELECT b.id, b.booking_no, b.status, b.cast_id, c.stage_name, b.is_ouen, b.starts_at, b.ends_at, b.confirmed_at, b.dispatched_at,
+    `SELECT b.id, b.booking_no, b.status, b.cast_id, c.stage_name, b.starts_at, b.ends_at, b.confirmed_at, b.dispatched_at,
             fs_l10n(da.name, da.name_zh, $4) AS area_name, b.venue_kind, b.venue_name,
             q.lines AS summary_lines, service.at AS service_started_at,
             n.id AS next_id, n.booking_no AS next_no, n.starts_at AS next_starts_at
@@ -247,7 +239,6 @@ export async function getDispatchBoard(
     status: r.status,
     castId: r.cast_id,
     castName: r.stage_name,
-    isOuen: r.is_ouen,
     startsAt: r.starts_at,
     endsAt: r.ends_at,
     summary: summarize(r.summary_lines ?? [], locale, BOARD_KINDS),

@@ -78,7 +78,7 @@ export type ShopCastCard = CastWeekRow & {
 const BADGE_ORDER: Record<CastBadge["kind"], number> = { next: 0, working: 1, tel: 2, closed: 3, off: 4 };
 
 /**
- * 店铺的女孩卡片（女の子一覧/トップ）：本店所属 + 本周在本店有班的応援女孩。
+ * 店铺的女孩卡片（女の子一覧/トップ）：本店所属 + 本周在本店有班的女孩。
  * 排序：今日还有空档者置顶（按次回时刻），其次工作中、TEL、受付終了、休み（§5.1）。
  */
 export async function getShopCastCards(shop: PublicShopView, now: Date, locale: Locale = "ja", fromDate?: string) {

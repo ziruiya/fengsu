@@ -15,13 +15,12 @@ import { shopScope } from "@/server/admin/ledger";
 import {
   listAbsences,
   listCastsForShiftEntry,
-  listCorporationShops,
   listFollowups,
   listShopShifts,
   type AdminShiftRow,
   type ShiftStatus,
 } from "@/server/admin/shifts";
-import { listPendingApprovals, type PendingApproval } from "@/server/dispatch/shifts";
+import { listPendingApprovals, type PendingApproval } from "@/server/shifts";
 import { canAccessShop } from "@/server/authz";
 import { getPool } from "@/server/db";
 import { readFlash } from "../flash";
@@ -67,9 +66,9 @@ export default function ShiftsPage(props: PageProps<"/admin/shops/[shopId]/shift
 }
 
 /**
- * 出勤管理（计划书 §5.2 双控、§15 応援）。
- * 所有规则（重叠、移动缓冲、请假冻结、双店长确认、取消的审批链、受影响订单待办）都在数据库；
- * 这里只呈现与发起。他店的预约与金额不出现，只显示本店所属女孩去了哪家店、几点到几点。
+ * 出勤管理（计划书 §5.2）。
+ * 所有规则（重叠、请假冻结、店长确认、取消的审批链、受影响订单待办）都在数据库；
+ * 这里只呈现与发起。只显示本店的班次。
  */
 async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[shopId]/shifts">) {
   const { shopId } = await params;
@@ -94,18 +93,16 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
   const isManager = canAccessShop(user, scope, ["manager"]);
   const base = `/admin/shops/${shop.id}`;
 
-  const [shifts, approvals, followups, absences, casts, shops, editShifts] = await Promise.all([
+  const [shifts, approvals, followups, absences, casts, editShifts] = await Promise.all([
     listShopShifts(user, scope, dayStart(week), dayStart(weekEnd), locale),
     listPendingApprovals(getPool(), shop.id),
     listFollowups(user, scope),
     listAbsences(user, scope, dayStart(week), dayStart(weekEnd)),
-    canOperate ? listCastsForShiftEntry(user, scope, locale) : Promise.resolve(null),
-    isManager ? listCorporationShops(user, locale) : Promise.resolve([]),
+    canOperate ? listCastsForShiftEntry(user, scope) : Promise.resolve(null),
     canOperate ? listShopShifts(user, scope, dayStart(editDate), dayStart(addDays(editDate, 1)), locale) : null,
   ]);
   const rows = shifts ?? [];
-  const objections = rows.filter((r) => r.castResponse === "objected" && (r.status === "confirmed" || r.status === "requested"));
-  const homeCasts = (casts ?? []).filter((c) => c.home_shop_id === shop.id);
+  const homeCasts = casts ?? [];
 
   const hidden = (extra?: Record<string, string>) => (
     <>
@@ -115,9 +112,7 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
     </>
   );
   const editHidden = (extra?: Record<string, string>) => hidden({ editDate, anchor: "shift-edit", ...extra });
-  const editRows = (editShifts ?? []).filter(
-    (r) => r.direction === "here" && r.status !== "cancelled",
-  );
+  const editRows = (editShifts ?? []).filter((r) => r.status !== "cancelled");
   const range = (from: Date, to: Date) => {
     const d = businessDateOf(from, cutoff);
     return `${formatBusinessDateShort(d, locale)} ${displayHourLabel(from, d)}〜${displayHourLabel(to, d)}`;
@@ -179,7 +174,7 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
                     return (
                       <tr key={`${r.id}-${r.from.toISOString()}-${r.to.toISOString()}`} className="border-t">
                         <th scope="row" className="p-2 text-left font-medium">
-                          {r.stageName} {r.isOuen && <StatusBadge label={T.incoming} tone="purple" />}
+                          {r.stageName}
                         </th>
                         <td className="p-2">{T.status[r.status]}</td>
                         <td className="p-2">
@@ -229,7 +224,7 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
                 <option value="" disabled>{t.dash}</option>
                 {casts.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.stage_name}{c.home_shop_id !== shop.id ? `（${c.home_shop_name}）` : ""}
+                    {c.stage_name}
                   </option>
                 ))}
               </select>
@@ -254,7 +249,7 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
             <ul className="divide-y rounded border bg-white">
               {approvals.map((a) => (
                 <ApprovalItem
-                  key={`${a.action}-${a.shiftId}-${a.side}`}
+                  key={`${a.action}-${a.shiftId}`}
                   a={a}
                   isManager={isManager}
                   hidden={hidden}
@@ -266,21 +261,6 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
           </>
         )}
       </Section>
-
-      {objections.length > 0 && (
-        <section role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
-          <b>{T.objections}</b>
-          <p className="text-xs text-gray-700">{T.objectionHelp}</p>
-          <ul className="mt-1 list-disc pl-5">
-            {objections.map((r) => (
-              <li key={r.id}>
-                {r.stageName} {range(r.from, r.to)} {r.homeShopName}→{r.shopName}
-                {r.castResponseNote && <>：「{r.castResponseNote}」</>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       <section id="followups" className="space-y-2">
         <h2 className="font-bold">{T.followups(followups?.length ?? 0)}</h2>
@@ -358,22 +338,10 @@ async function ShiftsContent({ params, searchParams }: PageProps<"/admin/shops/[
                 {casts.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.stage_name}
-                    {c.home_shop_id !== shop.id ? `（${c.home_shop_name}）` : ""}
                   </option>
                 ))}
               </select>
             </Field>
-            {isManager && (
-              <Field label={T.fWorkingShop}>
-                <select name="workingShopId" defaultValue={shop.id} className="rounded border px-2 py-1">
-                  {shops.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
             <Field label={T.fDate}>
               <input type="date" name="date" required defaultValue={today} className="rounded border px-2 py-1" />
             </Field>
@@ -495,10 +463,8 @@ function ApprovalItem({
   return (
     <li className="flex flex-wrap items-center gap-3 p-3 text-sm">
       <StatusBadge label={a.action === "activate" ? T.activate : T.cancelReq} tone={a.action === "activate" ? "amber" : "red"} />
-      {a.isOuen && <StatusBadge label={`${a.homeShopName}→${a.shopName}`} tone="purple" />}
       <span className="font-medium">{a.stageName}</span>
       <span>{range(a.from, a.to)}</span>
-      <span className="text-xs text-gray-600">{a.side === "host" ? T.sideHost : T.sideHome}</span>
       {isManager && (
         <div className="ml-auto flex flex-wrap gap-2">
           {a.action === "activate" ? (
@@ -556,29 +522,15 @@ function ShiftRow({
 }) {
   const T = t.shifts;
   const st = { label: T.status[r.status], tone: SHIFT_TONE[r.status] };
-  const approval = r.isOuen
-    ? `${r.homeApproved ? "✓" : "…"}${r.homeShopName} / ${r.hostApproved ? "✓" : "…"}${r.shopName}`
-    : r.hostApproved
-      ? "✓"
-      : "…";
+  const approval = r.hostApproved ? "✓" : "…";
   return (
-    <tr className={`border-t ${first ? "border-t-gray-300" : ""} ${r.direction === "out" ? "bg-gray-50 text-gray-600" : ""}`}>
+    <tr className={`border-t ${first ? "border-t-gray-300" : ""}`}>
       <td className="p-2 whitespace-nowrap">
         {first && <b className="mr-2">{formatBusinessDateShort(day, locale)}</b>}
         {displayHourLabel(r.from, day)}〜{displayHourLabel(r.to, day)}
       </td>
-      <td className="p-2">
-        {r.stageName}
-        {r.castResponse === "objected" && <span className="ml-1 text-amber-700">⚠</span>}
-      </td>
-      <td className="p-2">
-        {r.shopName}
-        {r.isOuen && (
-          <span className="ml-1">
-            <StatusBadge label={r.direction === "out" ? T.outgoing : T.incoming} tone="purple" />
-          </span>
-        )}
-      </td>
+      <td className="p-2">{r.stageName}</td>
+      <td className="p-2">{r.shopName}</td>
       <td className="p-2">
         <StatusBadge label={st.label} tone={st.tone} />
         {r.pendingCancel && (

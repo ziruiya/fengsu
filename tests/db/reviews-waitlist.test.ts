@@ -44,11 +44,10 @@ suite("口コミ双审与取消候补", () => {
     const date = addDays(seed.startDate, day++);
     const at = (hour: number) => fromBusinessMinutes(date, hour * 60);
     const staff = manager(slug).id;
-    const home = castId === seed.castIds.aoi && slug !== "komaki" ? manager("komaki").id : null;
     await query(
-      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at, home_approved_by, home_approved_at)
-       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now(), $6, CASE WHEN $6::uuid IS NULL THEN NULL ELSE now() END)`,
-      [shopId, castId, at(12), at(19), staff, home],
+      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at)
+       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now())`,
+      [shopId, castId, at(12), at(19), staff],
     );
     const [{ id: courseId, minutes }] = await query<{ id: string; minutes: number }>(
       "SELECT id, minutes FROM courses WHERE shop_id = $1 ORDER BY minutes LIMIT 1", [shopId],
@@ -133,9 +132,9 @@ suite("口コミ双审与取消候补", () => {
     expect(found?.dimensions).toEqual([{ label: "接客", rating: 4 }]);
   });
 
-  it("勤務店评价按店展示，女孩页跨店聚合", async () => {
+  it("评价按店展示，女孩页只聚合本人", async () => {
     const a = await review("komaki", "店A");
-    const b = await review("gifu", "店B");
+    const b = await review("gifu", "店B", seed.castIds.yui);
     for (const entry of [a, b]) {
       expect(await decideReview(hq(), "hq", entry.id, true, "")).toBe(true);
       expect(await decideReview(manager(entry.slug), "shop", entry.id, true, "", scope(entry.slug))).toBe(true);
@@ -144,7 +143,8 @@ suite("口コミ双审与取消候补", () => {
     expect(shop).toContain(a.id);
     expect(shop).not.toContain(b.id);
     const girl = await listPublicReviews({ castId: a.castId }, 1);
-    expect(girl.reviews.map((r) => r.id)).toEqual(expect.arrayContaining([a.id, b.id]));
+    expect(girl.reviews.map((r) => r.id)).toContain(a.id);
+    expect(girl.reviews.map((r) => r.id)).not.toContain(b.id);
     expect(girl.average).toBe(5);
   });
 
@@ -223,14 +223,13 @@ suite("口コミ双审与取消候补", () => {
 
   it("店の人気順は両方が承認した口コミの件数、平均点の順で決まる", async () => {
     const slug = "nagoya";
-    const { aoi, nana, mei, saki } = seed.castIds;
+    const { nana, mei, saki } = seed.castIds;
     const entries = [
       { castId: nana, stars: 3, approved: true },
       { castId: nana, stars: 4, approved: true },
-      { castId: aoi, stars: 5, approved: true },
+      { castId: saki, stars: 5, approved: true },
       { castId: mei, stars: 4, approved: true },
       { castId: mei, stars: 5, approved: false },
-      { castId: saki, stars: 5, approved: false },
     ];
     let phoneSeq = 0;
     for (const { castId, stars, approved } of entries) {
@@ -241,7 +240,7 @@ suite("口コミ双审与取消候补", () => {
 
     const ranking = [
       { castId: nana, stageName: "なな", count: 2, average: 3.5, photo: null },
-      { castId: aoi, stageName: "あおい", count: 1, average: 5, photo: null },
+      { castId: saki, stageName: "さき", count: 1, average: 5, photo: null },
       { castId: mei, stageName: "めい", count: 1, average: 4, photo: null },
     ];
     expect(await getShopCastRanking(seed.shopIds[slug])).toEqual(ranking);

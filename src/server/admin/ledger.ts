@@ -11,7 +11,7 @@ import { getCustomerStrip, type CustomerStripData } from "./customers";
 /**
  * 管理端台账的读取（计划书 §5.2）。
  * 隔离规则（§10、§15.5、验收⑧）：一切读取都以「本店」为界——bookings.shop_id = 本店，
- * 应援女孩在他店的单不会出现；按 id 取单也必须同时匹配 shop_id，跨店 id 等同不存在。
+ * 只出本店的单；按 id 取单也必须同时匹配 shop_id，他店 id 等同不存在。
  * 电话号码只给遮盖值；完整号码只经 revealPhone 返回，且每次留痕。
  */
 
@@ -35,7 +35,6 @@ export type LedgerRow = {
   channel: BookingChannel;
   castId: string;
   castName: string;
-  isOuen: boolean;
   startsAt: Date;
   endsAt: Date;
   totalYen: number;
@@ -69,7 +68,6 @@ type RawLedgerRow = {
   channel: BookingChannel;
   cast_id: string;
   stage_name: string;
-  is_ouen: boolean;
   starts_at: Date;
   ends_at: Date;
   total_yen: number;
@@ -88,7 +86,7 @@ type RawLedgerRow = {
 };
 
 const LEDGER_SELECT = `
-  SELECT b.id, b.booking_no, b.status, b.channel, b.cast_id, c.stage_name, b.is_ouen, b.starts_at, b.ends_at,
+  SELECT b.id, b.booking_no, b.status, b.channel, b.cast_id, c.stage_name, b.starts_at, b.ends_at,
          q.total_yen,
          q.lines AS summary_lines,
          b.customer_phone, b.pii_anonymized_at, b.customer_name, cu.display_name AS claimed_by_name,
@@ -124,7 +122,6 @@ function toRow(r: RawLedgerRow, locale: Locale): LedgerRow {
     channel: r.channel,
     castId: r.cast_id,
     castName: r.stage_name,
-    isOuen: r.is_ouen,
     startsAt: r.starts_at,
     endsAt: r.ends_at,
     totalYen: r.total_yen,
@@ -221,7 +218,6 @@ export async function getLedger(
 export type BookingDetail = LedgerRow & {
   customer: CustomerStripData | null;
   shopId: string;
-  homeShopName: string;
   customerNote: string | null;
   holdExpiresAt: Date | null;
   claimedBy: string | null;
@@ -291,7 +287,6 @@ export async function getBookingDetail(
   const [raw] = await query<
     RawLedgerRow & {
       shop_id: string;
-      home_shop_name: string;
       customer_note: string | null;
       hold_expires_at: Date | null;
       claimed_by: string | null;
@@ -320,7 +315,7 @@ export async function getBookingDetail(
       acked: boolean;
     }
   >(
-    `SELECT x.*, fs_l10n(hs.name, hs.name_zh, $3) AS home_shop_name, b.customer_note, b.hold_expires_at, b.claimed_by, b.shop_id,
+    `SELECT x.*, b.customer_note, b.hold_expires_at, b.claimed_by, b.shop_id,
             cb.display_name AS confirmed_by_name, b.confirmed_at, db.display_name AS dispatched_by_name, b.dispatched_at,
             b.actual_end_at, fs_l10n(da.name, da.name_zh, $3) AS area_name, b.venue_kind, b.venue_name, b.venue_address,
             q.id AS quote_id, q.price_book_version, q.course_id, q.course_minutes, q.party_size, q.party_multiplier_bp, q.nomination_code, q.option_ids,
@@ -328,7 +323,6 @@ export async function getBookingDetail(
             EXISTS (SELECT 1 FROM booking_alert_acks k WHERE k.booking_id = b.id) AS acked
        FROM (${LEDGER_SELECT} WHERE b.id = $2 AND b.shop_id = $1) x
        JOIN bookings b ON b.id = x.id
-       JOIN shops hs ON hs.id = b.home_shop_id
        JOIN price_quotes q ON q.id = b.price_quote_id
        JOIN booking_payment_summary ps ON ps.booking_id = b.id
        LEFT JOIN users cb ON cb.id = b.confirmed_by
@@ -393,7 +387,6 @@ export async function getBookingDetail(
     ...toRow(raw, locale),
     customer,
     shopId: raw.shop_id,
-    homeShopName: raw.home_shop_name,
     customerNote: raw.customer_note,
     holdExpiresAt: raw.hold_expires_at,
     claimedBy: raw.claimed_by,

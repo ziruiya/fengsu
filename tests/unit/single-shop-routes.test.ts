@@ -92,8 +92,7 @@ describe("castJsonLd：所属店の参照はルート", () => {
           businessDate: "2026-12-13",
           from: new Date("2026-12-13T03:00:00Z"),
           to: new Date("2026-12-13T09:00:00Z"),
-          isOuen: false,
-        },
+            },
       ],
     } as unknown as PublicCastProfile;
     const raw = JSON.stringify(castJsonLd(profile, null, "ja"));

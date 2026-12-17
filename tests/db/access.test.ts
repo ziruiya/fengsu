@@ -74,12 +74,12 @@ d("角色与店铺隔离", () => {
     expect(homePathFor(await user("gifu.staff"))).toBe("/admin");
   });
 
-  it("女孩端只取本人出勤，跨店合并显示", async () => {
+  it("女孩端只取本人出勤", async () => {
     const from = fromBusinessMinutes(s.startDate, 0);
     const to = fromBusinessMinutes(addDays(s.startDate, 7), 0);
     const mine = await getMyShifts(s.castIds.aoi, from, to);
-    expect(new Set(mine.map((m) => m.shopSlug))).toEqual(new Set(["komaki", "nagoya"]));
-    expect(mine.filter((m) => m.isOuen).every((m) => m.shopSlug === "nagoya")).toBe(true);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((m) => m.shopSlug === "komaki")).toBe(true);
     const other = await getMyShifts(s.castIds.yui, from, to);
     expect(other.every((m) => m.shopSlug === "gifu")).toBe(true);
   });
@@ -91,27 +91,24 @@ d("角色与店铺隔离", () => {
     expect(board.dates).toHaveLength(7);
   });
 
-  it("§15.3 応援女孩出现在勤務店的出勤表（标応援），班次只显示该店的；所属店照常列出她", async () => {
+  it("店铺出勤表只列本店班次：别店女孩不出现，所属店照常列出她", async () => {
     const nagoya = await getShopWeekBoard((await getShopById(s.shopIds.nagoya))!, s.startDate, 7, { publicOnly: true });
-    const aoiN = nagoya.casts.find((c) => c.stageName === "あおい")!;
-    expect(aoiN.ouenHere).toBe(true);
-    expect(Object.values(aoiN.shifts).flat().every((x) => x.isOuen)).toBe(true);
+    expect(nagoya.casts.some((c) => c.stageName === "あおい")).toBe(false);
     const komaki = await getShopWeekBoard((await getShopById(s.shopIds.komaki))!, s.startDate, 7, { publicOnly: true });
     const aoiK = komaki.casts.find((c) => c.stageName === "あおい")!;
-    expect(aoiK.ouenHere).toBe(false);
-    expect(Object.values(aoiK.shifts).flat().every((x) => !x.isOuen)).toBe(true);
-    // 同一营业日两店的班次各在各店的表里
+    expect(Object.values(aoiK.shifts).flat().length).toBeGreaterThan(0);
     expect(aoiK.shifts[s.startDate]).toHaveLength(1);
-    expect(aoiN.shifts[s.startDate]).toHaveLength(1);
   });
 
-  it("§15.3 个人页全连锁一个：按日期列出她在各店的出勤并标明店铺", async () => {
+  it("个人页：按日期列出她在本店的出勤并标明店铺", async () => {
     const from = fromBusinessMinutes(s.startDate, 0);
     const to = fromBusinessMinutes(addDays(s.startDate, 7), 0);
     const p = (await getPublicCastProfile(s.castIds.aoi, from, to))!;
     expect(p.homeShop.slug).toBe("komaki");
+    expect(p.shifts.length).toBeGreaterThan(0);
+    expect(p.shifts.every((x) => x.shopSlug === "komaki")).toBe(true);
     const today = p.shifts.filter((x) => x.businessDate === s.startDate);
-    expect(today.map((x) => x.shopSlug)).toEqual(["komaki", "nagoya"]); // 上午小牧、晚上名古屋
+    expect(today).toHaveLength(1);
     expect(JSON.stringify(p)).not.toContain("実名");
     expect(await getPublicCastProfile("not-a-uuid", from, to)).toBeNull();
   });

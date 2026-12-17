@@ -12,7 +12,7 @@ import { getLocale } from "@/i18n/server";
 import { lineLabel } from "@/i18n/content";
 import { adminMessages } from "@/i18n/messages/admin";
 import { settlementMessages } from "@/i18n/messages/settlement";
-import { getCastBackStatement } from "@/server/dispatch/settlement";
+import { getCastBackStatement } from "@/server/settlement/statement";
 import { canExportBacks, canViewBacks, listCastBackSummary, validRange } from "@/server/settlement/backs";
 import { hasRole } from "@/server/authz";
 import { canReviewBacks, listBackReviews } from "@/server/settlement/back-reviews";
@@ -65,12 +65,11 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
   const total = rows.reduce(
     (acc, r) => ({
       bookings: acc.bookings + r.bookings,
-      ouen: acc.ouen + r.ouenBookings,
       revenue: acc.revenue + r.revenueYen,
       back: acc.back + r.backYen,
       pending: acc.pending + r.pending,
     }),
-    { bookings: 0, ouen: 0, revenue: 0, back: 0, pending: 0 },
+    { bookings: 0, revenue: 0, back: 0, pending: 0 },
   );
   const okRecomputed = ok?.startsWith("recomputed|") ? Number(ok.split("|")[1]) : null;
 
@@ -150,9 +149,7 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
                     {detail.map((d) => (
                       <tr key={d.settlementId} className={d.entryKind === "reversal" ? "text-gray-500" : ""}>
                         <td className="border p-2">{d.businessDate}</td>
-                        <td className="border p-2">
-                          {d.workingShopName} {d.isOuen && <StatusBadge label={t.ouen} tone="blue" />}
-                        </td>
+                        <td className="border p-2">{d.workingShopName}</td>
                         <td className="border p-2">{d.entryKind === "accrual" ? t.accrual : t.reversal}{" "}
                           <StatusBadge label={settlementMessages[locale].review.status[d.reviewStatus]} tone="gray" />
                         </td>
@@ -186,7 +183,6 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
                     <th className="border p-2 text-left">{t.col.cast}</th>
                     <th className="border p-2 text-left">{t.col.home}</th>
                     <th className="border p-2 text-right">{t.col.bookings}</th>
-                    <th className="border p-2 text-right">{t.col.ouen}</th>
                     <th className="border p-2 text-right">{t.col.revenue}</th>
                     <th className="border p-2 text-right">{t.col.back}</th>
                     <th className="border p-2 text-right">{t.col.pending}</th>
@@ -199,7 +195,6 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
                       <td className="border p-2">{r.stageName}</td>
                       <td className="border p-2">{r.homeShopName}</td>
                       <td className="border p-2 text-right">{r.bookings}</td>
-                      <td className="border p-2 text-right">{r.ouenBookings}</td>
                       <td className="border p-2 text-right">{money(r.revenueYen)}</td>
                       <td className="border p-2 text-right">{money(r.backYen)}</td>
                       <td className={`border p-2 text-right ${r.pending ? "text-red-700" : ""}`}>{r.pending}</td>
@@ -215,7 +210,6 @@ async function Content({ searchParams }: PageProps<"/admin/hq/backs">) {
                       {t.total}
                     </td>
                     <td className="border p-2 text-right">{total.bookings}</td>
-                    <td className="border p-2 text-right">{total.ouen}</td>
                     <td className="border p-2 text-right">{money(total.revenue)}</td>
                     <td className="border p-2 text-right">{money(total.back)}</td>
                     <td className="border p-2 text-right">{total.pending}</td>

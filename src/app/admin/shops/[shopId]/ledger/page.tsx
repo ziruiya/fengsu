@@ -207,7 +207,6 @@ function Column({
                   </td>
                   <td className="border p-2 whitespace-nowrap">
                     {r.castName}
-                    {r.isOuen && <StatusBadge label={t.ouen} tone="blue" />}
                   </td>
                   <td className="border p-2 text-xs">{r.summary}</td>
                   <td className="border p-2 text-right whitespace-nowrap">{yen(r.totalYen, locale)}</td>

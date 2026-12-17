@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { getPool, query, withTransaction } from "../db";
 import type { SessionUser } from "../authz";
-import { addCastContract } from "../dispatch/settlement";
+import { addCastContract } from "../settlement/statement";
 import { NOMINATION_CODES, type LineKind } from "../pricing/engine";
 import { loadCastPriceOverrides } from "../pricing/cast-prices";
 import { addCastSpecialFee, loadCastFees, loadEffectivePriceBook, type Queryable } from "../pricing/repo";
@@ -10,9 +10,9 @@ import { isUuid } from "./ledger";
 import { MasterError, audit, diff, formReader, inRange, invalid, isHq } from "./master-common";
 
 /**
- * 女孩档案（计划书 §15：一人一身份，所属店只是属性）与本人合同（バック口径）。
- * 权限与特別指名料相同：所属店店长或本部可录入/修改；受入店（応援先）的店长看不到这里。
- * 实名（legal_name）只出现在这个画面。转所属店：本部，或同时管两家店的店长；触发器写 cast_home_shop_history。
+ * 女孩档案（一人一身份，所属店只是属性）与本人合同（バック口径）。
+ * 权限与特別指名料相同：所属店店长或本部可录入/修改。
+ * 实名（legal_name）只出现在这个画面。
  * 合同只追加：新版本从 effective_from 起对之后开始的服务生效，已结算的单不受影响。
  */
 
@@ -36,8 +36,6 @@ export function canEditCast(u: SessionUser, cast: CastRef): boolean {
   return u.roles.some((g) => g.role === "manager" && g.shopId === cast.homeShopId);
 }
 
-const managesShop = (u: SessionUser, shopId: string) =>
-  isHq(u) || u.roles.some((g) => g.role === "manager" && g.shopId === shopId);
 
 // ───────────────────────── 读取 ─────────────────────────
 
@@ -126,7 +124,6 @@ export type CastMaster = {
   profile: CastProfile;
   contracts: ContractView[];
   login: { userId: string; loginId: string; active: boolean } | null;
-  homeHistory: { from_shop_id: string; to_shop_id: string; changed_at: Date; changed_by_name: string | null }[];
 };
 
 /** 女孩档案。shopId＝画面所在店：必须是她的所属店（别店的 id 一律 null → 404）。 */
@@ -152,14 +149,8 @@ export async function getCastMaster(u: SessionUser, shopId: string, castId: stri
     `SELECT id AS "userId", login_id AS "loginId", active FROM users WHERE cast_id = $1`,
     [castId],
   );
-  const homeHistory = await query<CastMaster["homeHistory"][number]>(
-    `SELECT h.from_shop_id, h.to_shop_id, h.changed_at, us.display_name AS changed_by_name
-       FROM cast_home_shop_history h LEFT JOIN users us ON us.id = h.changed_by
-      WHERE h.cast_id = $1 ORDER BY h.changed_at DESC`,
-    [castId],
-  );
   const profile = Object.fromEntries(PROFILE_COLS.map((k) => [k, c[k]])) as CastProfile;
-  return { id: c.id, homeShopId: c.home_shop_id, profile, contracts, login: login ?? null, homeHistory };
+  return { id: c.id, homeShopId: c.home_shop_id, profile, contracts, login: login ?? null };
 }
 
 // ───────────────────────── 写入 ─────────────────────────
@@ -411,31 +402,6 @@ export async function updateCastProfile(u: SessionUser, castId: string, p: CastP
   });
 }
 
-/** 转所属店。本部，或同时是转出店与转入店店长的人。返回新所属店 id。 */
-export async function transferCast(u: SessionUser, castId: string, toShopId: string): Promise<string> {
-  if (!isUuid(toShopId)) throw new MasterError("not_found");
-  return withTransaction(async (c) => {
-    const before = await lockCast(c, u, castId);
-    if (before.home_shop_id === toShopId) throw invalid("same_shop");
-    if (!managesShop(u, toShopId)) throw new MasterError("forbidden");
-    const shop = await c.query(`SELECT 1 FROM shops WHERE id = $1 AND corporation_id = $2`, [toShopId, u.corporationId]);
-    if (!shop.rowCount) throw new MasterError("not_found");
-    // 触发器 casts_home_shop_audit 用 fs_actor_id() 记操作者
-    await c.query(`SELECT set_config('fengsu.actor_id', $1, true)`, [u.id]);
-    await c.query(`UPDATE casts SET home_shop_id = $1 WHERE id = $2`, [toShopId, castId]);
-    const detail = { from: before.home_shop_id, to: toShopId };
-    await audit(c, u, {
-      shopId: before.home_shop_id,
-      action: "master.cast_transfer",
-      targetType: "cast",
-      targetId: castId,
-      detail,
-    });
-    await audit(c, u, { shopId: toShopId, action: "master.cast_transfer", targetType: "cast", targetId: castId, detail });
-    return toShopId;
-  });
-}
-
 export type ContractInput = {
   effectiveFrom: Date;
   note: string | null;
@@ -471,4 +437,3 @@ export async function addContract(u: SessionUser, castId: string, input: Contrac
   });
 }
 
-export const canTransferTo = managesShop;

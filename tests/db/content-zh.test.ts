@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDays, fromBusinessMinutes, MAX_BUSINESS_MINUTES, parseHourLabel } from "@/lib/time/tokyo";
 import type { SeedResult } from "@/server/seed";
 import { createPriceQuote } from "@/server/pricing/repo";
-import { listMySchedule, listShopChoices, type CastViewer } from "@/server/cast/portal";
+import { getHomeShop, listMySchedule, type CastViewer } from "@/server/cast/portal";
 import { loadUserById } from "@/server/users";
 import { closePool } from "@/server/db";
 import { lineLabel } from "@/i18n/content";
@@ -72,13 +72,13 @@ d("业务数据中文版", () => {
     }
   });
 
-  it("女孩端：班表与可申请店铺显示店名（日语）", async () => {
+  it("女孩端：班表与所属店显示店名（日语）", async () => {
     const aoi = (await loadUserById(s.userIds["cast.aoi"])) as CastViewer;
     const range = [fromBusinessMinutes(s.startDate, 0), fromBusinessMinutes(addDays(s.startDate, 7), MAX_BUSINESS_MINUTES)] as const;
     const ja = await listMySchedule(aoi.castId, ...range);
     expect(ja.length).toBeGreaterThan(0);
-    expect(new Set(ja.map((x) => x.shopName))).toEqual(new Set(["小牧店", "名古屋店"]));
-    const choices = await listShopChoices(aoi);
-    expect(choices.map((x) => x.name).sort()).toEqual(["名古屋店", "小牧店", "岐阜店"].sort());
+    expect(new Set(ja.map((x) => x.shopName))).toEqual(new Set(["小牧店"]));
+    const home = await getHomeShop(aoi);
+    expect(home?.name).toBe("小牧店");
   });
 });

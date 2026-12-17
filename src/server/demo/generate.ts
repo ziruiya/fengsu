@@ -41,9 +41,7 @@ export type DemoOptions = {
 
 export type DemoStats = {
   casts: number;
-  ouenCasts: number;
   shifts: number;
-  ouenShifts: number;
   bookings: number;
   byStatus: Record<string, number>;
   byChannel: Record<string, number>;
@@ -96,9 +94,6 @@ const PATTERNS: Record<string, { start: string; end: string }[]> = {
     { start: "20:00", end: "29:00" },
   ],
 };
-/** 应援去向：小牧↔名古屋、岐阜→名古屋 */
-const OUEN_TO: Record<string, string> = { komaki: "nagoya", gifu: "nagoya", nagoya: "komaki" };
-
 /** mulberry32：可复现的伪随机 */
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -153,7 +148,7 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
   const passwordHash = await hashPassword(DEV_PASSWORD);
   const slugs = Object.keys(base.shopIds);
 
-  const stats: DemoStats = { casts: 0, ouenCasts: 0, shifts: 0, ouenShifts: 0, bookings: 0, byStatus: {}, byChannel: {}, payments: 0 };
+  const stats: DemoStats = { casts: 0, shifts: 0, bookings: 0, byStatus: {}, byChannel: {}, payments: 0 };
   const bump = (m: Record<string, number>, k: string) => (m[k] = (m[k] ?? 0) + 1);
 
   // ── 店铺参数 ──
@@ -185,7 +180,7 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
   }
 
   // ── 演示女孩 ──
-  type DemoCast = { id: string; home: string; ouen: boolean; userId: string };
+  type DemoCast = { id: string; home: string; userId: string };
   const casts: DemoCast[] = [];
   const historyBlocks = Math.max(0, Math.floor(opts.historyBlocks ?? 0));
   const contractFrom = fromBusinessMinutes(addDays(base.startDate, -(daysBack * (historyBlocks + 1) + 5)), 0);
@@ -250,10 +245,8 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
           );
         }
       }
-      const ouen = i < 2; // 每店前两人会去别店应援
-      casts.push({ id: castId, home: slug, ouen, userId: u.rows[0].id });
+      casts.push({ id: castId, home: slug, userId: u.rows[0].id });
       stats.casts++;
-      if (ouen) stats.ouenCasts++;
     }
   }
 
@@ -264,23 +257,17 @@ export async function generateDemo(client: PoolClient, base: SeedResult, opts: D
     const date = addDays(base.startDate, d);
     for (const [ci, c] of casts.entries()) {
       if (r.chance(0.28)) continue; // 休み
-      // 应援女孩每 3 天有 1 天整天在别店（同日只在一店，避开移动缓冲）
-      const shop = c.ouen && (d + ci) % 3 === 0 ? OUEN_TO[c.home] : c.home;
+      const shop = c.home;
       const p = PATTERNS[shop][(((d + ci) % 3) + 3) % 3];
       const start = fromBusinessMinutes(date, parseHourLabel(p.start));
       const end = fromBusinessMinutes(date, parseHourLabel(p.end));
-      const isOuen = shop !== c.home;
       await client.query(
-        `INSERT INTO shifts (shop_id, cast_id, period, status, entered_by, host_approved_by, host_approved_at,
-                             home_approved_by, home_approved_at, cast_response, cast_responded_at)
-         VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, $6, now(),
-                 $7, CASE WHEN $7::uuid IS NULL THEN NULL ELSE now() END,
-                 CASE WHEN $8 THEN 'acknowledged' END, CASE WHEN $8 THEN now() END)`,
-        [base.shopIds[shop], c.id, start, end, c.userId, shops[shop].managerId, isOuen ? shops[c.home].managerId : null, isOuen],
+        `INSERT INTO shifts (shop_id, cast_id, period, status, entered_by, host_approved_by, host_approved_at)
+         VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, $6, now())`,
+        [base.shopIds[shop], c.id, start, end, c.userId, shops[shop].managerId],
       );
       shifts.push({ castId: c.id, shop, home: c.home, start, end });
       stats.shifts++;
-      if (isOuen) stats.ouenShifts++;
     }
   }
 

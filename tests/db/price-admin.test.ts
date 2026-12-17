@@ -182,17 +182,17 @@ d("管理端价格维护", () => {
     expect(first.byNomination.main).toBe(13000 + 500 + 2500 + 2000);
   });
 
-  it("特別指名料跟人走：只有所属店店长/总部能改；受入店店长不能；改后在応援先的计价也用新价", async () => {
-    const aoi = s.castIds.aoi; // 所属小牧、応援名古屋
+  it("特別指名料跟人走：只有所属店店长/总部能改；别店店长不能；改后计价用新价", async () => {
+    const aoi = s.castIds.aoi; // 所属小牧
     expect(await code(tx((c) => setCastFee(c, users["nagoya.manager"], aoi, 5000, now, now)))).toBe("FORBIDDEN");
     expect(await code(tx((c) => setCastFee(c, users["komaki.staff"], aoi, 5000, now, now)))).toBe("FORBIDDEN");
     await tx((c) => setCastFee(c, users["komaki.manager"], aoi, 4000, now, now));
     // 总部可改任何人；名古屋所属的なな
     await tx((c) => setCastFee(c, users["hq"], s.castIds.nana, 3500, now, now));
 
-    const nagoyaFees = await listCastFees(getPool(), s.shopIds.nagoya, new Date());
-    const aoiRow = nagoyaFees.find((r) => r.castId === aoi);
-    expect(aoiRow).toMatchObject({ isOuen: true, current: { amountYen: 4000 } });
+    const komakiFees = await listCastFees(getPool(), s.shopIds.komaki, new Date());
+    const aoiRow = komakiFees.find((r) => r.castId === aoi);
+    expect(aoiRow).toMatchObject({ current: { amountYen: 4000 } });
 
     const [course] = await query<{ id: string; minutes: number }>(
       "SELECT id, minutes FROM courses WHERE shop_id = $1 ORDER BY sort LIMIT 1",

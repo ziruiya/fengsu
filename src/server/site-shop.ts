@@ -4,8 +4,8 @@
  * 环境变量 SITE_SHOP_SLUG 指定本站的店铺 slug：
  * - 未设定：保持原来的多店行为（开发环境与既有测试用）。
  * - 已设定：客人端所有「店铺公开」判定都追加「且是本站店铺」。其他店的店铺页、エリア/駅着陆页、出勤、
- *   日记、sitemap 一律不出；女孩只出「所属本店」或「近 30 天内在本店有确认出勤（応援）」的人，
- *   且她的个人页只显示本店的出勤、不显示所属其他店、不打応援标记。
+ *   日记、sitemap 一律不出；女孩只出「所属本店」或「近 30 天内在本店有确认出勤」的人，
+ *   且她的个人页只显示本店的出勤、不显示其他店。
  *
  * 管理端不受影响（仍可多店管理）。这里只拼 SQL 片段：slug 先过严格白名单再内联，别名也过白名单，
  * 所以不会引入注入；调用方原有的参数编号不用改。
@@ -41,7 +41,7 @@ export function publicShopSql(shopAlias = "s"): string {
 /**
  * 女孩在客人端可见的「店铺侧」条件（调用方仍自己写 c.status = 'active' AND c.profile_public）。
  * homeShopAlias 是 JOIN 到 c.home_shop_id 的 shops 别名。
- * 单店站点：所属店是本店；或所属店公开且近 30 天内在本店有确认出勤（応援来本店的女孩）。
+ * 单店站点：所属店是本店；或所属店公开且近 30 天内在本店有确认出勤的女孩。
  */
 export function publicCastSql(castAlias = "c", homeShopAlias = "s"): string {
   const c = alias(castAlias);

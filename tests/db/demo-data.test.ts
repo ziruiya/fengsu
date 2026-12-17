@@ -55,14 +55,15 @@ d("演示数据生成器", () => {
     );
   });
 
-  it("中日字段齐全，应援班次有双方店长确认", async () => {
+  it("中日字段齐全，演示班次都有本店店长确认且只在所属店", async () => {
     const r = await one<{ n: number }>(
       `SELECT count(*)::int AS n FROM casts WHERE sort >= 100 AND (catch_copy_zh IS NULL OR shop_comment_zh IS NULL)`,
     );
     expect(r.n).toBe(0);
-    expect(stats.ouenShifts).toBeGreaterThan(0);
+    expect(stats.shifts).toBeGreaterThan(0);
     const bad = await one<{ n: number }>(
-      `SELECT count(*)::int AS n FROM shifts WHERE is_ouen AND (home_approved_by IS NULL OR host_approved_by IS NULL)`,
+      `SELECT count(*)::int AS n FROM shifts sh JOIN casts c ON c.id = sh.cast_id
+        WHERE c.sort >= 100 AND (sh.host_approved_by IS NULL OR sh.shop_id <> c.home_shop_id)`,
     );
     expect(bad.n).toBe(0);
   });

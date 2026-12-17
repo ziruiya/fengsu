@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth/session";
 import { listAccessibleShops } from "@/server/users";
 import { SignedInBar } from "@/components/SignedInBar";
-import { canViewInterShopReport } from "@/server/dispatch/inter-shop-report";
+import { hasRole } from "@/server/authz";
 import { canViewBacks } from "@/server/settlement/backs";
 import { isHq } from "@/server/admin/master-common";
 import { settlementMessages } from "@/i18n/messages/settlement";
@@ -48,11 +48,8 @@ async function AdminHomeContent() {
             </li>
           ))}
         </ul>
-        {canViewInterShopReport(user) && (
+        {hasRole(user, ["hq", "finance"]) && (
           <p className="mt-6 flex flex-wrap gap-4 text-sm">
-            <Link href="/admin/hq/reports" className="underline">
-              {t.interShopReport}
-            </Link>
             {canViewAuditLog(user) && (
               <>
                 <Link href="/admin/hq/reviews" className="underline">
