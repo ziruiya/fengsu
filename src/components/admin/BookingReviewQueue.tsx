@@ -1,4 +1,4 @@
-import { decideReviewAction } from "@/app/admin/hq/reviews/actions";
+import { decideReviewAction } from "@/app/admin/reviews/actions";
 import type { Locale } from "@/i18n/config";
 import { reviewMessages } from "@/i18n/messages/reviews";
 import type { SessionUser } from "@/server/authz";
@@ -8,12 +8,12 @@ export async function BookingReviewQueue({ user, locale, stage, shop, saved }: {
   user: SessionUser;
   locale: Locale;
   stage: ReviewStage;
-  shop?: { id: string; corporationId: string };
+  shop: { id: string; corporationId: string };
   saved?: string | string[];
 }) {
   const t = reviewMessages[locale];
   const queue = await listReviewQueue(user, stage, shop);
-  const action = decideReviewAction.bind(null, stage, shop?.id ?? null);
+  const action = decideReviewAction.bind(null, stage);
   return (
     <section id="booking-reviews" className="space-y-3">
       <h2 className="text-xl font-bold">{stage === "shop" ? t.shopReview : t.hqReview}</h2>
@@ -22,7 +22,7 @@ export async function BookingReviewQueue({ user, locale, stage, shop, saved }: {
       {queue.length === 0 && <p className="rounded border border-dashed p-3 text-sm text-gray-500">{t.queueEmpty}</p>}
       {queue.map((r) => (
         <article key={r.id} className="space-y-3 rounded border p-4 text-sm">
-          <p className="font-bold">{r.shop_name} · {r.stage_name} · {r.rating} / 5</p>
+          <p className="font-bold">{r.stage_name} · {r.rating} / 5</p>
           <p className="whitespace-pre-wrap break-words">{r.body}</p>
           <div className="flex flex-wrap gap-3">
             <form action={action}>

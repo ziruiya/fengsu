@@ -217,28 +217,22 @@ export function ShopProfileFields({
   );
 }
 
-export type ShopOption = { id: string; label: string };
-
-/** 账号一览（店員画面与本部画面共用）。manageable=false 的行只读。 */
+/** 账号一览（员工区）。manageable=false 的行只读。单店化：角色不带店铺。 */
 export function UserTable({
   t,
   users,
   back,
-  shops,
   grantRoles,
   selfId,
 }: {
   t: MasterMessages;
   users: UserRow[];
   back: string;
-  /** 授权时可选的店（店长画面只有本店） */
-  shops: ShopOption[];
   /** 这个查看者能授予的角色 */
   grantRoles: string[];
   selfId: string;
 }) {
   const u = t.users;
-  const shopName = new Map(shops.map((s) => [s.id, s.label]));
   if (users.length === 0) return <p className="text-sm text-gray-600">{u.empty}</p>;
   return (
     <div className="space-y-3">
@@ -255,8 +249,7 @@ export function UserTable({
               {x.grants.map((g) => (
                 <span key={g.id} className="inline-flex items-center gap-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs">
                   {u.roleNames[g.role] ?? g.role}
-                  {g.shop_id && `（${shopName.get(g.shop_id) ?? "—"}）`}
-                  {x.manageable && grantRoles.includes(g.role) && (!g.shop_id || shopName.has(g.shop_id)) && (
+                  {x.manageable && grantRoles.includes(g.role) && (
                     <form action={revokeRoleAction} className="inline">
                       <Hidden values={{ back, userId: x.id, grantId: g.id }} />
                       <button className="text-red-700 underline">{u.revoke}</button>
@@ -296,7 +289,7 @@ export function UserTable({
               </form>
               <form action={grantRoleAction} className="flex gap-1">
                 <Hidden values={{ back, userId: x.id }} />
-                <RoleShopSelect t={t} roles={grantRoles} shops={shops} />
+                <RoleSelect t={t} roles={grantRoles} />
                 <button className={subBtnCls}>{u.grant}</button>
               </form>
               <form action={setUserActiveAction}>
@@ -313,28 +306,16 @@ export function UserTable({
   );
 }
 
-/** 角色 + 店铺选择。店员/店长要选店；本部/经理不带店（选了也忽略）。 */
-export function RoleShopSelect({ t, roles, shops }: { t: MasterMessages; roles: string[]; shops: ShopOption[] }) {
-  const needsShop = roles.some((r) => r === "staff" || r === "manager");
+/** 角色选择（单店全局，不选店铺）。 */
+export function RoleSelect({ t, roles }: { t: MasterMessages; roles: string[] }) {
   return (
-    <>
-      <select name="role" aria-label={t.users.role} className="rounded border p-1 text-xs">
-        {roles.map((r) => (
-          <option key={r} value={r}>
-            {t.users.roleNames[r]}
-          </option>
-        ))}
-      </select>
-      {needsShop && (
-        <select name="grantShopId" aria-label={t.users.shop} className="rounded border p-1 text-xs">
-          {shops.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      )}
-    </>
+    <select name="role" aria-label={t.users.role} className="rounded border p-1 text-xs">
+      {roles.map((r) => (
+        <option key={r} value={r}>
+          {t.users.roleNames[r]}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -342,12 +323,10 @@ export function NewUserForm({
   t,
   back,
   roles,
-  shops,
 }: {
   t: MasterMessages;
   back: string;
   roles: string[];
-  shops: ShopOption[];
 }) {
   const u = t.users;
   return (
@@ -371,7 +350,7 @@ export function NewUserForm({
       </Field>
       <Field label={u.role}>
         <span className="flex gap-1">
-          <RoleShopSelect t={t} roles={roles} shops={shops} />
+          <RoleSelect t={t} roles={roles} />
         </span>
       </Field>
       <div className="flex items-end">

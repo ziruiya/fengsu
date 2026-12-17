@@ -1,5 +1,5 @@
 import { query } from "../db";
-import { canAccessShop, type SessionUser } from "../authz";
+import { canAccessSiteShop, type SessionUser } from "../authz";
 import type { BookingChannel, BookingStatus } from "../booking/kernel";
 import type { LineKind, NominationCode, QuoteLine } from "../pricing/engine";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
@@ -46,7 +46,7 @@ export async function getDailyReport(
   businessDate: string,
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<DailyReport | null> {
-  if (!canAccessShop(viewer, shop) || !/^\d{4}-\d{2}-\d{2}$/.test(businessDate)) return null;
+  if (!canAccessSiteShop(viewer, shop) || !/^\d{4}-\d{2}-\d{2}$/.test(businessDate)) return null;
   const params = [shop.id, businessDate, shop.dayCutoffHour];
 
   const bookings = await query<{
@@ -144,7 +144,7 @@ export async function getDailyReport(
   r.byCourse = [...courses.values()].sort((a, b) => b.amountYen - a.amountYen);
   r.byOption = [...options.values()].sort((a, b) => b.amountYen - a.amountYen);
 
-  if (canAccessShop(viewer, shop, ["manager", "hq", "finance"])) {
+  if (canAccessSiteShop(viewer, shop, ["manager", "hq", "finance"])) {
     const [st] = await query<{ back_yen: string | null; pending: number }>(
       `SELECT sum(back_yen) AS back_yen, count(*) FILTER (WHERE back_yen IS NULL)::int AS pending
          FROM booking_settlements WHERE working_shop_id = $1 AND business_date = $2::date`,
@@ -188,7 +188,7 @@ export async function getDispatchBoard(
   businessDate: string,
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<DispatchBoardRow[] | null> {
-  if (!canAccessShop(viewer, shop)) return null;
+  if (!canAccessSiteShop(viewer, shop)) return null;
   const rows = await query<{
     id: string;
     booking_no: string;
@@ -259,7 +259,7 @@ export async function countTodayDispatches(
   shop: ShopScope,
   businessDate: string,
 ): Promise<number | null> {
-  if (!canAccessShop(viewer, shop)) return null;
+  if (!canAccessSiteShop(viewer, shop)) return null;
   const [row] = await query<{ total: number }>(
     `SELECT count(*)::int AS total FROM bookings
       WHERE shop_id = $1 AND status IN ('confirmed', 'dispatched', 'in_service', 'completed')

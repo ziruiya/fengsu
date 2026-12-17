@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { getPool, query, withTransaction } from "../db";
-import { canAccessShop, type SessionUser } from "../authz";
+import { canAccessSiteShop, type SessionUser } from "../authz";
 import { setActor } from "../booking/kernel";
 import * as d from "../shifts";
 import { ShiftError } from "../shifts";
@@ -47,7 +47,7 @@ export async function listShopShifts(
   to: Date,
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<AdminShiftRow[] | null> {
-  if (!canAccessShop(viewer, shop)) return null;
+  if (!canAccessSiteShop(viewer, shop)) return null;
   const rows = await query<{
     id: string;
     cast_id: string;
@@ -109,7 +109,7 @@ export async function listShopShifts(
 
 /** 代打登记时可选的女孩：本店所属的在籍女孩 */
 export async function listCastsForShiftEntry(viewer: SessionUser, shop: ShopScope) {
-  if (!canAccessShop(viewer, shop, ["staff", "manager"])) return null;
+  if (!canAccessSiteShop(viewer, shop, ["staff", "manager"])) return null;
   return query<{ id: string; stage_name: string }>(
     `SELECT c.id, c.stage_name
        FROM casts c
@@ -132,7 +132,7 @@ export type AbsenceRow = {
 
 /** 本店所属女孩的有效请假/停工 */
 export async function listAbsences(viewer: SessionUser, shop: ShopScope, from: Date, to: Date): Promise<AbsenceRow[] | null> {
-  if (!canAccessShop(viewer, shop)) return null;
+  if (!canAccessSiteShop(viewer, shop)) return null;
   const rows = await query<{
     id: string;
     cast_id: string;
@@ -169,7 +169,7 @@ export type FollowupRow = d.FollowupTask & {
 
 /** 本店（勤務店）未处理的「需联系客人」待办，带艺名与当前状态 */
 export async function listFollowups(viewer: SessionUser, shop: ShopScope): Promise<FollowupRow[] | null> {
-  if (!canAccessShop(viewer, shop)) return null;
+  if (!canAccessSiteShop(viewer, shop)) return null;
   const tasks = await d.listOpenFollowups(getPool(), shop.id);
   if (tasks.length === 0) return [];
   const extra = await query<{ id: string; stage_name: string; status: string }>(
@@ -198,7 +198,7 @@ async function op<T>(
   roles: ("staff" | "manager")[],
   fn: (c: PoolClient) => Promise<T>,
 ): Promise<T> {
-  if (!canAccessShop(viewer, shop, roles)) throw new AdminError({ code: "forbidden" });
+  if (!canAccessSiteShop(viewer, shop, roles)) throw new AdminError({ code: "forbidden" });
   return withTransaction(async (c) => {
     await setActor(c, { id: viewer.id, role: "staff", source: "phone" });
     return fn(c);
@@ -338,7 +338,7 @@ export async function enterProxyShift(viewer: SessionUser, shop: ShopScope, inpu
       proxyReason: input.reason.trim(),
     });
     let status: "requested" | "confirmed" = "requested";
-    if (input.approveNow && canAccessShop(viewer, shop, ["manager"])) status = await d.approveShift(c, r.shiftId, viewer.id);
+    if (input.approveNow && canAccessSiteShop(viewer, shop, ["manager"])) status = await d.approveShift(c, r.shiftId, viewer.id);
     return { ...r, status };
   });
 }

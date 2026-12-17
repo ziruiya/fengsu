@@ -1,8 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { query } from "./db";
 import { verifyPassword } from "./password";
-import { CORP_SCOPED_ROLES, type Role, type SessionUser } from "./authz";
-import type { ShopRow } from "./shops";
+import type { Role, SessionUser } from "./authz";
 
 export const SESSION_TTL_HOURS = 12;
 
@@ -45,16 +44,14 @@ export async function loadUserById(userId: string): Promise<SessionUser | null> 
     cast_id: string | null;
   }>(`SELECT id, corporation_id, display_name, cast_id FROM users WHERE id = $1 AND active`, [userId]);
   if (!u) return null;
-  const roles = await query<{ role: Role; shop_id: string | null }>(
-    `SELECT role, shop_id FROM user_roles WHERE user_id = $1`,
-    [userId],
-  );
+  // 单店化 B-2：角色为单店全局，user_roles.shop_id 不再读入授权判定（DB 列保留，C 档删除）。
+  const roles = await query<{ role: Role }>(`SELECT DISTINCT role FROM user_roles WHERE user_id = $1`, [userId]);
   return {
     id: u.id,
     corporationId: u.corporation_id,
     displayName: u.display_name,
     castId: u.cast_id,
-    roles: roles.map((r) => ({ role: r.role, shopId: r.shop_id })),
+    roles: roles.map((r) => ({ role: r.role })),
   };
 }
 
@@ -65,18 +62,6 @@ export async function loadUserBySessionToken(token: string): Promise<SessionUser
     [hashToken(token)],
   );
   return s ? loadUserById(s.user_id) : null;
-}
-
-/** 该用户在管理端可见的店铺（staff/manager=被授权的店；hq/finance=本法人全部店） */
-export async function listAccessibleShops(user: SessionUser): Promise<Pick<ShopRow, "id" | "slug" | "name" | "name_zh" | "corporation_id">[]> {
-  const corpWide = user.roles.some((g) => CORP_SCOPED_ROLES.includes(g.role));
-  const shopIds = user.roles.filter((g) => g.shopId).map((g) => g.shopId as string);
-  return query(
-    `SELECT id, slug, name, name_zh, corporation_id FROM shops
-      WHERE corporation_id = $1 AND ($2::boolean OR id = ANY($3::uuid[]))
-      ORDER BY slug`,
-    [user.corporationId, corpWide, shopIds],
-  );
 }
 
 export async function writeAudit(entry: {

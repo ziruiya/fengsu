@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../db";
-import { canAccessShop, maskPhone, type Role, type SessionUser } from "../authz";
+import { canAccessSiteShop, maskPhone, type Role, type SessionUser } from "../authz";
 import { expireDue, setActor, type BookingChannel, type BookingStatus, type CallResult } from "../booking/kernel";
 import type { QuoteLine } from "../pricing/engine";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
@@ -153,7 +153,7 @@ export async function getLedger(
   businessDate: string,
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<LedgerColumns | null> {
-  if (!canAccessShop(viewer, shop)) return null;
+  if (!canAccessSiteShop(viewer, shop)) return null;
   const rows = (
     await query<RawLedgerRow>(
       `${LEDGER_SELECT}
@@ -283,7 +283,7 @@ export async function getBookingDetail(
   bookingId: string,
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<BookingDetail | null> {
-  if (!canAccessShop(viewer, shop) || !isUuid(bookingId)) return null;
+  if (!canAccessSiteShop(viewer, shop) || !isUuid(bookingId)) return null;
   const [raw] = await query<
     RawLedgerRow & {
       shop_id: string;
@@ -452,7 +452,7 @@ export async function getBookingDetail(
  * 只认本店的单；女孩账号没有管理端角色，到不了这里。
  */
 export async function revealPhone(viewer: SessionUser, shop: ShopScope, bookingId: string): Promise<string | null> {
-  if (!canAccessShop(viewer, shop) || !isUuid(bookingId)) return null;
+  if (!canAccessSiteShop(viewer, shop) || !isUuid(bookingId)) return null;
   return withTransaction(async (c) => {
     const { rows } = await c.query<{ customer_phone: string }>(
       `SELECT customer_phone FROM bookings WHERE id = $1 AND shop_id = $2`,
@@ -484,7 +484,7 @@ export type LedgerFeed = {
  * since = null 时只返回当前游标与计数（首次加载不响铃）。
  */
 export async function getLedgerFeed(viewer: SessionUser, shop: ShopScope, since: number | null): Promise<LedgerFeed | null> {
-  if (!canAccessShop(viewer, shop)) return null;
+  if (!canAccessSiteShop(viewer, shop)) return null;
   const [{ cursor }] = await query<{ cursor: string }>(
     `SELECT coalesce(max(e.id), 0) AS cursor FROM booking_events e JOIN bookings b ON b.id = e.booking_id WHERE b.shop_id = $1`,
     [shop.id],
@@ -528,7 +528,7 @@ export type MissedAlert = { bookingId: string; bookingNo: number; startsAt: Date
 
 /** 店员漏拨导致到期（expired_store_unhandled）且店长尚未确认的单。 */
 export async function listMissedCallAlerts(viewer: SessionUser, shop: ShopScope): Promise<MissedAlert[] | null> {
-  if (!canAccessShop(viewer, shop, ["manager", "hq"])) return null;
+  if (!canAccessSiteShop(viewer, shop, ["manager", "hq"])) return null;
   const rows = await query<{ id: string; booking_no: string; starts_at: Date; stage_name: string; updated_at: Date }>(
     `SELECT b.id, b.booking_no, b.starts_at, c.stage_name, b.updated_at
        FROM bookings b JOIN casts c ON c.id = b.cast_id

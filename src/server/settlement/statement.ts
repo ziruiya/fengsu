@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { query } from "../db";
-import { backDetailShopIds, hasRole, type SessionUser } from "../authz";
+import { ADMIN_ROLES, hasRole, type SessionUser } from "../authz";
 import type { BackReviewStatus } from "./back-reviews";
 import type { LineKind } from "../pricing/engine";
 import { call } from "../shifts";
@@ -11,7 +11,7 @@ import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
  *   - 订单完了时数据库自动写结算分录（booking_settlements）：营收记本店，
  *     バック按服务开始时生效的本人合同（cast_contracts）计算。
  *   - 已结算的单不改写：冲正（反向分录）后可重新计提。
- *   - 读取一律带查看者：店铺角色只看本店女孩在本店的分录；本人、本部、经理看全部。
+ *   - 读取一律带查看者：本人看自己的全部（女孩端不动）；管理端只看本站分录（单店化 B-2）。
  */
 
 // ───────────────────────── 合同（バック口径） ─────────────────────────
@@ -72,7 +72,8 @@ export type BackStatementLine = {
 };
 
 /**
- * 某女孩的バック明细。本人、本部和经理可查看全部；店铺角色只看本店女孩在本店的分录。
+ * 某女孩的バック明细。本人看自己的全部；管理端查看必须传本站 shopId 且只看本站分录，
+ * 未传 fail-closed 返回 null。
  */
 export async function getCastBackStatement(
   viewer: SessionUser,
@@ -80,10 +81,11 @@ export async function getCastBackStatement(
   fromDate: string,
   toDate: string,
   locale: Locale = DEFAULT_LOCALE,
+  siteShopId?: string,
 ): Promise<BackStatementLine[] | null> {
   const self = viewer.castId === castId && hasRole(viewer, ["cast"]);
-  const shopIds = self || hasRole(viewer, ["hq", "finance"]) ? null : backDetailShopIds(viewer);
-  if (shopIds?.length === 0) return null;
+  if (!self && (!siteShopId || !hasRole(viewer, ADMIN_ROLES))) return null;
+  const shopId = self ? null : siteShopId!;
   const rows = await query<{
     id: string;
     entry_kind: BackStatementLine["entryKind"];
@@ -105,11 +107,11 @@ export async function getCastBackStatement(
        JOIN back_review_entries e ON e.settlement_id = st.id
        JOIN back_reviews r ON r.id = e.review_id
       WHERE st.cast_id = $1 AND c.corporation_id = $2 AND st.business_date BETWEEN $3::date AND $4::date
-        AND ($6::uuid[] IS NULL OR (c.home_shop_id = ANY($6) AND st.working_shop_id = c.home_shop_id AND st.home_shop_id = c.home_shop_id))
+        AND ($6::uuid IS NULL OR st.working_shop_id = $6)
       ORDER BY st.business_date, st.id`,
-    [castId, viewer.corporationId, fromDate, toDate, locale, shopIds],
+    [castId, viewer.corporationId, fromDate, toDate, locale, shopId],
   );
-  if (shopIds && rows.length === 0) return null;
+  if (!self && rows.length === 0) return null;
   return rows.map((r) => ({
     reviewStatus: r.review_status,
     settlementId: Number(r.id),

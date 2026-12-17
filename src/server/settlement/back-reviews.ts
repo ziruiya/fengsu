@@ -34,9 +34,10 @@ export type BackReview = {
   entries: Reconciliation[];
 };
 
-/** 日期筛选相交的整月复核单。单条查询让分录、版本与操作用的 revision 来自同一快照。 */
+/** 日期筛选相交的整月复核单，只含本站分录（单店化 B-2）。单条查询让分录、版本与 revision 来自同一快照。 */
 export async function listBackReviews(
   viewer: SessionUser, castId: string, from: string, to: string, locale: Locale = DEFAULT_LOCALE,
+  shopId: string,
 ): Promise<BackReview[]> {
   if (!hasRole(viewer, ["hq", "finance"])) return [];
   return query<BackReview>(
@@ -65,33 +66,41 @@ export async function listBackReviews(
        JOIN shops s ON s.id = st.working_shop_id
        LEFT JOIN cast_contracts k ON k.id = st.contract_id
        LEFT JOIN users u ON u.id = r.reviewed_by
-      WHERE r.cast_id = $1 AND ca.corporation_id = $2
+      WHERE r.cast_id = $1 AND ca.corporation_id = $2 AND st.working_shop_id = $6
         AND r.period_start BETWEEN date_trunc('month', $3::date::timestamp)::date AND $4::date
       GROUP BY r.id, u.display_name
       ORDER BY r.period_start DESC, r.id DESC`,
-    [castId, viewer.corporationId, from, to, locale],
+    [castId, viewer.corporationId, from, to, locale, shopId],
   );
 }
 
-async function auditBackChange(c: PoolClient, viewer: SessionUser, action: string, reviewId: string, detail: object) {
+async function auditBackChange(
+  c: PoolClient, viewer: SessionUser, shopId: string, action: string, reviewId: string, detail: object,
+) {
   await c.query(
-    `INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, detail)
-     VALUES ($1, $2, 'back_review', $3, $4)`,
-    [viewer.id, action, reviewId, JSON.stringify(detail)],
+    `INSERT INTO audit_logs (actor_user_id, shop_id, action, target_type, target_id, detail)
+     VALUES ($1, $2, $3, 'back_review', $4, $5)`,
+    [viewer.id, shopId, action, reviewId, JSON.stringify(detail)],
   );
 }
 
 /** 调用方必须开事务，状态变更与审计同进退。 */
 export async function transitionBackReview(
   c: PoolClient, viewer: SessionUser, reviewId: string, revision: number, step: "review" | "lock",
+  shopId: string,
 ): Promise<void> {
   if (!canReviewBacks(viewer)) throw new Error("forbidden");
   // 单独锁住批次行后再读分录，避免和新增分录竞争时读到旧快照。
   const { rows: [review] } = await c.query<{ reviewed_at: Date | null }>(
     `SELECT r.reviewed_at FROM back_reviews r JOIN casts ca ON ca.id = r.cast_id
       WHERE r.id = $1 AND ca.corporation_id = $2 AND r.revision = $3 AND r.locked_at IS NULL
+        -- 单店化：批次分录必须全部属于本站才可复核/锁定（fail-closed）
+        AND EXISTS (SELECT 1 FROM back_review_entries e JOIN booking_settlements st ON st.id = e.settlement_id
+                     WHERE e.review_id = r.id AND st.working_shop_id = $4)
+        AND NOT EXISTS (SELECT 1 FROM back_review_entries e JOIN booking_settlements st ON st.id = e.settlement_id
+                         WHERE e.review_id = r.id AND st.working_shop_id <> $4)
       FOR UPDATE OF r`,
-    [reviewId, viewer.corporationId, revision],
+    [reviewId, viewer.corporationId, revision, shopId],
   );
   if (!review || (step === "review" ? review.reviewed_at !== null : review.reviewed_at === null)) {
     throw new Error("invalid review state");
@@ -108,12 +117,13 @@ export async function transitionBackReview(
   } else {
     await c.query("UPDATE back_reviews SET locked_by = $2, locked_at = clock_timestamp() WHERE id = $1", [reviewId, viewer.id]);
   }
-  await auditBackChange(c, viewer, step === "review" ? "settlement.back_review" : "settlement.back_lock", reviewId, { revision });
+  await auditBackChange(c, viewer, shopId, step === "review" ? "settlement.back_review" : "settlement.back_lock", reviewId, { revision });
 }
 
 /** 同合同的人工更正：原计提冲正，用原规则快照及人工差额另记更正计提。 */
 export async function correctBackAccrual(
   c: PoolClient, viewer: SessionUser, settlementId: string, backYen: number, rawReason: string,
+  shopId: string,
 ): Promise<void> {
   if (!canReviewBacks(viewer)) throw new Error("forbidden");
   const reason = rawReason.trim();
@@ -126,10 +136,11 @@ export async function correctBackAccrual(
        JOIN back_review_entries e ON e.settlement_id = st.id
        JOIN casts ca ON ca.id = st.cast_id
        JOIN bookings b ON b.id = st.booking_id
-      WHERE st.id = $1 AND ca.corporation_id = $2 AND st.entry_kind = 'accrual' AND st.back_yen IS NOT NULL
+      WHERE st.id = $1 AND ca.corporation_id = $2 AND st.working_shop_id = $3
+        AND st.entry_kind = 'accrual' AND st.back_yen IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM booking_settlements rev WHERE rev.reverses_id = st.id)
       FOR UPDATE OF b`,
-    [settlementId, viewer.corporationId],
+    [settlementId, viewer.corporationId, shopId],
   );
   if (!source || source.back_yen === backYen) throw new Error("invalid correction source");
   await c.query("SELECT fs_set_actor($1, 'staff', 'system')", [viewer.id]);
@@ -153,7 +164,7 @@ export async function correctBackAccrual(
       WHERE st.id = $1 RETURNING id`,
     [settlementId, backYen, reason, viewer.id],
   );
-  await auditBackChange(c, viewer, "settlement.back_correct", source.review_id, {
+  await auditBackChange(c, viewer, shopId, "settlement.back_correct", source.review_id, {
     settlementId, reversalId: reversal.id, replacementId: replacement.id, fromYen: source.back_yen, toYen: backYen, reason,
   });
 }

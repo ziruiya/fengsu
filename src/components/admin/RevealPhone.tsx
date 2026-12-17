@@ -1,18 +1,16 @@
 "use client";
 
 import { useActionState } from "react";
-import type { RevealState } from "@/app/admin/shops/[shopId]/bookings/[bookingId]/actions";
+import type { RevealState } from "@/app/admin/bookings/[bookingId]/actions";
 
 /** 遮盖号码 + 「番号を表示」。完整号码只存在于当次页面状态，刷新即消失；每次显示都会留痕。 */
 export function RevealPhone({
   masked,
-  shopId,
   bookingId,
   action,
   labels,
 }: {
   masked: string;
-  shopId: string;
   bookingId: string;
   action: (prev: RevealState, f: FormData) => Promise<RevealState>;
   labels: { reveal: string; revealed: string; forbidden: string; notFound: string };
@@ -30,7 +28,6 @@ export function RevealPhone({
   }
   return (
     <form action={formAction} className="inline">
-      <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="bookingId" value={bookingId} />
       <span className="font-mono text-lg">{masked}</span>
       <button type="submit" disabled={pending} className="ml-3 rounded border px-2 py-0.5 text-xs">

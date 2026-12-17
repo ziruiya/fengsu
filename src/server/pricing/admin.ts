@@ -1,4 +1,4 @@
-import { canAccessShop, hasRole, type SessionUser } from "../authz";
+import { canAccessSiteShop, hasRole, type SessionUser } from "../authz";
 import { MAX_BUSINESS_MINUTES } from "@/lib/time/tokyo";
 import { applyCastPrices, loadCastPriceOverrides } from "./cast-prices";
 import { NOMINATION_CODES, type DayKind, type NominationCode } from "./engine";
@@ -40,16 +40,15 @@ export class PriceAdminError extends Error {
 
 type ShopRef = { id: string; corporationId: string };
 
-/** 店铺价格簿：本店店长、本法人总部可改；店员/经理只读。 */
+/** 店铺价格簿：店长、本法人总部可改；店员/经理只读。 */
 export function canEditShopPrices(user: SessionUser, shop: ShopRef): boolean {
-  return canAccessShop(user, shop, ["manager", "hq"]);
+  return canAccessSiteShop(user, shop, ["manager", "hq"]);
 }
 
-/** 特別指名料跟人走、全店共用：只有所属店店长或总部能改（受入店店长只读）。 */
+/** 特別指名料跟人走：店长或总部能改（单店化 B-2：角色单店全局）。 */
 export function canEditCastFee(user: SessionUser, cast: { homeShopId: string; corporationId: string }): boolean {
   if (cast.corporationId !== user.corporationId) return false;
-  if (hasRole(user, ["hq"])) return true;
-  return user.roles.some((g) => g.role === "manager" && g.shopId === cast.homeShopId);
+  return hasRole(user, ["manager", "hq"]);
 }
 
 async function audit(db: Queryable, actorId: string | null, shopId: string, action: string, targetId: string, detail: object) {
@@ -470,17 +469,15 @@ export async function withdrawBook(client: Queryable, actorId: string, shopId: s
 
 export type PreviewCast = { castId: string; stageName: string };
 
-/** 预览候选：本店所属女孩 + 今后 30 天在本店有班次的女孩（只取艺名）。 */
-export async function listPreviewCasts(db: Queryable, shopId: string, now: Date): Promise<PreviewCast[]> {
+/** 预览候选：本站所属女孩（只取艺名）。 */
+export async function listPreviewCasts(db: Queryable, shopId: string): Promise<PreviewCast[]> {
   const { rows } = await db.query<{ id: string; stage_name: string }>(
+    // 单店化 B-2：只列本站所属女孩（演示店女孩不进管理端）
     `SELECT c.id, c.stage_name
        FROM casts c
-      WHERE c.status = 'active'
-        AND (c.home_shop_id = $1 OR EXISTS (
-              SELECT 1 FROM shifts sh WHERE sh.cast_id = c.id AND sh.shop_id = $1 AND sh.status <> 'cancelled'
-                AND sh.period && tstzrange($2::timestamptz, $2::timestamptz + interval '30 days')))
-      ORDER BY (c.home_shop_id <> $1), c.sort, c.stage_name`,
-    [shopId, now],
+      WHERE c.status = 'active' AND c.home_shop_id = $1
+      ORDER BY c.sort, c.stage_name`,
+    [shopId],
   );
   return rows.map((r) => ({ castId: r.id, stageName: r.stage_name }));
 }
@@ -512,7 +509,7 @@ export type CastFeeRow = {
 };
 
 export async function listCastFees(db: Queryable, shopId: string, now: Date): Promise<CastFeeRow[]> {
-  const casts = await listPreviewCasts(db, shopId, now);
+  const casts = await listPreviewCasts(db, shopId);
   if (casts.length === 0) return [];
   const { rows: info } = await db.query<{ id: string; home_shop_id: string; home_shop_name: string; corporation_id: string }>(
     `SELECT c.id, c.home_shop_id, s.name AS home_shop_name, c.corporation_id
@@ -543,7 +540,7 @@ export async function listCastFees(db: Queryable, shopId: string, now: Date): Pr
   });
 }
 
-/** 改某女孩的特別指名料（追加生效行）。权限：所属店店长或总部。 */
+/** 改某女孩的特別指名料（追加生效行）。权限：店长或总部。 */
 export async function setCastFee(
   client: Queryable,
   user: SessionUser,

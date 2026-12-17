@@ -1,7 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { normalizeStaffPhone } from "@/lib/staff-phone";
-import { canAccessShop, CUSTOMER_ROLES, type SessionUser } from "../authz";
+import { canAccessSiteShop, CUSTOMER_ROLES, type SessionUser } from "../authz";
 import type { BookingStatus } from "../booking/kernel";
 import { query, withTransaction } from "../db";
 import type { ShopScope } from "./ledger";
@@ -17,7 +17,8 @@ export type CustomerStripData = {
   notes: CustomerNote[];
 };
 
-const BOOKING_SCOPE = `WHERE s.corporation_id = $1 AND b.customer_phone = $2 AND b.pii_anonymized_at IS NULL`;
+/** 单店化 B-2：客人计数/历史只含本站预约（$3 = 本站 shop id）；黑名单/备注仍为客人级法人数据。 */
+const BOOKING_SCOPE = `WHERE s.corporation_id = $1 AND b.customer_phone = $2 AND b.shop_id = $3 AND b.pii_anonymized_at IS NULL`;
 
 const BOOKING_COUNTS = `count(*)::int AS total,
   count(*) FILTER (WHERE b.status = 'completed')::int AS completed,
@@ -38,7 +39,7 @@ export async function listCustomers(
     blacklistOnly?: boolean; sort?: "count" | "last";
   } = {},
 ): Promise<CustomerListRow[]> {
-  if (!canAccessShop(viewer, shop, CUSTOMER_ROLES)) return [];
+  if (!canAccessSiteShop(viewer, shop, CUSTOMER_ROLES)) return [];
   return query<CustomerListRow>(
     `WITH phones AS (
        SELECT customer_phone AS phone FROM bookings
@@ -49,7 +50,7 @@ export async function listCustomers(
        SELECT phone FROM customer_notes WHERE corporation_id = $1 AND shop_id = $2
      ), scoped_bookings AS (
        SELECT b.id, b.customer_phone, b.customer_name, b.starts_at, b.status FROM bookings b JOIN shops s ON s.id = b.shop_id JOIN phones p ON p.phone = b.customer_phone
-        WHERE s.corporation_id = $1 AND b.pii_anonymized_at IS NULL
+        WHERE s.corporation_id = $1 AND b.shop_id = $2 AND b.pii_anonymized_at IS NULL
      ), counts AS (
        SELECT b.customer_phone AS phone, ${BOOKING_COUNTS}
          FROM scoped_bookings b GROUP BY b.customer_phone
@@ -92,18 +93,16 @@ async function readCustomerMetadata(corporationId: string, phone: string, noteLi
 
 export async function getCustomerStrip(viewer: SessionUser, shop: ShopScope, rawPhone: string): Promise<CustomerStripData | null> {
   const phone = normalizeStaffPhone(rawPhone);
-  if (!phone || !canAccessShop(viewer, shop, CUSTOMER_ROLES)) return null;
+  if (!phone || !canAccessSiteShop(viewer, shop, CUSTOMER_ROLES)) return null;
   const [metadata, [counts]] = await Promise.all([
     readCustomerMetadata(shop.corporationId, phone, 3),
-    query<{ total: number }>(`SELECT count(*)::int AS total FROM bookings b JOIN shops s ON s.id = b.shop_id ${BOOKING_SCOPE}`, [shop.corporationId, phone]),
+    query<{ total: number }>(`SELECT count(*)::int AS total FROM bookings b JOIN shops s ON s.id = b.shop_id ${BOOKING_SCOPE}`, [shop.corporationId, phone, shop.id]),
   ]);
   return { ...metadata, total: counts.total };
 }
 
 type HistoryRow = {
   id: string;
-  shop_name: string;
-  shop_name_zh: string | null;
   stage_name: string;
   starts_at: Date;
   status: BookingStatus;
@@ -111,8 +110,8 @@ type HistoryRow = {
 
 export async function getCustomerProfile(viewer: SessionUser, shop: ShopScope, rawPhone: string, page = 0) {
   const phone = normalizeStaffPhone(rawPhone);
-  if (!phone || !canAccessShop(viewer, shop, CUSTOMER_ROLES)) return null;
-  const params = [shop.corporationId, phone];
+  if (!phone || !canAccessSiteShop(viewer, shop, CUSTOMER_ROLES)) return null;
+  const params = [shop.corporationId, phone, shop.id];
   const [metadata, [counts]] = await Promise.all([
     readCustomerMetadata(shop.corporationId, phone, null),
     query<BookingCounts>(
@@ -123,10 +122,10 @@ export async function getCustomerProfile(viewer: SessionUser, shop: ShopScope, r
   const lastPage = Math.max(0, Math.ceil(counts.total / CUSTOMER_HISTORY_PAGE_SIZE) - 1);
   const currentPage = Math.max(0, Math.min(page, lastPage));
   const history = await query<HistoryRow>(
-    `SELECT b.id, s.name AS shop_name, s.name_zh AS shop_name_zh, c.stage_name, b.starts_at, b.status
+    `SELECT b.id, c.stage_name, b.starts_at, b.status
        FROM bookings b JOIN shops s ON s.id = b.shop_id JOIN casts c ON c.id = b.cast_id
        ${BOOKING_SCOPE}
-      ORDER BY b.starts_at DESC, b.id DESC LIMIT $3 OFFSET $4`,
+      ORDER BY b.starts_at DESC, b.id DESC LIMIT $4 OFFSET $5`,
     [...params, CUSTOMER_HISTORY_PAGE_SIZE, currentPage * CUSTOMER_HISTORY_PAGE_SIZE],
   );
   return { phone, ...metadata, counts, history, page: currentPage, lastPage };
@@ -139,7 +138,7 @@ export async function setCustomerBlacklist(
 ): Promise<boolean> {
   const phone = normalizeStaffPhone(rawPhone);
   const reason = isBlacklisted ? rawReason.trim() : null;
-  if (!phone || !canAccessShop(viewer, shop, CUSTOMER_ROLES) || (isBlacklisted && (!reason || reason.length > 1000))) return false;
+  if (!phone || !canAccessSiteShop(viewer, shop, CUSTOMER_ROLES) || (isBlacklisted && (!reason || reason.length > 1000))) return false;
   const write = async (c: PoolClient) => {
     const { rowCount } = await c.query(
       `INSERT INTO customer_flags (corporation_id, phone, is_blacklisted, blacklist_reason, updated_by, updated_shop_id)
@@ -163,7 +162,7 @@ export async function setCustomerBlacklist(
 export async function addCustomerNote(viewer: SessionUser, shop: ShopScope, rawPhone: string, rawBody: string, client?: PoolClient): Promise<boolean> {
   const phone = normalizeStaffPhone(rawPhone);
   const body = rawBody.trim();
-  if (!phone || !body || body.length > 2000 || !canAccessShop(viewer, shop, CUSTOMER_ROLES)) return false;
+  if (!phone || !body || body.length > 2000 || !canAccessSiteShop(viewer, shop, CUSTOMER_ROLES)) return false;
   const write = async (c: PoolClient) => {
     const { rows: [note] } = await c.query<{ id: string }>(
       `INSERT INTO customer_notes (corporation_id, phone, body, created_by, shop_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,

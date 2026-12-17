@@ -279,12 +279,15 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
   await grant(await insertUser("hq", "本部（テスト）"), "hq");
   await grant(await insertUser("finance", "経理（テスト）"), "finance");
 
-  for (const s of PILOT_SHOPS) {
+  // 单店化 B-2：created_at 按 PILOT_SHOPS 顺序错开（小牧最早），
+  // 使 SITE_SHOP_SLUG 未设定时管理端 getSiteShop 的 fallback 确定性落到小牧。
+  for (const [shopIndex, s] of PILOT_SHOPS.entries()) {
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO shops (corporation_id, slug, name, genre, prefecture, city, area_label, phone,
                           business_type, public_address, open_minute, close_minute, is_public,
-                          name_zh, genre_zh, prefecture_zh, city_zh, area_label_zh, public_address_zh, concept, concept_zh)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'dispatch',$9,$10,$11,true,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
+                          name_zh, genre_zh, prefecture_zh, city_zh, area_label_zh, public_address_zh, concept, concept_zh,
+                          created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'dispatch',$9,$10,$11,true,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
       [
         corporationId,
         s.slug,
@@ -305,6 +308,7 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
         seedZh(s.publicAddress),
         s.concept ?? null,
         s.conceptZh ?? null,
+        new Date(now.getTime() + shopIndex * 1000),
       ],
     );
     const shopId = rows[0].id;

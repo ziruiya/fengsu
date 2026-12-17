@@ -1,16 +1,18 @@
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../db";
 import { hashPassword } from "../password";
-import type { Role, SessionUser } from "../authz";
+import { hasRole, type Role, type SessionUser } from "../authz";
 import { isUuid } from "./ledger";
 import { MasterError, audit, diff, invalid, isHq } from "./master-common";
 import { canEditCast } from "./master-casts";
 
 /**
- * 员工账号与角色（以及女孩的登录账号）。
- *   - 本部：本法人所有账号、所有角色（staff/manager 带店，hq/finance 不带店）。
- *   - 店长：只能管「只在自己管的店当店员」的账号，并且只能授予本店的 staff。
- *   - 女孩账号（users.cast_id）：按 canEditCast（所属店店长或本部），角色固定为 cast。
+ * 员工账号与角色（以及女孩的登录账号）。单店化 B-2：角色判定单店全局，
+ * user_roles.shop_id 不再参与授权（DB 列保留到 C 档；staff/manager 的 CHECK
+ * 仍要求非空，写入时填本站店铺 id，仅为满足约束）。
+ *   - 本部：本法人所有账号、所有角色。
+ *   - 店长：只能管「角色全部为 staff」的账号，并且只能授予 staff。
+ *   - 女孩账号（users.cast_id）：按 canEditCast（店长或本部），角色固定为 cast。
  *   - 不能改自己的角色、停用自己（防止把自己锁在外面；最后一个本部至少剩操作者本人）。
  * 改密码、停用都会删掉该账号的现有会话。审计不记密码。
  */
@@ -19,11 +21,9 @@ export const LOGIN_ID_RE = /^[a-z0-9._-]{3,40}$/;
 export const PASSWORD_MIN = 10;
 const STAFF_GRANTABLE: readonly Role[] = ["staff", "manager", "hq", "finance"];
 
-export type Grant = { role: Role; shopId: string | null };
+export type Grant = { role: Role };
 
 type Target = { id: string; corporation_id: string; cast_id: string | null; home_shop_id: string | null; grants: Grant[] };
-
-const managedShops = (u: SessionUser) => u.roles.filter((g) => g.role === "manager").map((g) => g.shopId as string);
 
 /** 能否管理这个账号（改名、改密码、停用、增删角色） */
 export function canManageUser(u: SessionUser, t: Target): boolean {
@@ -31,22 +31,30 @@ export function canManageUser(u: SessionUser, t: Target): boolean {
   if (isHq(u)) return true;
   if (t.cast_id)
     return t.home_shop_id !== null && canEditCast(u, { homeShopId: t.home_shop_id, corporationId: t.corporation_id });
-  const mine = managedShops(u);
-  return t.grants.length > 0 && t.grants.every((g) => g.role === "staff" && g.shopId !== null && mine.includes(g.shopId));
+  return (
+    hasRole(u, ["manager"]) && t.grants.length > 0 && t.grants.every((g) => g.role === "staff")
+  );
 }
 
 /** 能否授予这个角色 */
 export function canGrant(u: SessionUser, g: Grant): boolean {
   if (g.role === "cast") return false;
   if (isHq(u)) return true;
-  return g.role === "staff" && g.shopId !== null && managedShops(u).includes(g.shopId);
+  return g.role === "staff" && hasRole(u, ["manager"]);
+}
+
+/**
+ * DB 写入值：user_roles 的 CHECK 仍要求 staff/manager 带 shop_id、hq/finance/cast 为空。
+ * 授权判定不读这一列（C 档删列）；staff/manager 填本站店铺 id 满足约束与 shifts 触发器。
+ */
+function grantShopIdForDb(role: Role, siteShopId: string): string | null {
+  if (role !== "staff" && role !== "manager") return null;
+  if (!isUuid(siteShopId)) throw new MasterError("not_found");
+  return siteShopId;
 }
 
 function checkGrant(g: Grant) {
   if (!STAFF_GRANTABLE.includes(g.role)) throw invalid("role");
-  const shopScoped = g.role === "staff" || g.role === "manager";
-  if (shopScoped !== (g.shopId !== null)) throw invalid("role");
-  if (g.shopId !== null && !isUuid(g.shopId)) throw new MasterError("not_found");
 }
 
 function checkPassword(pw: string) {
@@ -56,16 +64,6 @@ function checkPassword(pw: string) {
 function checkLogin(loginId: string, displayName: string) {
   if (!LOGIN_ID_RE.test(loginId)) throw invalid("login_id");
   if (!displayName || displayName.length > 40) throw invalid("display_name");
-}
-
-async function assertShopsInCorp(c: PoolClient, u: SessionUser, grants: Grant[]) {
-  const ids = [...new Set(grants.map((g) => g.shopId).filter((x): x is string => x !== null))];
-  if (!ids.length) return;
-  const { rows } = await c.query(`SELECT count(*)::int AS n FROM shops WHERE id = ANY($1::uuid[]) AND corporation_id = $2`, [
-    ids,
-    u.corporationId,
-  ]);
-  if (rows[0].n !== ids.length) throw new MasterError("not_found");
 }
 
 async function lockUser(
@@ -81,19 +79,15 @@ async function lockUser(
     [userId, u.corporationId],
   );
   if (!rows[0]) throw new MasterError("not_found");
-  const grants = await c.query<{ role: Role; shop_id: string | null }>(
-    `SELECT role, shop_id FROM user_roles WHERE user_id = $1`,
-    [userId],
-  );
-  const t = { ...rows[0], grants: grants.rows.map((g) => ({ role: g.role, shopId: g.shop_id })) };
+  const grants = await c.query<{ role: Role }>(`SELECT role FROM user_roles WHERE user_id = $1`, [userId]);
+  const t = { ...rows[0], grants: grants.rows.map((g) => ({ role: g.role })) };
   if (t.id === u.id) throw new MasterError("self_lock");
   if (!canManageUser(u, t)) throw new MasterError("forbidden");
   return t;
 }
 
-/** 审计挂在哪家店：账号在的第一家店（本部账号为 null） */
-const auditShop = (t: { grants: Grant[]; home_shop_id?: string | null }) =>
-  t.home_shop_id ?? t.grants.find((g) => g.shopId)?.shopId ?? null;
+/** 审计挂在哪家店：女孩账号挂其所属店，其余为 null（法人级） */
+const auditShop = (t: { home_shop_id?: string | null }) => t.home_shop_id ?? null;
 
 // ───────────────────────── 读取 ─────────────────────────
 
@@ -103,7 +97,7 @@ export type UserRow = {
   display_name: string;
   active: boolean;
   created_at: Date;
-  grants: { id: string; role: Role; shop_id: string | null }[];
+  grants: { id: string; role: Role }[];
   /** 画面上能否操作这一行 */
   manageable: boolean;
 };
@@ -111,7 +105,7 @@ export type UserRow = {
 async function listUsers(u: SessionUser, where: string, params: unknown[]): Promise<UserRow[]> {
   const rows = await query<Omit<UserRow, "manageable">>(
     `SELECT us.id, us.login_id, us.display_name, us.active, us.created_at,
-            coalesce((SELECT json_agg(json_build_object('id', r.id, 'role', r.role, 'shop_id', r.shop_id) ORDER BY r.role)
+            coalesce((SELECT json_agg(json_build_object('id', r.id, 'role', r.role) ORDER BY r.role)
                         FROM user_roles r WHERE r.user_id = us.id), '[]') AS grants
        FROM users us
       WHERE us.corporation_id = $1 AND us.cast_id IS NULL AND ${where}
@@ -125,25 +119,14 @@ async function listUsers(u: SessionUser, where: string, params: unknown[]): Prom
       corporation_id: u.corporationId,
       cast_id: null,
       home_shop_id: null,
-      grants: r.grants.map((g) => ({ role: g.role, shopId: g.shop_id })),
+      grants: r.grants.map((g) => ({ role: g.role })),
     }),
   }));
 }
 
-/** 在某店有 staff/manager 角色的账号 */
-export function listShopUsers(u: SessionUser, shopId: string): Promise<UserRow[]> {
-  return listUsers(u, `EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = us.id AND r.shop_id = $2)`, [shopId]);
-}
-
-/** 本部・経理账号，以及一个角色都没有的账号（本部画面用） */
-export function listCorporateUsers(u: SessionUser): Promise<UserRow[]> {
-  if (!isHq(u)) return Promise.resolve([]);
-  return listUsers(
-    u,
-    `(EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = us.id AND r.shop_id IS NULL)
-      OR NOT EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = us.id))`,
-    [],
-  );
+/** 本法人全部非女孩账号（单店管理端员工区；含本部/経理与无角色账号） */
+export function listAdminUsers(u: SessionUser): Promise<UserRow[]> {
+  return listUsers(u, "true", []);
 }
 
 // ───────────────────────── 写入 ─────────────────────────
@@ -151,7 +134,7 @@ export function listCorporateUsers(u: SessionUser): Promise<UserRow[]> {
 export type NewUserInput = { loginId: string; displayName: string; password: string; grants: Grant[] };
 
 /** 新建员工账号（至少一个角色）。返回 user id。 */
-export async function createStaffUser(u: SessionUser, input: NewUserInput): Promise<string> {
+export async function createStaffUser(u: SessionUser, input: NewUserInput, siteShopId: string): Promise<string> {
   checkLogin(input.loginId, input.displayName);
   checkPassword(input.password);
   if (input.grants.length === 0) throw invalid("role");
@@ -161,16 +144,19 @@ export async function createStaffUser(u: SessionUser, input: NewUserInput): Prom
   }
   const hash = await hashPassword(input.password);
   return withTransaction(async (c) => {
-    await assertShopsInCorp(c, u, input.grants);
     const { rows } = await c.query<{ id: string }>(
       `INSERT INTO users (corporation_id, login_id, password_hash, display_name) VALUES ($1,$2,$3,$4) RETURNING id`,
       [u.corporationId, input.loginId, hash, input.displayName],
     );
     const id = rows[0].id;
     for (const g of input.grants)
-      await c.query(`INSERT INTO user_roles (user_id, role, shop_id) VALUES ($1,$2,$3)`, [id, g.role, g.shopId]);
+      await c.query(`INSERT INTO user_roles (user_id, role, shop_id) VALUES ($1,$2,$3)`, [
+        id,
+        g.role,
+        grantShopIdForDb(g.role, siteShopId),
+      ]);
     await audit(c, u, {
-      shopId: auditShop(input),
+      shopId: siteShopId,
       action: "master.user_create",
       targetType: "user",
       targetId: id,
@@ -250,16 +236,19 @@ export async function setUserActive(u: SessionUser, userId: string, active: bool
   });
 }
 
-export async function grantRole(u: SessionUser, userId: string, g: Grant): Promise<void> {
+export async function grantRole(u: SessionUser, userId: string, g: Grant, siteShopId: string): Promise<void> {
   checkGrant(g);
   if (!canGrant(u, g)) throw new MasterError("forbidden");
   await withTransaction(async (c) => {
     const t = await lockUser(c, u, userId);
     if (t.cast_id) throw invalid("role");
-    await assertShopsInCorp(c, u, [g]);
-    await c.query(`INSERT INTO user_roles (user_id, role, shop_id) VALUES ($1,$2,$3)`, [userId, g.role, g.shopId]);
+    await c.query(`INSERT INTO user_roles (user_id, role, shop_id) VALUES ($1,$2,$3)`, [
+      userId,
+      g.role,
+      grantShopIdForDb(g.role, siteShopId),
+    ]);
     await c.query(`DELETE FROM sessions WHERE user_id = $1`, [userId]);
-    await audit(c, u, { shopId: g.shopId, action: "master.role_grant", targetType: "user", targetId: userId, detail: g });
+    await audit(c, u, { shopId: siteShopId, action: "master.role_grant", targetType: "user", targetId: userId, detail: g });
   });
 }
 
@@ -268,17 +257,17 @@ export async function revokeRole(u: SessionUser, userId: string, grantId: string
   if (!isUuid(grantId)) throw new MasterError("not_found");
   await withTransaction(async (c) => {
     const t = await lockUser(c, u, userId);
-    const { rows } = await c.query<{ role: Role; shop_id: string | null }>(
-      `SELECT role, shop_id FROM user_roles WHERE id = $1 AND user_id = $2`,
+    const { rows } = await c.query<{ role: Role }>(
+      `SELECT role FROM user_roles WHERE id = $1 AND user_id = $2`,
       [grantId, userId],
     );
     if (!rows[0]) throw new MasterError("not_found");
-    const g = { role: rows[0].role, shopId: rows[0].shop_id };
+    const g = { role: rows[0].role };
     if (g.role === "cast" || !canGrant(u, g)) throw new MasterError("forbidden");
     await c.query(`DELETE FROM user_roles WHERE id = $1`, [grantId]);
     await c.query(`DELETE FROM sessions WHERE user_id = $1`, [userId]);
     await audit(c, u, {
-      shopId: g.shopId ?? auditShop(t),
+      shopId: auditShop(t),
       action: "master.role_revoke",
       targetType: "user",
       targetId: userId,

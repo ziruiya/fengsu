@@ -1,7 +1,7 @@
 import { defineMessages, type Locale } from "../config";
 
 /**
- * 管理端「料金管理」画面（/admin/shops/[shopId]/prices）。
+ * 管理端「料金管理」画面（/admin/prices）。
  * 服务端返回的问题码（invalid.* / incomplete.*）与 Server Action 回传的结果码也在这里翻译。
  */
 export const priceMessages = defineMessages({

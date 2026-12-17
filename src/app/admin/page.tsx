@@ -1,85 +1,107 @@
-import { reviewMessages } from "@/i18n/messages/reviews";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/auth/session";
-import { listAccessibleShops } from "@/server/users";
-import { SignedInBar } from "@/components/SignedInBar";
-import { hasRole } from "@/server/authz";
-import { canViewBacks } from "@/server/settlement/backs";
-import { isHq } from "@/server/admin/master-common";
-import { settlementMessages } from "@/i18n/messages/settlement";
-import { canViewAuditLog } from "@/server/ops/audit";
-import { hqMessages } from "@/i18n/messages/hq";
-import { Loading } from "@/components/admin/AdminShell";
-import { HTML_LANG } from "@/i18n/config";
+import { requireSiteShop } from "@/lib/auth/session";
+import { getShopWeekBoard } from "@/server/shops";
+import { businessDateOf, displayHourLabel, formatBusinessDateShort, formatBusinessHours } from "@/lib/time/tokyo";
+import { WeekBoard } from "@/components/WeekBoard";
+import { AdminShell, Loading } from "@/components/admin/AdminShell";
+import { getLedger, listMissedCallAlerts, shopScope, sweepExpiredHolds } from "@/server/admin/ledger";
+import { listOpenFollowups, listPendingApprovals } from "@/server/shifts";
+import { canAccessSiteShop } from "@/server/authz";
+import { getPool } from "@/server/db";
 import { getLocale } from "@/i18n/server";
 import { adminMessages } from "@/i18n/messages/admin";
 import { l10n } from "@/i18n/content";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: adminMessages[await getLocale()].titles.index };
+  return { title: adminMessages[await getLocale()].titles.home };
 }
 
-export default function AdminHome() {
+export default function AdminHomePage() {
   return (
     <Suspense fallback={<Loading />}>
-      <AdminHomeContent />
+      <AdminShopContent />
     </Suspense>
   );
 }
 
-async function AdminHomeContent() {
-  const user = await requireAdmin("/admin");
+/** 今日看板：先处理的事（待拨、漏拨、待我店确认、受影响订单）置顶，下方是本周出勤。 */
+async function AdminShopContent() {
+  // 单店化：本站店铺确定性解析，无权限一律 404
+  const { user, shop } = await requireSiteShop();
   const locale = await getLocale();
   const t = adminMessages[locale];
-  const shops = await listAccessibleShops(user);
+  const h = t.home.tiles;
+  await sweepExpiredHolds();
+  const scope = shopScope(shop);
+  const today = businessDateOf(new Date(), shop.day_cutoff_hour);
+  const isManager = canAccessSiteShop(user, scope, ["manager"]);
+  const [board, cols, missed, approvals, followups] = await Promise.all([
+    getShopWeekBoard(shop, today, 7, { publicOnly: false }),
+    getLedger(user, scope, today, locale),
+    listMissedCallAlerts(user, scope),
+    listPendingApprovals(getPool(), shop.id),
+    listOpenFollowups(getPool(), shop.id),
+  ]);
+  const base = "/admin";
+  const now = new Date().getTime();
+  const overrun = cols?.inProgress.filter((r) => r.status === "in_service" && r.endsAt.getTime() + 10 * 60_000 < now) ?? [];
+
+  const tiles = [
+    { label: h.awaiting, value: cols?.awaiting.length ?? 0, href: `${base}/ledger`, alert: (cols?.awaiting.length ?? 0) > 0 },
+    { label: h.calling, value: cols?.calling.length ?? 0, href: `${base}/ledger` },
+    { label: h.confirmedToday, value: cols?.confirmedToday.length ?? 0, href: `${base}/dispatch` },
+    { label: h.inProgress, value: cols?.inProgress.length ?? 0, href: `${base}/dispatch`, alert: overrun.length > 0 },
+    { label: h.unsettled, value: cols?.unsettled.length ?? 0, href: `${base}/ledger`, alert: (cols?.unsettled.length ?? 0) > 0 },
+    { label: h.approvals, value: approvals.length, href: `${base}/shifts`, alert: isManager && approvals.length > 0 },
+    { label: h.followups, value: followups.length, href: `${base}/shifts#followups`, alert: followups.length > 0 },
+  ];
+
   return (
-    <>
-      <SignedInBar user={user} area={t.area} locale={locale} />
-      <main lang={HTML_LANG[locale]} className="mx-auto w-full max-w-4xl flex-1 px-4 py-6">
-        <h1 className="mb-4 text-xl font-bold">{t.myShops}</h1>
-        <ul className="grid gap-2">
-          {shops.map((s) => (
-            <li key={s.id}>
-              <Link href={`/admin/shops/${s.id}`} className="block rounded border p-3 hover:bg-gray-50">
-                {l10n(s.name, s.name_zh, locale)}
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {hasRole(user, ["hq", "finance"]) && (
-          <p className="mt-6 flex flex-wrap gap-4 text-sm">
-            {canViewAuditLog(user) && (
-              <>
-                <Link href="/admin/hq/reviews" className="underline">
-                  {reviewMessages[locale].hqReview}
-                </Link>
-                <Link href="/admin/hq/audit" className="underline">
-                  {hqMessages[locale].nav.audit}
-                </Link>
-              </>
-            )}
-            <Link href="/admin/hq/data" className="underline">
-              {hqMessages[locale].nav.data}
-            </Link>
-          </p>
-        )}
-        {canViewBacks(user) && (
-          <p className="mt-2 text-sm">
-            <Link href="/admin/hq/backs" className="underline">
-              {settlementMessages[locale].backs.title}
-            </Link>
-          </p>
-        )}
-        {isHq(user) && (
-          <p className="mt-2 text-sm">
-            <Link href="/admin/hq/master" className="underline">
-              {t.hqMaster}
-            </Link>
-          </p>
-        )}
-      </main>
-    </>
+    <AdminShell user={user} shop={shop} active="home" locale={locale}>
+      <header>
+        <h1 className="text-xl font-bold">
+          {l10n(shop.name, shop.name_zh, locale)} {formatBusinessDateShort(today, locale)}
+        </h1>
+        <p className="text-sm text-gray-600">
+          {[
+            t.businessType[shop.business_type],
+            t.home.hours(formatBusinessHours(shop.open_minute, shop.close_minute)),
+            t.home.netBooking(shop.accepting_reservations),
+          ].join(" ／ ")}
+        </p>
+      </header>
+
+      {missed && missed.length > 0 && (
+        <section className="rounded border border-red-300 bg-red-50 p-3 text-sm">
+          <h2 className="font-bold text-red-800">{t.home.missed(missed.length)}</h2>
+          <ul className="mt-1">
+            {missed.map((m) => (
+              <li key={m.bookingId}>
+                <Link href={`${base}/bookings/${m.bookingId}`} className="underline">
+                  No.{m.bookingNo}
+                </Link>{" "}
+                {m.castName} {displayHourLabel(m.startsAt, businessDateOf(m.startsAt, shop.day_cutoff_hour))}〜
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        {tiles.map((x) => (
+          <Link key={x.label} href={x.href} className={`rounded border p-3 ${x.alert ? "border-amber-400 bg-amber-50" : ""}`}>
+            <div className="text-xs text-gray-600">{x.label}</div>
+            <div className="text-2xl font-bold">{x.value}</div>
+          </Link>
+        ))}
+      </section>
+
+      <section>
+        <h2 className="mb-2 font-bold">{t.home.week}</h2>
+        <WeekBoard dates={board.dates} casts={board.casts} showRequested locale={locale} />
+      </section>
+    </AdminShell>
   );
 }

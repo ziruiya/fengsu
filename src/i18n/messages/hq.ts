@@ -1,7 +1,7 @@
 import { defineMessages } from "../config";
 
 /**
- * 本部画面（/admin/hq/*）：監査ログ、個人情報の保存期間。
+ * 管理端 監査ログ（/admin/audit）・個人情報の保存期間（/admin/data）。単店化 B-2 で本部画面から移設。
  * 監査ログの操作名は既知のものだけ訳し、未知のものは英字コードのまま出す。
  */
 export const hqMessages = defineMessages({

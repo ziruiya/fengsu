@@ -1,5 +1,5 @@
 import "server-only";
-import { canAccessShop, hasRole, type SessionUser } from "../authz";
+import { canAccessSiteShop, type SessionUser } from "../authz";
 import { getCastPrimaryPhotos } from "../content/submissions";
 import { query, withTransaction } from "../db";
 import { findByCredential, type Credential } from "./booking";
@@ -120,28 +120,29 @@ export async function getShopCastRanking(shopId: string, limit = 5) {
   return entries.map((entry) => ({ ...entry, photo: photos.get(entry.castId) ?? null }));
 }
 
-const canReview = (user: SessionUser, stage: ReviewStage, shop?: { id: string; corporationId: string }) =>
-  stage === "hq" ? hasRole(user, ["hq"]) : !!shop && canAccessShop(user, shop, ["manager"]);
+/** 单店化 B-2：两阶段都只处理本站评价（shop 必传本站 scope）。 */
+const canReview = (user: SessionUser, stage: ReviewStage, shop: { id: string; corporationId: string }) =>
+  canAccessSiteShop(user, shop, stage === "hq" ? ["hq"] : ["manager"]);
 
-export async function listReviewQueue(user: SessionUser, stage: ReviewStage, shop?: { id: string; corporationId: string }) {
+export async function listReviewQueue(user: SessionUser, stage: ReviewStage, shop: { id: string; corporationId: string }) {
   if (!canReview(user, stage, shop)) return [];
-  return query<{ id: string; stage_name: string; shop_name: string; rating: number; body: string }>(
-    `SELECT r.id, c.stage_name, s.name AS shop_name, r.rating, r.body
+  return query<{ id: string; stage_name: string; rating: number; body: string }>(
+    `SELECT r.id, c.stage_name, r.rating, r.body
        FROM booking_reviews r JOIN shops s ON s.id = r.shop_id JOIN casts c ON c.id = r.cast_id
-      WHERE s.corporation_id = $1 AND ($2::uuid IS NULL OR s.id = $2)
+      WHERE s.corporation_id = $1 AND s.id = $2
         AND NOT EXISTS (SELECT 1 FROM booking_review_decisions d WHERE d.review_id = r.id AND (d.stage = $3 OR NOT d.approved))
-      ORDER BY r.created_at, r.id`, [user.corporationId, stage === "shop" ? shop!.id : null, stage],
+      ORDER BY r.created_at, r.id`, [user.corporationId, shop.id, stage],
   );
 }
 
-export async function decideReview(user: SessionUser, stage: ReviewStage, id: string, approved: boolean, reasonInput: string, shop?: { id: string; corporationId: string }) {
+export async function decideReview(user: SessionUser, stage: ReviewStage, id: string, approved: boolean, reasonInput: string, shop: { id: string; corporationId: string }) {
   const reason = reasonInput.trim();
   if (!canReview(user, stage, shop) || (!approved && (!reason || reason.length > 500))) return false;
   return withTransaction(async (c) => {
     const { rows: [row] } = await c.query<{ shop_id: string }>(
       `SELECT r.shop_id FROM booking_reviews r JOIN shops s ON s.id = r.shop_id
-        WHERE r.id = $1 AND s.corporation_id = $2 AND ($3::uuid IS NULL OR s.id = $3) FOR UPDATE OF r`,
-      [id, user.corporationId, stage === "shop" ? shop!.id : null],
+        WHERE r.id = $1 AND s.corporation_id = $2 AND s.id = $3 FOR UPDATE OF r`,
+      [id, user.corporationId, shop.id],
     );
     if (!row) return false;
     const decision = await c.query(

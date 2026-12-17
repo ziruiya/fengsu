@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { query } from "../db";
-import { canAccessShop, type SessionUser } from "../authz";
+import { canAccessSiteShop, type SessionUser } from "../authz";
 
 /**
  * 收款方式汇总与卡手续费（一期：店铺承担，日报里估算）。见 db/migrations/0014_payment_settings.sql。
@@ -37,7 +37,7 @@ export async function getCardFeeBp(shopId: string): Promise<number> {
 
 /** 某营业日按收款方式汇总（本店 = 勤務店）。无权访问返回 null。 */
 export async function getPaymentSummary(viewer: SessionUser, shop: ShopScope, businessDate: string): Promise<PaymentSummary | null> {
-  if (!canAccessShop(viewer, shop) || !/^\d{4}-\d{2}-\d{2}$/.test(businessDate)) return null;
+  if (!canAccessSiteShop(viewer, shop) || !/^\d{4}-\d{2}-\d{2}$/.test(businessDate)) return null;
   const rows = await query<{ method: PaymentMethod; received: string; refunded: string; cnt: number }>(
     `SELECT p.method,
             coalesce(sum(p.amount_yen) FILTER (WHERE p.kind = 'receive'), 0) AS received,
@@ -65,7 +65,7 @@ export async function getPaymentSummary(viewer: SessionUser, shop: ShopScope, bu
 
 /** 设卡手续费率（万分比）。权限：本店店长或总部。留痕。 */
 export async function setCardFeeBp(c: PoolClient, viewer: SessionUser, shop: ShopScope, bp: number): Promise<void> {
-  if (!canAccessShop(viewer, shop, ["manager", "hq"])) throw new Error("forbidden");
+  if (!canAccessSiteShop(viewer, shop, ["manager", "hq"])) throw new Error("forbidden");
   if (!Number.isInteger(bp) || bp < 0 || bp > 2000) throw new RangeError("card fee out of range");
   const { rows } = await c.query<{ card_fee_bp: number }>(`SELECT card_fee_bp FROM shop_payment_settings WHERE shop_id = $1`, [shop.id]);
   await c.query(

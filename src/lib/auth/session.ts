@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import {
-  canAccessShop,
+  canAccessSiteShop,
   canUseAdmin,
   canUseCastPortal,
   type Role,
@@ -10,7 +10,7 @@ import {
   ADMIN_ROLES,
 } from "@/server/authz";
 import { createSession, deleteSession, loadUserBySessionToken } from "@/server/users";
-import { getShopById, type ShopRow } from "@/server/shops";
+import { getSiteShop, type ShopRow } from "@/server/shops";
 
 /**
  * 数据访问层（DAL）：所有需要身份的页面/动作都从这里取用户并鉴权。
@@ -61,14 +61,16 @@ export async function requireCast(next = "/cast"): Promise<SessionUser & { castI
   return user as SessionUser & { castId: string };
 }
 
-/** 无权访问的店一律 404，不暴露该店是否存在 */
-export async function requireShopAccess(
-  shopId: string,
+/**
+ * 管理端单店闸门（单店化 B-2）：本站店铺确定性解析（getSiteShop），
+ * 角色为单店全局判定 + 法人一致；未登录跳登录，无权限/别法人一律 404。
+ */
+export async function requireSiteShop(
   allowed: readonly Role[] = ADMIN_ROLES,
+  next = "/admin",
 ): Promise<{ user: SessionUser; shop: ShopRow }> {
-  const user = await requireAdmin(`/admin/shops/${shopId}`);
-  if (!/^[0-9a-f-]{36}$/i.test(shopId)) notFound();
-  const shop = await getShopById(shopId);
-  if (!shop || !canAccessShop(user, { id: shop.id, corporationId: shop.corporation_id }, allowed)) notFound();
+  const user = await requireAdmin(next);
+  const shop = await getSiteShop();
+  if (!shop || !canAccessSiteShop(user, { corporationId: shop.corporation_id }, allowed)) notFound();
   return { user, shop };
 }

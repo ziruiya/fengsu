@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { normalizePhone } from "@/lib/guest-booking";
 import { businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/tokyo";
-import { canAccessShop, type SessionUser } from "../authz";
+import { canAccessSiteShop, type SessionUser } from "../authz";
 import { query, withTransaction } from "../db";
 import { getShopById } from "../shops";
 import { siteShopSlug } from "../site-shop";
@@ -59,7 +59,7 @@ export async function lookupWaitlist(id: string, rawPhone: string) {
 }
 
 export async function listWaitlistTasks(user: SessionUser, shop: ShopScope) {
-  if (!canAccessShop(user, shop, operators)) return [];
+  if (!canAccessSiteShop(user, shop, operators)) return [];
   return query<{ id: string; cast: string; starts_at: Date; last4: string }>(
     `SELECT w.id, c.stage_name AS cast, w.starts_at, right(w.phone, 4) AS last4
        FROM booking_waitlist_notifications n JOIN booking_waitlist w ON w.id = n.waitlist_id
@@ -76,7 +76,7 @@ export function waitlistTaskVersion(tasks: { id: string }[]) {
 }
 
 export async function handleWaitlistTask(user: SessionUser, shop: ShopScope, id: string, operation: "reveal" | "contacted") {
-  if (!canAccessShop(user, shop, operators)) return null;
+  if (!canAccessSiteShop(user, shop, operators)) return null;
   return withTransaction(async (c) => {
     const { rows: [entry] } = await c.query<{ phone: string }>(
       `SELECT w.phone FROM booking_waitlist_notifications n JOIN booking_waitlist w ON w.id = n.waitlist_id

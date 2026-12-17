@@ -181,7 +181,7 @@ async function main() {
       ledger: () => getLedger(hq, shopScope(pick(shopRows)!), addDays(today, Math.floor(Math.random() * 3))),
       dailyReport: () => getDailyReport(hq, shopScope(pick(shopRows)!), addDays(today, -1 - Math.floor(Math.random() * 20))),
       paymentSummary: () => getPaymentSummary(hq, shopScope(pick(shopRows)!), addDays(today, -1 - Math.floor(Math.random() * 20))),
-      backSummary: () => listCastBackSummary(finance, addDays(today, -20), today),
+      backSummary: () => listCastBackSummary(finance, pick(shopRows)!.id, addDays(today, -20), today),
     };
     const weights: [string, number][] = [
       ["shopTimetable", 35],
