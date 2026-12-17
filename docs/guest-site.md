@@ -42,7 +42,7 @@
 | `SITE_INDEXABLE` | `true` 时公开页输出 index、robots.txt 只挡管理/女孩/登录/预约/查询并声明 sitemap；默认关闭＝全站 noindex、robots 全禁。robots.txt 构建时生成，切换后重新构建部署 |
 | `APP_BASE_URL` | 正本域名：canonical、sitemap、JSON-LD 的绝对 URL |
 | `SITE_NAME` | title 后缀的集团站名 |
-| `SITE_SHOP_SLUG` | 一店一站：本站只展示的店铺 slug（构建与运行都要设；不设＝多店站）。见 [shop-branches.md](shop-branches.md) |
+| （无） | 单店：本站由 DB 中唯一 `is_public` 店解析，不用环境变量指定店铺。见 [shop-branches.md](shop-branches.md) |
 
 title 模板含「地域＋業種＋店名／女孩名」，全站唯一；`sitemap.xml` 按请求实时生成（新店、新女孩、新着陆页自动入图）；年龄确认是全屏遮罩，正文对真人和爬虫是同一份 HTML（不 cloaking），页脚始终带 18 岁未满禁止标示。
 

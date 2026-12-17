@@ -28,7 +28,7 @@
 
 ## 1. 画面一览（路由）
 
-单店化 B-2（2026-12-17）：所有画面都在 `/admin/…` 根层级，先过 `requireSiteShop`（未登录跳登录页，无权即 404）。本站店铺由 `getSiteShop()` 确定性解析（`SITE_SHOP_SLUG`，未设时取最早创建的店）；角色单店全局（`user_roles.shop_id` 列保留到 C 档，代码不再按它判定）。旧 `/admin/shops/<id>/…` 与 `/admin/hq/…` 由 `next.config.ts` 的 redirects 给 301 到新路径。原 HQ 区处置：backs/audit/data/reviews 并入 `/admin` 根层级；master 的法人设置/车站总表/プレイ項目并入 `/admin/settings`（hq 限定区），账号管理并入 `/admin/staff`，店铺列表/切换/新开店铺删除。
+单店化 B-2（2026-12-17）：所有画面都在 `/admin/…` 根层级，先过 `requireSiteShop`（未登录跳登录页，无权即 404）。本站店铺由 `getSiteShop()` 解析为唯一 `is_public` 店（多家公开 fail-closed 抛错，零公开单店可进管理端；单店化 B-3）；角色单店全局（`user_roles.shop_id` 列保留到 C 档，代码不再按它判定）。旧 `/admin/shops/<id>/…` 与 `/admin/hq/…` 由 `next.config.ts` 的 redirects 给 301 到新路径。原 HQ 区处置：backs/audit/data/reviews 并入 `/admin` 根层级；master 的法人设置/车站总表/プレイ項目并入 `/admin/settings`（hq 限定区），账号管理并入 `/admin/staff`，店铺列表/切换/新开店铺删除。
 
 | 路由 | 画面 | 主要角色 |
 |---|---|---|
