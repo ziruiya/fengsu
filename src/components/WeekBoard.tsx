@@ -2,26 +2,24 @@ import { displayHourLabel, formatBusinessDateShort } from "@/lib/time/tokyo";
 import type { CastWeekRow } from "@/server/shops";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 
-const LABELS: Record<Locale, { caption: string; name: string; ouen: string; requested: string; frozen: string }> = {
-  ja: { caption: "7日間の出勤表", name: "名前", ouen: "応援", requested: "（申請中）", frozen: "（休業で凍結）" },
+const LABELS: Record<Locale, { caption: string; name: string; requested: string; frozen: string }> = {
+  ja: { caption: "7日間の出勤表", name: "名前", requested: "（申請中）", frozen: "（休業で凍結）" },
 };
 
 /**
  * 7 日出勤表：女孩一行、营业日一列，时间按 30 小时制显示（客人端与管理端同构）。
- * 只含本店（勤務店）的班次；応援女孩按店铺开关显示「応援」标记。
+ * 只含本店（勤務店）的班次。
  */
 export function WeekBoard({
   dates,
   casts,
   showRequested = false,
-  showOuenBadge = true,
   castHref,
   locale = DEFAULT_LOCALE,
 }: {
   dates: string[];
   casts: CastWeekRow[];
   showRequested?: boolean;
-  showOuenBadge?: boolean;
   castHref?: (c: CastWeekRow) => string;
   locale?: Locale;
 }) {
@@ -52,9 +50,6 @@ export function WeekBoard({
                   c.stageName
                 )}
                 <span className="ml-1 font-normal text-muted">({c.age})</span>
-                {showOuenBadge && c.ouenHere && (
-                  <span className="ml-1 rounded-full border border-fuji/40 px-1.5 font-bold text-fuji">{l.ouen}</span>
-                )}
               </th>
               {dates.map((d) => {
                 const cells = c.shifts[d] ?? [];

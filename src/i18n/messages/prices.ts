@@ -64,7 +64,6 @@ export const priceMessages = defineMessages({
     previewHelp: "お客様向けキャストページと同じ計算式で、この版の料金を表示しています（受入検査⑨の手動確認用）。",
     previewPick: "表示するキャスト（最大3名）",
     previewApply: "表示",
-    ouen: "応援",
     secCastFees: "特別指名料（キャストごと・全店共通）",
     castFeesHelp: "特別指名料は人に付く料金で、どの店舗に出勤しても同じです。変更できるのは所属店の店長と本部のみです。",
     setFee: "変更を予約",

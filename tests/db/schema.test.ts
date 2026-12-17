@@ -16,28 +16,17 @@ d("数据库约束", () => {
   });
   afterAll(closePool);
 
-  /** 直接写入已生效班次（勤務店店长确认；応援另带所属店店长确认）——绕过函数，只测约束 */
+  /** 直接写入已生效班次（本店店长确认）——绕过函数，只测约束 */
   const insertShift = (shop: string, castKey: string, from: Date, to: Date, status = "confirmed") => {
-    const home = s.homeShopOf[castKey];
     const approved = status === "confirmed";
     return query(
-      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at,
-                           home_approved_by, home_approved_at)
-       VALUES ($1, $2, tstzrange($3, $4, '[)'), $5, $6, CASE WHEN $6::uuid IS NULL THEN NULL ELSE now() END,
-               $7, CASE WHEN $7::uuid IS NULL THEN NULL ELSE now() END)`,
-      [
-        s.shopIds[shop],
-        s.castIds[castKey],
-        from,
-        to,
-        status,
-        approved ? s.userIds[`${shop}.manager`] : null,
-        approved && home !== shop ? s.userIds[`${home}.manager`] : null,
-      ],
+      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at)
+       VALUES ($1, $2, tstzrange($3, $4, '[)'), $5, $6, CASE WHEN $6::uuid IS NULL THEN NULL ELSE now() END)`,
+      [s.shopIds[shop], s.castIds[castKey], from, to, status, approved ? s.userIds[`${shop}.manager`] : null],
     );
   };
 
-  it("种子：三家店；跨店女孩一人一身份（一行 casts，所属小牧），名古屋的班次是応援", async () => {
+  it("种子：三家店；女孩一人一身份（一行 casts，所属小牧），班次只在所属店", async () => {
     const shops = await query<{ slug: string }>("SELECT slug FROM shops ORDER BY slug");
     expect(shops.map((r) => r.slug)).toEqual(["gifu", "komaki", "nagoya"]);
     const rows = await query<{ cnt: number; home: string }>(
@@ -45,37 +34,25 @@ d("数据库约束", () => {
         WHERE c.stage_name = 'あおい'`,
     );
     expect(rows[0]).toEqual({ cnt: 1, home: "komaki" });
-    const ouen = await query<{ slug: string; is_ouen: boolean }>(
-      `SELECT DISTINCT s.slug, sh.is_ouen FROM shifts sh JOIN shops s ON s.id = sh.shop_id WHERE sh.cast_id = $1`,
+    const shiftShops = await query<{ slug: string }>(
+      `SELECT DISTINCT s.slug FROM shifts sh JOIN shops s ON s.id = sh.shop_id WHERE sh.cast_id = $1`,
       [s.castIds.aoi],
     );
-    expect(ouen.sort((a, b) => a.slug.localeCompare(b.slug))).toEqual([
-      { slug: "komaki", is_ouen: false },
-      { slug: "nagoya", is_ouen: true },
-    ]);
+    expect(shiftShops.map((r) => r.slug)).toEqual(["komaki"]);
   });
 
-  it("种子：跨店女孩同一营业日在小牧与名古屋都有出勤，且互不重叠", async () => {
-    const rows = await query<{ slug: string }>(
-      `SELECT DISTINCT s.slug FROM shifts sh JOIN shops s ON s.id = sh.shop_id
-        WHERE sh.cast_id = $1 AND sh.period && tstzrange($2, $3)`,
-      [s.castIds.aoi, at(s.startDate, "06:00"), at(s.startDate, "30:00")],
-    );
-    expect(rows.map((r) => r.slug).sort()).toEqual(["komaki", "nagoya"]);
+  it("同一个人出勤重叠 → 被排他约束拒绝（23P01）", async () => {
+    const date = addDays(s.startDate, 20);
+    await insertShift("komaki", "aoi", at(date, "12:00"), at(date, "17:00"));
+    await expect(insertShift("komaki", "aoi", at(date, "16:00"), at(date, "20:00"))).rejects.toMatchObject({
+      code: "23P01",
+    });
   });
 
-  it("同一个人跨店出勤重叠 → 被排他约束拒绝（23P01）", async () => {
-    // 种子里 aoi 当天在小牧 12:00–17:00；这里在名古屋插 16:00–20:00
-    await expect(
-      insertShift("nagoya", "aoi", at(s.startDate, "16:00"), at(s.startDate, "20:00")),
-    ).rejects.toMatchObject({ code: "23P01" });
-  });
-
-  it("同店首尾相接（17:00 结束 / 17:00 开始）不算重叠；跨店首尾相接违反移动缓冲（FS060）", async () => {
-    await insertShift("komaki", "aoi", at(s.startDate, "17:00"), at(s.startDate, "17:30"));
-    await expect(
-      insertShift("nagoya", "aoi", at(s.startDate, "17:30"), at(s.startDate, "18:00")),
-    ).rejects.toMatchObject({ code: "FS060" });
+  it("首尾相接（17:00 结束 / 17:00 开始）不算重叠", async () => {
+    const date = addDays(s.startDate, 21);
+    await insertShift("komaki", "aoi", at(date, "12:00"), at(date, "17:00"));
+    await insertShift("komaki", "aoi", at(date, "17:00"), at(date, "17:30"));
   });
 
   it("已取消的出勤不占位", async () => {
@@ -85,33 +62,33 @@ d("数据库约束", () => {
       s.castIds.aoi,
       at(date, "12:00"),
     ]);
-    await insertShift("nagoya", "aoi", at(date, "12:00"), at(date, "18:00"));
+    await insertShift("komaki", "aoi", at(date, "12:00"), at(date, "18:00"));
   });
 
-  it("并发：同一人同一时段两店同时插入，只成功一条", async () => {
+  it("并发：同一人同一时段同时插入，只成功一条", async () => {
     const date = addDays(s.startDate, 12);
     const results = await Promise.allSettled([
       insertShift("komaki", "aoi", at(date, "12:00"), at(date, "18:00")),
-      insertShift("nagoya", "aoi", at(date, "13:00"), at(date, "19:00")),
+      insertShift("komaki", "aoi", at(date, "13:00"), at(date, "19:00")),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   });
 
-  it("所属店快照由系统取，调用方填不进；応援班次缺所属店确认 → 不能直接生效", async () => {
+  it("所属店快照由系统取，调用方填不进；已生效班次缺店长确认 → 不能直接生效", async () => {
     const date = addDays(s.startDate, 14);
     await expect(
       query(
-        `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at)
-         VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now())`,
-        [s.shopIds.gifu, s.castIds.hinata, at(date, "12:00"), at(date, "13:00"), s.userIds["gifu.manager"]],
+        `INSERT INTO shifts (shop_id, cast_id, period, status)
+         VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed')`,
+        [s.shopIds.komaki, s.castIds.hinata, at(date, "12:00"), at(date, "13:00")],
       ),
     ).rejects.toMatchObject({ code: "23514" }); // shifts_confirmed_needs_approvals
-    const [row] = await query<{ home_shop_id: string; is_ouen: boolean; cast_response: string }>(
+    const [row] = await query<{ home_shop_id: string }>(
       `INSERT INTO shifts (shop_id, cast_id, period, status, home_shop_id)
-       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'requested', $1) RETURNING home_shop_id, is_ouen, cast_response`,
+       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'requested', $1) RETURNING home_shop_id`,
       [s.shopIds.gifu, s.castIds.hinata, at(date, "12:00"), at(date, "13:00")],
     );
-    expect(row).toEqual({ home_shop_id: s.shopIds.komaki, is_ouen: true, cast_response: "pending" });
+    expect(row).toEqual({ home_shop_id: s.shopIds.komaki });
   });
 
   it("审批人必须是对应店的店长：店员或他店店长签不了", async () => {
@@ -149,7 +126,7 @@ d("数据库约束", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 
-  it("艺名在法人内唯一（个人页全连锁一个）", async () => {
+  it("艺名在法人内唯一", async () => {
     await expect(query("UPDATE casts SET stage_name = 'あおい' WHERE id = $1", [s.castIds.yui])).rejects.toMatchObject({
       code: "23505",
     });

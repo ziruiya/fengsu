@@ -83,9 +83,8 @@ export function pickResult(sp: Record<string, string | string[] | undefined>): {
   return { ok: one(sp.ok), err: one(sp.err) };
 }
 
-export function Badge({ tone, children }: { tone: "ouen" | "warn" | "muted" | "ok"; children: ReactNode }) {
+export function Badge({ tone, children }: { tone: "warn" | "muted" | "ok"; children: ReactNode }) {
   const cls = {
-    ouen: "bg-sky-100 text-sky-800",
     warn: "bg-amber-100 text-amber-900",
     muted: "bg-gray-100 text-gray-600",
     ok: "bg-green-100 text-green-800",

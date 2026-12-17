@@ -31,7 +31,7 @@ export type DraftRef = { shopSlug: string; cast: string; start: string };
 export type DraftContext = {
   shop: PublicShopView;
   /** null = フリー（女の子おまかせ） */
-  cast: { id: string; stageName: string; age: number; isOuen: boolean } | null;
+  cast: { id: string; stageName: string; age: number } | null;
   start: Date;
   courses: { courseId: string; name: string; minutes: number; amountYen: number; available: boolean }[];
   extensions: { minutes: number; amountYen: number }[];
@@ -88,13 +88,13 @@ async function loadDraft(
     castIds = rows.map((r) => r.cast_id);
   } else {
     if (!UUID_RE.test(ref.cast)) return { ok: false, error: "cast_not_found" };
-    const [c] = await query<{ id: string; stage_name: string; age: number; home_shop_id: string }>(
-      `SELECT c.id, c.stage_name, c.age, c.home_shop_id FROM casts c JOIN shops s ON s.corporation_id = c.corporation_id
+    const [c] = await query<{ id: string; stage_name: string; age: number }>(
+      `SELECT c.id, c.stage_name, c.age FROM casts c JOIN shops s ON s.corporation_id = c.corporation_id
         WHERE c.id = $1 AND s.id = $2 AND c.status = 'active' AND c.profile_public`,
       [ref.cast, shop.id],
     );
     if (!c) return { ok: false, error: "cast_not_found" };
-    cast = { id: c.id, stageName: c.stage_name, age: c.age, isOuen: c.home_shop_id !== shop.id };
+    cast = { id: c.id, stageName: c.stage_name, age: c.age };
     castIds = [c.id];
   }
 

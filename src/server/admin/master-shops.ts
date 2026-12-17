@@ -6,8 +6,8 @@ import { isUuid } from "./ledger";
 import { MasterError, audit, diff, inRange, invalid, isHq } from "./master-common";
 
 /**
- * 店铺主数据：店铺资料与业态、营业时间、予約運用设定、派遣エリア、最寄り駅、店间移动缓冲。
- * 权限：本店店长与本部可改本店；新建店铺、slug、车站总表、法人设定、店间缓冲只有本部。
+ * 店铺主数据：店铺资料与业态、营业时间、予約運用设定、派遣エリア、最寄り駅。
+ * 权限：本店店长与本部可改本店；新建店铺、slug、车站总表、法人设定只有本部。
  * 写操作一律在事务里先按 (id, corporation_id) 锁行再判权限，别法人的 id 一律 not_found；每次写都留审计。
  */
 
@@ -42,7 +42,6 @@ export type ShopProfile = {
   slot_minutes: number;
   accepting_reservations: boolean;
   is_public: boolean;
-  show_ouen_badge: boolean;
 };
 const PROFILE_COLS = [
   "name",
@@ -67,7 +66,6 @@ const PROFILE_COLS = [
   "slot_minutes",
   "accepting_reservations",
   "is_public",
-  "show_ouen_badge",
 ] as const satisfies readonly (keyof ShopProfile)[];
 
 /** URL 用的 slug（只本部可改：改了会换前台网址） */
@@ -463,47 +461,35 @@ export async function unlinkStation(u: SessionUser, shopId: string, stationId: s
 export type CorporationMaster = {
   name: string;
   name_zh: string | null;
-  cross_shop_travel_buffer_minutes: number;
   shops: { id: string; slug: string; name: string; name_zh: string | null; business_type: BusinessType; is_public: boolean }[];
-  /** 店对单独设定的移动缓冲（没设的对用法人默认值） */
-  buffers: { shopAId: string; shopBId: string; minutes: number }[];
   stations: StationRow[];
 };
 
 export async function getCorporationMaster(u: SessionUser): Promise<CorporationMaster | null> {
   if (!isHq(u)) return null;
-  const [corp] = await query<{ name: string; name_zh: string | null; cross_shop_travel_buffer_minutes: number }>(
-    `SELECT name, name_zh, cross_shop_travel_buffer_minutes FROM corporations WHERE id = $1`,
+  const [corp] = await query<{ name: string; name_zh: string | null }>(
+    `SELECT name, name_zh FROM corporations WHERE id = $1`,
     [u.corporationId],
   );
   const shops = await query<CorporationMaster["shops"][number]>(
     `SELECT id, slug, name, name_zh, business_type, is_public FROM shops WHERE corporation_id = $1 ORDER BY slug`,
     [u.corporationId],
   );
-  const buffers = await query<{ shopAId: string; shopBId: string; minutes: number }>(
-    `SELECT shop_a_id AS "shopAId", shop_b_id AS "shopBId", minutes FROM shop_travel_buffers WHERE corporation_id = $1`,
-    [u.corporationId],
-  );
   const stations = await query<StationRow>(`SELECT ${STATION_COLS} FROM stations st ORDER BY st.prefecture, st.sort, st.name`);
-  return { ...corp, shops, buffers, stations };
+  return { ...corp, shops, stations };
 }
 
 export async function updateCorporation(
   u: SessionUser,
-  input: { name: string; name_zh: string | null; cross_shop_travel_buffer_minutes: number },
+  input: { name: string; name_zh: string | null },
 ): Promise<void> {
   if (!isHq(u)) throw new MasterError("forbidden");
   if (!input.name || input.name.length > 100) throw invalid("name");
-  inRange(input.cross_shop_travel_buffer_minutes, 0, 600, "buffer");
   await withTransaction(async (c) => {
-    const { rows } = await c.query(
-      `SELECT name, name_zh, cross_shop_travel_buffer_minutes FROM corporations WHERE id = $1 FOR UPDATE`,
-      [u.corporationId],
-    );
-    await c.query(`UPDATE corporations SET name = $1, name_zh = $2, cross_shop_travel_buffer_minutes = $3 WHERE id = $4`, [
+    const { rows } = await c.query(`SELECT name, name_zh FROM corporations WHERE id = $1 FOR UPDATE`, [u.corporationId]);
+    await c.query(`UPDATE corporations SET name = $1, name_zh = $2 WHERE id = $3`, [
       input.name,
       input.name_zh,
-      input.cross_shop_travel_buffer_minutes,
       u.corporationId,
     ]);
     await audit(c, u, {
@@ -512,38 +498,6 @@ export async function updateCorporation(
       targetType: "corporation",
       targetId: u.corporationId,
       detail: diff(rows[0], input),
-    });
-  });
-}
-
-/** 两店之间的同日移动缓冲。minutes = null → 删除单独设定，回到法人默认值。 */
-export async function setTravelBuffer(u: SessionUser, shopX: string, shopY: string, minutes: number | null): Promise<void> {
-  if (!isHq(u)) throw new MasterError("forbidden");
-  if (!isUuid(shopX) || !isUuid(shopY) || shopX === shopY) throw invalid("shop_pair");
-  inRange(minutes, 0, 600, "buffer");
-  const [a, b] = shopX < shopY ? [shopX, shopY] : [shopY, shopX];
-  await withTransaction(async (c) => {
-    const { rows } = await c.query(`SELECT count(*)::int AS n FROM shops WHERE id IN ($1, $2) AND corporation_id = $3`, [
-      a,
-      b,
-      u.corporationId,
-    ]);
-    if (rows[0].n !== 2) throw new MasterError("not_found");
-    if (minutes === null) {
-      await c.query(`DELETE FROM shop_travel_buffers WHERE shop_a_id = $1 AND shop_b_id = $2`, [a, b]);
-    } else {
-      await c.query(
-        `INSERT INTO shop_travel_buffers (corporation_id, shop_a_id, shop_b_id, minutes) VALUES ($1,$2,$3,$4)
-         ON CONFLICT (shop_a_id, shop_b_id) DO UPDATE SET minutes = EXCLUDED.minutes`,
-        [u.corporationId, a, b, minutes],
-      );
-    }
-    await audit(c, u, {
-      shopId: null,
-      action: "master.travel_buffer",
-      targetType: "shop_pair",
-      targetId: `${a}:${b}`,
-      detail: { minutes },
     });
   });
 }

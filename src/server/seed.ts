@@ -37,7 +37,6 @@ const SEED_ZH: Record<string, string> = {
   土日祝料金: "周末及节假日加价",
   深夜料金: "深夜加价",
   "ホテル代・カード手数料は別途（テスト表示）": "酒店费、刷卡手续费另计（测试显示）",
-  "小牧所属・名古屋へも応援出勤（テスト用）": "所属小牧，也去名古屋支援出勤（测试用）",
   テスト用プロフィール: "测试用简介",
 };
 
@@ -120,8 +119,7 @@ export const PILOT_SHOPS: ShopSeed[] = [
     areaFees: { 小牧市: 0, 春日井市: 1000, 犬山市: 2000 },
     admissionFee: 1000,
     casts: [
-      // 所属＝小牧，名古屋へ応援出勤（跨店テスト用）
-      { key: "aoi", stageName: "あおい", age: 23, heightCm: 158, catchCopy: "小牧所属・名古屋へも応援出勤（テスト用）" },
+      { key: "aoi", stageName: "あおい", age: 23, heightCm: 158, catchCopy: "テスト用プロフィール" },
       { key: "hinata", stageName: "ひなた", age: 21, heightCm: 152, catchCopy: "テスト用プロフィール" },
       { key: "sakura", stageName: "さくら", age: 26, heightCm: 163, catchCopy: "テスト用プロフィール", specialFee: 1000 },
       { key: "mio", stageName: "みお", age: 24, heightCm: 155, catchCopy: "テスト用プロフィール" },
@@ -210,18 +208,6 @@ export const PILOT_SHOPS: ShopSeed[] = [
   },
 ];
 
-/** 跨店女孩：所属小牧，去名古屋応援（一人一身份，个人页全连锁一个） */
-export const CROSS_SHOP_CAST_KEY = "aoi";
-
-/**
- * 同日跨店移动缓冲（计划书 §15.5）：法人默认 60 分；岐阜与爱知两店之间按店对覆盖为 90 分（测试设定）。
- */
-export const TRAVEL_BUFFER_DEFAULT_MINUTES = 60;
-export const TRAVEL_BUFFER_OVERRIDES: { a: string; b: string; minutes: number }[] = [
-  { a: "gifu", b: "komaki", minutes: 90 },
-  { a: "gifu", b: "nagoya", minutes: 90 },
-];
-
 /** バック合同（虚构的测试口径）：コース 50%、指名料/特別指名料 100%、オプション 50%、延長 50%。 */
 export const DEFAULT_CONTRACT_RULES: { lineKind: string; rateBp: number; fixedYen?: number }[] = [
   { lineKind: "course", rateBp: 5000 },
@@ -231,7 +217,7 @@ export const DEFAULT_CONTRACT_RULES: { lineKind: string; rateBp: number; fixedYe
   { lineKind: "extension", rateBp: 5000 },
 ];
 
-/** 每店的常规出勤模板（30 小时制），按 day 轮换；跨店女孩单独排 */
+/** 每店的常规出勤模板（30 小时制），按 day 轮换 */
 const SHIFT_PATTERNS: Record<string, { start: string; end: string }[]> = {
   komaki: [
     { start: "10:00", end: "16:00" },
@@ -250,17 +236,6 @@ const SHIFT_PATTERNS: Record<string, { start: string; end: string }[]> = {
   ],
 };
 
-/** 跨店女孩：同一营业日先小牧（所属）12:00–17:00、移动后名古屋（応援）19:00–25:00；隔日只在一店 */
-function crossShopPlan(dayIndex: number): { shop: string; start: string; end: string }[] {
-  if (dayIndex % 2 === 0) {
-    return [
-      { shop: "komaki", start: "12:00", end: "17:00" },
-      { shop: "nagoya", start: "19:00", end: "25:00" },
-    ];
-  }
-  return [{ shop: dayIndex % 4 === 1 ? "komaki" : "nagoya", start: "14:00", end: "22:00" }];
-}
-
 export type SeedResult = {
   corporationId: string;
   shopIds: Record<string, string>;
@@ -278,9 +253,8 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
 
   const [{ id: corporationId }] = (
     await client.query<{ id: string }>(
-      `INSERT INTO corporations (name, name_zh, cross_shop_travel_buffer_minutes)
-       VALUES ('テスト興業株式会社（架空）', $2, $1) RETURNING id`,
-      [TRAVEL_BUFFER_DEFAULT_MINUTES, seedZh("テスト興業株式会社（架空）")],
+      `INSERT INTO corporations (name, name_zh) VALUES ('テスト興業株式会社（架空）', $1) RETURNING id`,
+      [seedZh("テスト興業株式会社（架空）")],
     )
   ).rows;
 
@@ -437,23 +411,11 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     );
   }
 
-  for (const o of TRAVEL_BUFFER_OVERRIDES) {
-    const [x, y] = [shopIds[o.a], shopIds[o.b]].sort();
-    await client.query(
-      `INSERT INTO shop_travel_buffers (corporation_id, shop_a_id, shop_b_id, minutes) VALUES ($1, $2, $3, $4)`,
-      [corporationId, x, y, o.minutes],
-    );
-  }
-
-  // 出勤：勤務店店长确认；応援（勤務店≠所属店）另由所属店店长确认、本人已确认
+  // 出勤：本店店长确认
   const insertShift = async (shopSlug: string, castKey: string, date: string, start: string, end: string) => {
-    const ouen = homeShopOf[castKey] !== shopSlug;
     await client.query(
-      `INSERT INTO shifts (shop_id, cast_id, period, status, entered_by, host_approved_by, host_approved_at,
-                           home_approved_by, home_approved_at, cast_response, cast_responded_at)
-       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, $6, now(),
-               $7, CASE WHEN $7::uuid IS NULL THEN NULL ELSE now() END,
-               CASE WHEN $8 THEN 'acknowledged' END, CASE WHEN $8 THEN now() END)`,
+      `INSERT INTO shifts (shop_id, cast_id, period, status, entered_by, host_approved_by, host_approved_at)
+       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, $6, now())`,
       [
         shopIds[shopSlug],
         castIds[castKey],
@@ -461,8 +423,6 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
         fromBusinessMinutes(date, parseHourLabel(end)),
         userIds[`cast.${castKey}`],
         userIds[`${shopSlug}.manager`],
-        ouen ? userIds[`${homeShopOf[castKey]}.manager`] : null,
-        ouen,
       ],
     );
   };
@@ -471,14 +431,13 @@ export async function seed(client: PoolClient, now = new Date(), days = 7): Prom
     const date = addDays(startDate, d);
     for (const s of PILOT_SHOPS) {
       const pattern = SHIFT_PATTERNS[s.slug];
-      const regulars = s.casts.filter((c) => c.key !== CROSS_SHOP_CAST_KEY);
+      const regulars = s.casts;
       for (const [i, c] of regulars.entries()) {
         if ((d + i) % 4 === 3) continue; // 每人每 4 天休 1 天
         const p = pattern[(d + i) % pattern.length];
         await insertShift(s.slug, c.key, date, p.start, p.end);
       }
     }
-    for (const p of crossShopPlan(d)) await insertShift(p.shop, CROSS_SHOP_CAST_KEY, date, p.start, p.end);
   }
 
   await seedGuestSite(client, { shopIds, castIds });
@@ -491,6 +450,6 @@ export async function truncateAll(client: PoolClient): Promise<void> {
   await client.query(`TRUNCATE audit_logs, sessions, user_roles, users, price_quotes, price_book_courses, price_book_nominations,
     price_book_options, price_book_extensions, price_book_time_surcharges, price_book_area_fees,
     price_books, public_holidays, options, courses, cast_special_fees, cast_contract_rules, cast_contracts,
-    booking_settlements, booking_followup_tasks, shift_cancel_requests, cast_absences, cast_home_shop_history,
-    shifts, casts, shop_travel_buffers, shop_stations, stations, shop_dispatch_areas, shops, corporations RESTART IDENTITY CASCADE`);
+    booking_settlements, booking_followup_tasks, shift_cancel_requests, cast_absences,
+    shifts, casts, shop_stations, stations, shop_dispatch_areas, shops, corporations RESTART IDENTITY CASCADE`);
 }

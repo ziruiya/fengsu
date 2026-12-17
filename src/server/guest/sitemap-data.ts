@@ -19,7 +19,7 @@ async function maxAt(sql: string): Promise<Date | null> {
 /** /schedule の lastmod：公開店舗の確定出勤のうち最新の作成/承認時刻 */
 export function scheduleLastModified(): Promise<Date | null> {
   return maxAt(
-    `SELECT max(greatest(sh.created_at, sh.host_approved_at, sh.home_approved_at)) AS at
+    `SELECT max(greatest(sh.created_at, sh.host_approved_at)) AS at
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id
       WHERE sh.status = 'confirmed' AND ${publicShopSql("s")}`,
   );
@@ -65,7 +65,7 @@ export async function castLastModified(): Promise<Map<string, Date>> {
             greatest(
               (SELECT max(cs.reviewed_at) FROM content_submissions cs
                 WHERE cs.cast_id = c.id AND cs.status = 'approved'),
-              (SELECT max(greatest(sh.created_at, sh.host_approved_at, sh.home_approved_at))
+              (SELECT max(greatest(sh.created_at, sh.host_approved_at))
                  FROM shifts sh WHERE sh.cast_id = c.id AND sh.status = 'confirmed')
             ) AS at
        FROM casts c JOIN shops s ON s.id = c.home_shop_id

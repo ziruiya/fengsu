@@ -10,7 +10,7 @@ import { businessDateOf, displayHourLabel, formatBusinessDateShort } from "@/lib
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { Avatar, Breadcrumbs, formatSizes, Loading, OuenBadge, ShopTabs } from "@/components/guest/ui";
+import { Avatar, Breadcrumbs, formatSizes, Loading, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { homeNavLabel } from "@/server/site-shop";
 
@@ -89,7 +89,6 @@ async function Available({ params, searchParams }: Props) {
                       {c.stageName}
                     </Link>
                     <span className="text-xs text-muted">({c.age})</span>
-                    {shop.showOuenBadge && c.ouenHere && <OuenBadge locale={locale} />}
                   </p>
                   <p className="text-xs text-muted tabular-nums">{formatSizes(c.heightCm, c.extras)}</p>
                   {c.fromYen !== null && (

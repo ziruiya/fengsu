@@ -148,7 +148,6 @@ function LandingShopSection({
                 card={c}
                 shopName={shop.name}
                 cutoffHour={shop.dayCutoffHour}
-                showOuenBadge={shop.showOuenBadge}
                 locale={locale}
               />
             ))}

@@ -80,31 +80,15 @@ d("预约内核", () => {
     return q.id;
   }
 
-  /** 已生效的班次（勤務店店长确认；応援另需所属店店长确认） */
+  /** 已生效的班次（本店店长确认） */
   const addShiftAt = (shop: string, cast: string, from: Date, to: Date) =>
     sql(
-      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at,
-                           home_approved_by, home_approved_at)
-       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now(), $6, CASE WHEN $6::uuid IS NULL THEN NULL ELSE now() END)`,
-      [s.shopIds[shop], castId(cast), from, to, manager(shop), s.homeShopOf[cast] === shop ? null : manager(s.homeShopOf[cast])],
+      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at)
+       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now())`,
+      [s.shopIds[shop], castId(cast), from, to, manager(shop)],
     );
   const addShift = (shop: string, cast: string, date: string, from: string, to: string) =>
     addShiftAt(shop, cast, at(date, from), at(date, to));
-  /** 两店之间的移动缓冲临时改为 0（验证缓冲关掉时，预约的排他约束仍按人跨店兜底） */
-  async function withTravelBuffer<T>(a: string, b: string, minutes: number, fn: () => Promise<T>): Promise<T> {
-    const [x, y] = [s.shopIds[a], s.shopIds[b]].sort();
-    await sql(
-      `INSERT INTO shop_travel_buffers (corporation_id, shop_a_id, shop_b_id, minutes) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (shop_a_id, shop_b_id) DO UPDATE SET minutes = EXCLUDED.minutes`,
-      [s.corporationId, x, y, minutes],
-    );
-    try {
-      return await fn();
-    } finally {
-      await sql("DELETE FROM shop_travel_buffers WHERE shop_a_id = $1 AND shop_b_id = $2", [x, y]);
-    }
-  }
-
   const hold = (shop: string, cast: string, date: string, from: string, to: string, extra: Partial<k.HoldInput> = {}) =>
     tx(guest, async (c) =>
       k.createHold(c, {
@@ -243,33 +227,7 @@ d("预约内核", () => {
   });
 
   // ───────────── ② 同人跨时段/跨店不重叠，三店隔离 ─────────────
-  describe("② 跨店不重叠与店铺隔离", () => {
-    it("移动缓冲设为 0 时：小牧 16:00–17:00 后，名古屋 17:00 开始（前后缓冲重叠）仍被拒，17:30 可约", async () => {
-      const date = nextDate();
-      await withTravelBuffer("komaki", "nagoya", 0, async () => {
-        await addShift("komaki", "aoi", date, "12:00", "17:00");
-        await addShift("nagoya", "aoi", date, "17:00", "22:00");
-      });
-      await hold("komaki", "aoi", date, "16:00", "17:00");
-      await expect(hold("nagoya", "aoi", date, "17:00", "18:00")).rejects.toMatchObject({ code: "slot_taken" });
-      await hold("nagoya", "aoi", date, "17:30", "18:30");
-      const rows = await occupying("aoi");
-      expect(new Set(rows.map((r) => r.shop_id))).toEqual(new Set([s.shopIds.komaki, s.shopIds.nagoya]));
-    });
-
-    it("两店并发抢同一个人的相邻时段 → 只成一单", async () => {
-      const date = nextDate();
-      await withTravelBuffer("komaki", "nagoya", 0, async () => {
-        await addShift("komaki", "aoi", date, "12:00", "17:00");
-        await addShift("nagoya", "aoi", date, "17:00", "22:00");
-      });
-      const results = await Promise.allSettled([
-        phoneOrder("komaki", "aoi", date, "16:00", "17:00"),
-        hold("nagoya", "aoi", date, "17:00", "18:00"),
-      ]);
-      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    });
-
+  describe("② 店铺隔离", () => {
     it("不同女孩同一时段互不影响；同一女孩不同时段可各约一单", async () => {
       const date = nextDate();
       await addShift("komaki", "mio", date, "12:00", "20:00");

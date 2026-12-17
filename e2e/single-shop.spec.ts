@@ -63,7 +63,7 @@ test.describe("単店モード（komaki）", () => {
     await page.goto("/girls");
     await enterSite(page);
     await expect(page.locator("main")).toContainText(/次回 \d{1,2}:\d{2}〜|ご案内中|受付終了|次回出勤|出勤予定なし|お電話でお問い合わせ/);
-    await page.goto(`/schedule?d=${state().ouenDay}`);
+    await page.goto(`/schedule?d=${state().seedDay}`);
     const grid = page.locator("[data-timetable=shop]").first();
     await expect(grid.locator("li[data-mark]").first()).toBeVisible();
     await expect(page.locator("main")).toContainText("◎ 4名以上");

@@ -49,8 +49,6 @@ const CHECKS: Record<string, string> = {
   casts_hip_cm_check: "size",
   casts_cup_check: "cup",
   shop_stations_walk_minutes_check: "walk",
-  shop_travel_buffers_minutes_check: "buffer",
-  corporations_cross_shop_travel_buffer_minutes_check: "buffer",
   cast_contract_rules_rate_bp_check: "rate",
 };
 

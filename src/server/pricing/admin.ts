@@ -468,12 +468,12 @@ export async function withdrawBook(client: Queryable, actorId: string, shopId: s
 
 // ───────────────────────── 预览（与客人端同一引擎） ─────────────────────────
 
-export type PreviewCast = { castId: string; stageName: string; isOuen: boolean };
+export type PreviewCast = { castId: string; stageName: string };
 
-/** 预览候选：本店所属女孩 + 今后 30 天在本店有班次的応援女孩（只取艺名，不含其他店明细）。 */
+/** 预览候选：本店所属女孩 + 今后 30 天在本店有班次的女孩（只取艺名）。 */
 export async function listPreviewCasts(db: Queryable, shopId: string, now: Date): Promise<PreviewCast[]> {
-  const { rows } = await db.query<{ id: string; stage_name: string; is_ouen: boolean }>(
-    `SELECT c.id, c.stage_name, (c.home_shop_id <> $1) AS is_ouen
+  const { rows } = await db.query<{ id: string; stage_name: string }>(
+    `SELECT c.id, c.stage_name
        FROM casts c
       WHERE c.status = 'active'
         AND (c.home_shop_id = $1 OR EXISTS (
@@ -482,7 +482,7 @@ export async function listPreviewCasts(db: Queryable, shopId: string, now: Date)
       ORDER BY (c.home_shop_id <> $1), c.sort, c.stage_name`,
     [shopId, now],
   );
-  return rows.map((r) => ({ castId: r.id, stageName: r.stage_name, isOuen: r.is_ouen }));
+  return rows.map((r) => ({ castId: r.id, stageName: r.stage_name }));
 }
 
 /** 用某个版本（草稿或已发布）算女孩料金表——与女孩页 getCastPriceTable 是同一个 toCastPriceTable。 */
@@ -507,7 +507,6 @@ export type CastFeeRow = {
   homeShopId: string;
   homeShopName: string;
   corporationId: string;
-  isOuen: boolean;
   current: { amountYen: number; effectiveFrom: Date } | null;
   scheduled: { amountYen: number; effectiveFrom: Date }[];
 };
@@ -536,7 +535,6 @@ export async function listCastFees(db: Queryable, shopId: string, now: Date): Pr
       homeShopId: i.home_shop_id,
       homeShopName: i.home_shop_name,
       corporationId: i.corporation_id,
-      isOuen: c.isOuen,
       current: cur ? { amountYen: cur.amount_yen, effectiveFrom: cur.effective_from } : null,
       scheduled: mine
         .filter((f) => f.effective_from.getTime() > now.getTime())

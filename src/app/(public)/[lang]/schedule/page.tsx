@@ -96,7 +96,6 @@ async function Schedule({ params, searchParams }: Pick<Props, "params" | "search
           <WeekBoard
             dates={board.dates}
             casts={board.casts}
-            showOuenBadge={shop.showOuenBadge}
             castHref={(c) => localizedPath(`/girl/${c.castId}`, locale)}
             locale={locale}
           />

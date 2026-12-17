@@ -11,7 +11,6 @@ import {
   deleteArea,
   getShopMaster,
   linkStation,
-  setTravelBuffer,
   unlinkStation,
   updateArea,
   updateBookingSettings,
@@ -26,7 +25,6 @@ import {
   listShopCasts,
   saveCastPrices,
   saveCastPlayItems,
-  transferCast,
   updateCastProfile,
   type CastProfile,
 } from "@/server/admin/master-casts";
@@ -48,7 +46,7 @@ import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
  * 管理端主数据录入（店铺・エリア/駅・女孩档案/合同・员工账号）：权限范围、校验、中文栏空→NULL 由画面保证，
- * 这里验服务端的权限、法人/店铺隔离、错误码、审计与触发器联动（所属店履历、会话失效）。
+ * 这里验服务端的权限、法人/店铺隔离、错误码、审计与触发器联动（会话失效）。
  */
 const d = TEST_DATABASE_URL ? describe : describe.skip;
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
@@ -300,23 +298,12 @@ d("管理端・主数据录入", () => {
     expect(await code(createStation(u.hq, input))).toBe("ok");
   });
 
-  it("新开店铺与店间缓冲：本部才行；新店自动有予約運用设定", async () => {
+  it("新开店铺：本部才行；新店自动有予約運用设定", async () => {
     const p = { ...(await profileOf("gifu")), name: "テスト新店（架空）", name_zh: null };
     const slugs = { slug: "test-new", area_slug: null, genre_slug: null };
     expect(await code(createShop(u["gifu.manager"], p, slugs))).toBe("forbidden");
     const id = await createShop(u.hq, { ...p, is_public: false }, slugs);
     expect((await getShopMaster(u.hq, id))!.settings.hold_minutes).toBe(20);
-    expect(await code(setTravelBuffer(u["komaki.manager"], s.shopIds.komaki, id, 30))).toBe("forbidden");
-    await setTravelBuffer(u.hq, id, s.shopIds.komaki, 30);
-    const [a, b] = [id, s.shopIds.komaki].sort();
-    expect(
-      (await pool.query(`SELECT minutes FROM shop_travel_buffers WHERE shop_a_id = $1 AND shop_b_id = $2`, [a, b])).rows[0]
-        .minutes,
-    ).toBe(30);
-    await setTravelBuffer(u.hq, s.shopIds.komaki, id, null);
-    expect((await pool.query(`SELECT 1 FROM shop_travel_buffers WHERE shop_a_id = $1 AND shop_b_id = $2`, [a, b])).rowCount).toBe(
-      0,
-    );
   });
 
   const newCast = (stage: string): CastProfile => ({
@@ -368,18 +355,6 @@ d("管理端・主数据录入", () => {
     expect(await code(updateCastProfile(u.hq, b.cast_id, { ...cm.profile, status: "retired" }))).toBe(
       "invalid.retire_has_bookings",
     );
-  });
-
-  it("转所属店：只管一家的店长不行，本部可以；履历记操作者", async () => {
-    const id = await createCast(u.hq, s.shopIds.gifu, newCast("テストC"));
-    expect(await code(transferCast(u["gifu.manager"], id, s.shopIds.nagoya))).toBe("forbidden");
-    expect(await code(transferCast(u.hq, id, s.shopIds.gifu))).toBe("invalid.same_shop");
-    await transferCast(u.hq, id, s.shopIds.nagoya);
-    const h = (
-      await pool.query(`SELECT from_shop_id, to_shop_id, changed_by FROM cast_home_shop_history WHERE cast_id = $1`, [id])
-    ).rows;
-    expect(h).toEqual([{ from_shop_id: s.shopIds.gifu, to_shop_id: s.shopIds.nagoya, changed_by: u.hq.id }]);
-    expect(await getCastMaster(u["nagoya.manager"], s.shopIds.nagoya, id)).not.toBeNull();
   });
 
   it("合同：只追加、生效时刻不能是过去、至少一项；新版本可见", async () => {

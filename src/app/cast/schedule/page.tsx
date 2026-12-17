@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireCast } from "@/lib/auth/session";
-import { listMySchedule, listShopChoices, type MyShift } from "@/server/cast/portal";
+import { getHomeShop, listMySchedule, type MyShift } from "@/server/cast/portal";
 import { MAX_DAYS_AHEAD, SHIFT_STEP_MINUTES } from "@/server/cast/shift-input";
 import {
   addDays,
@@ -13,13 +13,7 @@ import {
   fromBusinessMinutes,
   MAX_BUSINESS_MINUTES,
 } from "@/lib/time/tokyo";
-import {
-  requestCancelAction,
-  requestShiftAction,
-  respondOuenAction,
-  resubmitShiftAction,
-  withdrawShiftAction,
-} from "../actions";
+import { requestCancelAction, requestShiftAction, resubmitShiftAction, withdrawShiftAction } from "../actions";
 import { Badge, CastFrame, pickResult } from "../ui";
 import type { Metadata } from "next";
 import { getLocale } from "@/i18n/server";
@@ -48,9 +42,9 @@ async function ScheduleContent({ searchParams }: { searchParams: PageProps<"/cas
   const today = businessDateOf(new Date());
   const from = clampWeekStart(typeof sp.from === "string" ? sp.from : today, today);
   const dates = Array.from({ length: DAYS }, (_, i) => addDays(from, i));
-  const [shifts, shops] = await Promise.all([
+  const [shifts, homeShop] = await Promise.all([
     listMySchedule(user.castId, fromBusinessMinutes(from, 0), fromBusinessMinutes(addDays(from, DAYS - 1), MAX_BUSINESS_MINUTES), locale),
-    listShopChoices(user, locale),
+    getHomeShop(user, locale),
   ]);
   const self = `/cast/schedule${from === today ? "" : `?from=${from}`}`;
   const byDate = new Map<string, MyShift[]>(dates.map((d) => [d, []]));
@@ -106,17 +100,12 @@ async function ScheduleContent({ searchParams }: { searchParams: PageProps<"/cas
         <p className="mb-3 text-xs text-gray-600">{t.schedule.requestHelp}</p>
         <form action={requestShiftAction} className="grid grid-cols-2 gap-2 text-sm">
           <input type="hidden" name="back" value={self} />
-          <label className="col-span-2">
-            <span className="block text-xs text-gray-600">{t.schedule.shop}</span>
-            <select name="shopId" required className="w-full rounded border px-2 py-1.5">
-              {shops.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                  {s.isHome ? t.schedule.homeSuffix : t.schedule.ouenSuffix} {t.schedule.hours(formatBusinessHours(s.openMinute, s.closeMinute))}
-                </option>
-              ))}
-            </select>
-          </label>
+          {homeShop && (
+            <p className="col-span-2 text-sm">
+              <span className="block text-xs text-gray-600">{t.schedule.shop}</span>
+              {homeShop.name} {t.schedule.hours(formatBusinessHours(homeShop.openMinute, homeShop.closeMinute))}
+            </p>
+          )}
           <label className="col-span-2">
             <span className="block text-xs text-gray-600">{t.schedule.date}</span>
             <select name="businessDate" required defaultValue={from === today ? addDays(today, 1) : from} className="w-full rounded border px-2 py-1.5">
@@ -178,20 +167,13 @@ function ShiftRow({ t, shift: s, date, back }: { t: CastMessages; shift: MyShift
       <div className="flex flex-wrap items-baseline justify-between gap-1">
         <span className="font-bold">
           {displayHourLabel(s.from, date)}〜{displayHourLabel(s.to, date)} {s.shopName}
-          {s.isOuen && <Badge tone="ouen">{t.badge.ouen}</Badge>}
         </span>
         <span>
           <StatusBadge t={t} shift={s} />
         </span>
       </div>
 
-      {s.status === "requested" && (
-        <p className="mt-1 text-xs text-gray-600">
-          {s.isOuen
-            ? t.schedule.approvalOuen(s.shopName, s.hostApproved, s.homeShopName, s.homeApproved)
-            : t.schedule.approvalSingle}
-        </p>
-      )}
+      {s.status === "requested" && <p className="mt-1 text-xs text-gray-600">{t.schedule.approvalSingle}</p>}
       {s.status === "rejected" && s.rejectedNote && <p className="mt-1 text-xs">{t.schedule.fromShop(s.rejectedNote)}</p>}
       {s.status === "frozen" && <p className="mt-1 text-xs text-amber-800">{t.schedule.frozenHelp}</p>}
       {s.status === "confirmed" && s.booked.length > 0 && (
@@ -199,17 +181,6 @@ function ShiftRow({ t, shift: s, date, back }: { t: CastMessages; shift: MyShift
           {t.schedule.booked(s.booked.map((b) => `${displayHourLabel(b.from, date)}〜${displayHourLabel(b.to, date)}`).join(", "))}
         </p>
       )}
-      {s.isOuen && s.castResponse && !muted && (
-        <p className="mt-1 text-xs">
-          {t.schedule.yourResponse}
-          {s.castResponse === "pending"
-            ? t.schedule.responsePending
-            : s.castResponse === "acknowledged"
-              ? t.schedule.responseAck
-              : t.schedule.responseObjected(s.castResponseNote ?? "")}
-        </p>
-      )}
-
       <div className="mt-2 flex flex-wrap gap-2 text-xs">
         {(s.status === "requested" || s.status === "frozen") && (
           <form action={withdrawShiftAction}>
@@ -227,28 +198,6 @@ function ShiftRow({ t, shift: s, date, back }: { t: CastMessages; shift: MyShift
             </button>
           </form>
         )}
-        {s.isOuen && s.castResponse === "pending" && (s.status === "requested" || s.status === "confirmed") && (
-          <form action={respondOuenAction}>
-            {hidden}
-            <input type="hidden" name="response" value="acknowledged" />
-            <button type="submit" className="rounded bg-sky-700 px-2 py-1 text-white">
-              {t.schedule.ackOuen}
-            </button>
-          </form>
-        )}
-        {s.isOuen && s.castResponse !== "objected" && (s.status === "requested" || s.status === "confirmed") && (
-          <details className="w-full">
-            <summary className="cursor-pointer text-red-700 underline">{t.schedule.objectOuen}</summary>
-            <form action={respondOuenAction} className="mt-1 space-y-1">
-              {hidden}
-              <input type="hidden" name="response" value="objected" />
-              <textarea name="note" required maxLength={500} rows={2} placeholder={t.schedule.objectionPlaceholder} className="w-full rounded border p-2" />
-              <button type="submit" className="rounded border border-red-500 px-2 py-1 text-red-700">
-                {t.schedule.sendObjection}
-              </button>
-            </form>
-          </details>
-        )}
         {s.status === "confirmed" && !s.cancelPending && (
           <details className="w-full">
             <summary className="cursor-pointer underline">{t.schedule.cancelSummary}</summary>
@@ -259,7 +208,7 @@ function ShiftRow({ t, shift: s, date, back }: { t: CastMessages; shift: MyShift
                 {t.schedule.cancelSubmit}
               </button>
               <p className="text-gray-500">
-                {s.isOuen ? t.schedule.cancelOuenHelp : t.schedule.cancelHelp}
+                {t.schedule.cancelHelp}
                 {t.schedule.cancelMoreHelp}
               </p>
             </form>

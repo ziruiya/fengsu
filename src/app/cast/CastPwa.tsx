@@ -7,12 +7,12 @@ import type { CastMessages } from "@/i18n/messages/cast";
 /**
  * 女孩端 PWA 的客户端部分：注册 Service Worker、离线提示、安装入口、应用内提醒。
  * 提醒不接推送服务：页面（或已安装的应用）打开期间每分钟轮询 /cast/alerts，
- * 与本机记住的 id 集合比较，新出现的任务 / 待回答的応援就显示提示（允许通知时再弹系统通知）。
+ * 与本机记住的 id 集合比较，新出现的任务就显示提示（允许通知时再弹系统通知）。
  * 本机只记 id，不记任何客人信息；退出登录后由登录页清除（ClearCastData）。
  */
 
-type AlertState = { tasks: { bookingId: string; startsAt: string }[]; ouenPending: { shiftId: string; from: string }[] };
-type Seen = { tasks: string[]; ouen: string[] };
+type AlertState = { tasks: { bookingId: string; startsAt: string }[] };
+type Seen = { tasks: string[] };
 type Toast = { key: string; text: string };
 
 const POLL_MS = 60_000;
@@ -95,17 +95,12 @@ export function CastPwa({ castId, lang, t }: { castId: string; lang: string; t: 
       const seen: Seen | null = raw ? JSON.parse(raw) : null;
       const fresh: Toast[] = [];
       if (seen) {
-        for (const x of state.ouenPending)
-          if (!seen.ouen.includes(x.shiftId)) fresh.push({ key: `ouen-${x.shiftId}`, text: t.newOuen.replace("{when}", whenText(x.from, lang)) });
         for (const x of state.tasks)
           if (!seen.tasks.includes(x.bookingId))
             fresh.push({ key: `task-${x.bookingId}`, text: t.newTask.replace("{when}", whenText(x.startsAt, lang)) });
       }
       // 第一次（或清除后）只记住现状，不提醒
-      localStorage.setItem(key, JSON.stringify({ tasks: state.tasks.map((x) => x.bookingId), ouen: state.ouenPending.map((x) => x.shiftId) }));
-      const badge = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
-      if (state.ouenPending.length > 0) badge.setAppBadge?.(state.ouenPending.length).catch(() => {});
-      else badge.clearAppBadge?.().catch(() => {});
+      localStorage.setItem(key, JSON.stringify({ tasks: state.tasks.map((x) => x.bookingId) }));
       if (fresh.length > 0) await notify(fresh);
     }
     poll();
@@ -117,7 +112,7 @@ export function CastPwa({ castId, lang, t }: { castId: string; lang: string; t: 
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [castId, lang, notify, t.newOuen, t.newTask]);
+  }, [castId, lang, notify, t.newTask]);
 
   const askNotify = async () => {
     if (!("Notification" in window)) return;

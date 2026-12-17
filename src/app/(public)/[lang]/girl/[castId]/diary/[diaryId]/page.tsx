@@ -42,7 +42,7 @@ async function DiaryContent({ params }: Pick<Props, "params">) {
   if (!diary) notFound();
   const locale = await localeOf(params);
   const t = diaryMessages[locale];
-  // 一店一站：所属店不是本站店铺（応援来的女孩）时显示本站店铺，不暴露其他分店
+  // 一店一站：所属店不是本站店铺时显示本站店铺，不暴露其他分店
   const site = siteShopSlug();
   const [homeShop] = site
     ? await query<{ slug: string; name: string }>(

@@ -28,7 +28,7 @@ const s = (f: FormData, k: string) => {
 };
 
 /**
- * 出勤管理画面的操作。每个动作重新鉴权，范围判断与双店长确认都在 src/server/admin/shifts.ts 与数据库里。
+ * 出勤管理画面的操作。每个动作重新鉴权，范围判断与店长确认都在 src/server/admin/shifts.ts 与数据库里。
  * 结果码回跳到出勤画面（保持当前查看的週）。
  */
 async function run(
@@ -74,15 +74,10 @@ function businessInstant(date: string, label: string): Date {
 export async function proxyShiftAction(f: FormData) {
   await run(
     f,
-    (r) => {
-      const x = r as { status: string; isOuen: boolean };
-      if (x.status === "confirmed") return "shift_entered_confirmed";
-      return x.isOuen ? "ouen_requested" : "shift_entered";
-    },
+    (r) => ((r as { status: string }).status === "confirmed" ? "shift_entered_confirmed" : "shift_entered"),
     (u, sc) =>
       enterProxyShift(u, sc, {
         castId: s(f, "castId"),
-        workingShopId: s(f, "workingShopId") || sc.id,
         from: businessInstant(s(f, "date"), s(f, "from")),
         to: businessInstant(s(f, "date"), s(f, "to")),
         reason: s(f, "reason"),
@@ -94,7 +89,7 @@ export async function proxyShiftAction(f: FormData) {
 export async function approveShiftAction(f: FormData) {
   await run(
     f,
-    (r) => (r === "confirmed" ? "shift_approved" : "shift_approved_partial"),
+    () => "shift_approved",
     (u, sc) => approveShiftAt(u, sc, s(f, "shiftId")),
   );
 }
@@ -115,7 +110,7 @@ export async function decideCancelAction(f: FormData) {
   const approve = s(f, "decision") === "approve";
   await run(
     f,
-    (r) => (r === "approved" ? "shift_cancelled" : r === "rejected" ? "cancel_rejected" : "shift_approved_partial"),
+    (r) => (r === "approved" ? "shift_cancelled" : r === "rejected" ? "cancel_rejected" : "cancel_requested"),
     (u, sc) => decideCancelAt(u, sc, s(f, "requestId"), approve, s(f, "note") || null),
   );
 }

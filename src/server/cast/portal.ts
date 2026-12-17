@@ -3,14 +3,7 @@ import { query } from "../db";
 import type { SessionUser } from "../authz";
 import type { LineKind } from "../pricing/engine";
 import type { BookingStatus } from "../booking/kernel";
-import {
-  call,
-  requestShift,
-  requestShiftCancel,
-  respondToOuenShift,
-  resubmitFrozenShift,
-  withdrawShiftRequest,
-} from "../dispatch/shifts";
+import { call, requestShift, requestShiftCancel, resubmitFrozenShift, withdrawShiftRequest } from "../shifts";
 import { businessDateOf } from "@/lib/time/tokyo";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { parseShiftInput, type ShiftInputError } from "./shift-input";
@@ -18,7 +11,7 @@ import { parseShiftInput, type ShiftInputError } from "./shift-input";
 /**
  * 女孩端（计划书 §5.3）的数据访问。所有函数只对「本人」生效：
  *   - 读：按 viewer.castId 取数，不接受外部传入的女孩 id。
- *   - 写：先确认对象（班次/订单）属于本人，再调 dispatch / 0008 的数据库函数；不变量仍由数据库保证。
+ *   - 写：先确认对象（班次/订单）属于本人，再调 shifts / 0008 的数据库函数；不变量仍由数据库保证。
  * 女孩看不到客人电话、姓名、备注与客人历史（§4）；任务只给时间、店、コース・指名・オプション名、状态。
  */
 
@@ -31,7 +24,7 @@ export const CAST_ERRORS = {
   FS103: "already_declined",
   FS104: "bad_resume_time",
 } as const;
-export type CastErrorCode = (typeof CAST_ERRORS)[keyof typeof CAST_ERRORS] | "not_own_shift" | ShiftInputError | "unknown_shop" | "objection_needs_note";
+export type CastErrorCode = (typeof CAST_ERRORS)[keyof typeof CAST_ERRORS] | "not_own_shift" | ShiftInputError | "unknown_shop";
 
 export class CastPortalError extends Error {
   constructor(readonly code: CastErrorCode) {
@@ -78,49 +71,38 @@ export type MyShift = {
   shiftId: string;
   shopId: string;
   shopName: string;
-  homeShopName: string;
   dayCutoffHour: number;
   from: Date;
   to: Date;
   status: "requested" | "confirmed" | "rejected" | "cancelled" | "frozen";
-  isOuen: boolean;
-  /** 尚未生效时各侧审批进度（応援需两侧） */
   hostApproved: boolean;
-  homeApproved: boolean;
   rejectedNote: string | null;
-  castResponse: "pending" | "acknowledged" | "objected" | null;
-  castResponseNote: string | null;
   /** 进行中的取消申请 */
   cancelPending: boolean;
   /** 该班次内本店已占用的时间段（只给时刻，不给任何订单内容） */
   booked: { from: Date; to: Date }[];
 };
 
-/** 本人在区间内的全部班次（跨店，含申请中/驳回/冻结/已取消），按开始时刻排序。 */
+/** 本人在区间内的全部班次（含申请中/驳回/冻结/已取消），按开始时刻排序。 */
 export async function listMySchedule(castId: string, from: Date, to: Date, locale: Locale = DEFAULT_LOCALE): Promise<MyShift[]> {
   const rows = await query<{
     id: string;
     shop_id: string;
     shop_name: string;
-    home_shop_name: string;
     day_cutoff_hour: number;
     starts_at: Date;
     ends_at: Date;
     status: MyShift["status"];
-    is_ouen: boolean;
     host_approved: boolean;
-    home_approved: boolean;
     rejected_note: string | null;
-    cast_response: MyShift["castResponse"];
-    cast_response_note: string | null;
     cancel_pending: boolean;
     booked: { from: string; to: string }[];
   }>(
-    `SELECT sh.id, sh.shop_id, fs_l10n(s.name, s.name_zh, $4) AS shop_name, fs_l10n(hs.name, hs.name_zh, $4) AS home_shop_name,
+    `SELECT sh.id, sh.shop_id, fs_l10n(s.name, s.name_zh, $4) AS shop_name,
             s.day_cutoff_hour,
-            lower(sh.period) AS starts_at, upper(sh.period) AS ends_at, sh.status, sh.is_ouen,
-            sh.host_approved_at IS NOT NULL AS host_approved, sh.home_approved_at IS NOT NULL AS home_approved,
-            sh.rejected_note, sh.cast_response, sh.cast_response_note,
+            lower(sh.period) AS starts_at, upper(sh.period) AS ends_at, sh.status,
+            sh.host_approved_at IS NOT NULL AS host_approved,
+            sh.rejected_note,
             EXISTS (SELECT 1 FROM shift_cancel_requests r WHERE r.shift_id = sh.id AND r.status = 'pending') AS cancel_pending,
             coalesce((SELECT jsonb_agg(jsonb_build_object('from', b.starts_at, 'to', b.ends_at) ORDER BY b.starts_at)
                         FROM bookings b
@@ -128,7 +110,6 @@ export async function listMySchedule(castId: string, from: Date, to: Date, local
                          AND tstzrange(b.starts_at, b.ends_at, '[)') && sh.period), '[]'::jsonb) AS booked
        FROM shifts sh
        JOIN shops s ON s.id = sh.shop_id
-       JOIN shops hs ON hs.id = sh.home_shop_id
       WHERE sh.cast_id = $1 AND sh.period && tstzrange($2, $3, '[)')
       ORDER BY lower(sh.period), sh.created_at`,
     [castId, from, to, locale],
@@ -137,58 +118,46 @@ export async function listMySchedule(castId: string, from: Date, to: Date, local
     shiftId: r.id,
     shopId: r.shop_id,
     shopName: r.shop_name,
-    homeShopName: r.home_shop_name,
     dayCutoffHour: r.day_cutoff_hour,
     from: r.starts_at,
     to: r.ends_at,
     status: r.status,
-    isOuen: r.is_ouen,
     hostApproved: r.host_approved,
-    homeApproved: r.home_approved,
     rejectedNote: r.rejected_note,
-    castResponse: r.cast_response,
-    castResponseNote: r.cast_response_note,
     cancelPending: r.cancel_pending,
     booked: r.booked.map((b) => ({ from: new Date(b.from), to: new Date(b.to) })),
   }));
 }
 
-export type ShopChoice = { id: string; name: string; openMinute: number; closeMinute: number; dayCutoffHour: number; isHome: boolean };
+export type HomeShop = { id: string; name: string; openMinute: number; closeMinute: number; dayCutoffHour: number };
 
-/** 可申请出勤的店：本法人全部店（所属店以外＝応援申请，需两店店长确认）。所属店排第一。 */
-export async function listShopChoices(viewer: CastViewer, locale: Locale = DEFAULT_LOCALE): Promise<ShopChoice[]> {
-  const rows = await query<{
+/** 本人的所属店（单店化：出勤申请只对本店）。 */
+export async function getHomeShop(viewer: CastViewer, locale: Locale = DEFAULT_LOCALE): Promise<HomeShop | null> {
+  const [row] = await query<{
     id: string;
     name: string;
     open_minute: number;
     close_minute: number;
     day_cutoff_hour: number;
-    is_home: boolean;
   }>(
-    `SELECT s.id, fs_l10n(s.name, s.name_zh, $3) AS name, s.open_minute, s.close_minute, s.day_cutoff_hour, s.id = c.home_shop_id AS is_home
-       FROM casts c JOIN shops s ON s.corporation_id = c.corporation_id
-      WHERE c.id = $1 AND c.corporation_id = $2
-      ORDER BY (s.id = c.home_shop_id) DESC, s.slug`,
+    `SELECT s.id, fs_l10n(s.name, s.name_zh, $3) AS name, s.open_minute, s.close_minute, s.day_cutoff_hour
+       FROM casts c JOIN shops s ON s.id = c.home_shop_id
+      WHERE c.id = $1 AND c.corporation_id = $2`,
     [viewer.castId, viewer.corporationId, locale],
   );
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    openMinute: r.open_minute,
-    closeMinute: r.close_minute,
-    dayCutoffHour: r.day_cutoff_hour,
-    isHome: r.is_home,
-  }));
+  return row
+    ? { id: row.id, name: row.name, openMinute: row.open_minute, closeMinute: row.close_minute, dayCutoffHour: row.day_cutoff_hour }
+    : null;
 }
 
 /** 本人提交出勤申请（申请中；店长确认后才在客人端显示）。 */
 export async function requestMyShift(
   c: PoolClient,
   viewer: CastViewer,
-  input: { shopId: string; businessDate: string; start: string; end: string },
+  input: { businessDate: string; start: string; end: string },
   now = new Date(),
-): Promise<{ shiftId: string; isOuen: boolean }> {
-  const shop = (await listShopChoices(viewer)).find((s) => s.id === input.shopId);
+): Promise<{ shiftId: string }> {
+  const shop = await getHomeShop(viewer);
   if (!shop) throw new CastPortalError("unknown_shop");
   const parsed = parseShiftInput(input, shop, now, businessDateOf(now, shop.dayCutoffHour));
   if (!parsed.ok) throw new CastPortalError(parsed.error);
@@ -220,22 +189,10 @@ export async function resubmitMyShift(c: PoolClient, viewer: CastViewer, shiftId
   await resubmitFrozenShift(c, shiftId);
 }
 
-/** 申请取消已生效的班次（走店长审批链；応援需两店）。 */
+/** 申请取消已生效的班次（走店长审批链）。 */
 export async function requestMyShiftCancel(c: PoolClient, viewer: CastViewer, shiftId: string, reason: string) {
   await lockOwnShift(c, viewer, shiftId);
   return requestShiftCancel(c, shiftId, viewer.id, reason);
-}
-
-/** 対応援班次确认 / 提出异议。 */
-export async function respondMyOuen(
-  c: PoolClient,
-  viewer: CastViewer,
-  shiftId: string,
-  response: "acknowledged" | "objected",
-  note: string | null,
-) {
-  await lockOwnShift(c, viewer, shiftId);
-  await respondToOuenShift(c, shiftId, viewer.castId, response, note);
 }
 
 // ───────────────────────── 当班任务 ─────────────────────────
@@ -247,7 +204,6 @@ export type MyTask = {
   bookingId: string;
   bookingNo: number;
   shopName: string;
-  isOuen: boolean;
   status: (typeof TASK_STATUSES)[number];
   startsAt: Date;
   endsAt: Date;
@@ -257,13 +213,12 @@ export type MyTask = {
   declined: { reasonKind: "safety" | "health" | "other"; at: Date } | null;
 };
 
-/** 本人某营业日的任务（跨店；每店按自己的切换时刻划营业日）。 */
+/** 本人某营业日的任务（按本店切换时刻划营业日）。 */
 export async function listMyTasks(castId: string, businessDate: string, locale: Locale = DEFAULT_LOCALE): Promise<MyTask[]> {
   const rows = await query<{
     id: string;
     booking_no: string;
     shop_name: string;
-    is_ouen: boolean;
     status: MyTask["status"];
     starts_at: Date;
     ends_at: Date;
@@ -272,7 +227,7 @@ export async function listMyTasks(castId: string, businessDate: string, locale: 
     decline_kind: "safety" | "health" | "other" | null;
     declined_at: Date | null;
   }>(
-    `SELECT b.id, b.booking_no, fs_l10n(s.name, s.name_zh, $4) AS shop_name, b.is_ouen, b.status, b.starts_at, b.ends_at,
+    `SELECT b.id, b.booking_no, fs_l10n(s.name, s.name_zh, $4) AS shop_name, b.status, b.starts_at, b.ends_at,
             fs_l10n(a.name, a.name_zh, $4) AS area_name,
             (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', l->>'kind', 'label', fs_l10n(l->>'label', l->>'labelZh', $4))), '[]'::jsonb)
                FROM jsonb_array_elements(q.lines) l
@@ -293,7 +248,6 @@ export async function listMyTasks(castId: string, businessDate: string, locale: 
     bookingId: r.id,
     bookingNo: Number(r.booking_no),
     shopName: r.shop_name,
-    isOuen: r.is_ouen,
     status: r.status,
     startsAt: r.starts_at,
     endsAt: r.ends_at,
@@ -350,8 +304,8 @@ export async function listMyNotices(castId: string, since: Date, locale: Locale 
     `SELECT x.at, fs_l10n(s.name, s.name_zh, $4) AS shop_name, lower(sh.period) AS starts_at, x.event
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id
        CROSS JOIN LATERAL (
-         SELECT greatest(sh.host_approved_at, sh.home_approved_at) AS at, 'confirmed' AS event
-          WHERE sh.status = 'confirmed' AND greatest(sh.host_approved_at, sh.home_approved_at) > sh.created_at
+         SELECT sh.host_approved_at AS at, 'confirmed' AS event
+          WHERE sh.status = 'confirmed' AND sh.host_approved_at > sh.created_at
          UNION ALL SELECT sh.rejected_at, 'rejected' WHERE sh.status = 'rejected'
          UNION ALL SELECT r.host_approved_at, 'cancelled' FROM shift_cancel_requests r
                     WHERE r.shift_id = sh.id AND r.status = 'approved'
@@ -435,31 +389,17 @@ export async function getMyProfile(castId: string): Promise<MyProfile | null> {
 export type MyAlertState = {
   /** 今后 14 天内已确定的任务（只有 id 与时刻，无客人信息） */
   tasks: { bookingId: string; startsAt: Date }[];
-  /** 等待本人回答的応援班次 */
-  ouenPending: { shiftId: string; from: Date }[];
 };
 
 /** 提醒用的最小数据：客户端拿 id 集合与上次比较，新出现的就提醒。 */
 export async function getMyAlertState(castId: string, now = new Date()): Promise<MyAlertState> {
-  const [tasks, ouen] = await Promise.all([
-    query<{ id: string; starts_at: Date }>(
-      `SELECT b.id, b.starts_at FROM bookings b
-        WHERE b.cast_id = $1 AND b.status = ANY($2::booking_status[])
-          AND b.ends_at > $3 AND b.starts_at < $3 + interval '14 days'
-          AND NOT EXISTS (SELECT 1 FROM cast_task_declines d WHERE d.booking_id = b.id)
-        ORDER BY b.starts_at LIMIT 100`,
-      [castId, ["confirmed", "dispatched"], now],
-    ),
-    query<{ id: string; starts_at: Date }>(
-      `SELECT sh.id, lower(sh.period) AS starts_at FROM shifts sh
-        WHERE sh.cast_id = $1 AND sh.cast_response = 'pending' AND sh.status IN ('requested', 'confirmed')
-          AND upper(sh.period) > $2
-        ORDER BY lower(sh.period) LIMIT 50`,
-      [castId, now],
-    ),
-  ]);
-  return {
-    tasks: tasks.map((r) => ({ bookingId: r.id, startsAt: r.starts_at })),
-    ouenPending: ouen.map((r) => ({ shiftId: r.id, from: r.starts_at })),
-  };
+  const tasks = await query<{ id: string; starts_at: Date }>(
+    `SELECT b.id, b.starts_at FROM bookings b
+      WHERE b.cast_id = $1 AND b.status = ANY($2::booking_status[])
+        AND b.ends_at > $3 AND b.starts_at < $3 + interval '14 days'
+        AND NOT EXISTS (SELECT 1 FROM cast_task_declines d WHERE d.booking_id = b.id)
+      ORDER BY b.starts_at LIMIT 100`,
+    [castId, ["confirmed", "dispatched"], now],
+  );
+  return { tasks: tasks.map((r) => ({ bookingId: r.id, startsAt: r.starts_at })) };
 }

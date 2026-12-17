@@ -18,7 +18,6 @@ const profile: PublicCastProfile = {
       businessDate: "2026-12-13",
       from: new Date("2026-12-13T03:00:00Z"),
       to: new Date("2026-12-13T09:00:00Z"),
-      isOuen: false,
     },
     {
       shopId: "aaaaaaaa-0000-0000-0000-000000000002",
@@ -28,7 +27,6 @@ const profile: PublicCastProfile = {
       businessDate: "2026-12-14",
       from: new Date("2026-12-14T09:00:00Z"),
       to: new Date("2026-12-14T15:00:00Z"),
-      isOuen: true,
     },
   ],
 };

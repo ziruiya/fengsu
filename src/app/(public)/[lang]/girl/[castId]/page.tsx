@@ -24,7 +24,7 @@ import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { CastPriceTable } from "@/components/PriceTable";
-import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, JsonLd, Loading, OuenBadge, RelatedLinks } from "@/components/guest/ui";
+import { Avatar, Breadcrumbs, CastActionBar, DateTabs, formatSizes, JsonLd, Loading, RelatedLinks } from "@/components/guest/ui";
 import { CastTimetable } from "@/components/guest/Timetable";
 import { CastGallery } from "@/components/guest/girl/CastGallery";
 import { getCurrentMember } from "@/lib/auth/member-session";
@@ -249,11 +249,6 @@ async function GirlContent({ params, searchParams }: Props) {
                         <Link href={href("/")} className="g-link">
                           {s.shopName}
                         </Link>
-                        {s.isOuen && (
-                          <span className="ml-1">
-                            <OuenBadge locale={locale} />
-                          </span>
-                        )}
                       </span>
                     ))}
                   </span>

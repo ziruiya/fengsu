@@ -67,7 +67,7 @@ test.describe("§11 一期验收", () => {
     expect(n).toBe(1);
   });
 
-  test("② 同一人跨店不重叠：小牧已约的时段，名古屋不能再约她", async ({ browser }) => {
+  test("② 同一人不重叠：小牧已约的时段不能再约她，别店也约不到她", async ({ browser }) => {
     const komaki = await loginAs(browser, "komaki.staff");
     const a = await phoneOrder(komaki, "komaki", "aoi", "15:30", 60);
     expect(a.ok, a.message).toBe(true);

@@ -127,23 +127,22 @@ d("日記の投稿・審査・掲載", () => {
     expect((await listSitemapDiaries()).map((entry) => entry.id)).not.toContain(id);
   });
 
-  it("所属店と応援店で同じ日記を出し、個人ページには一度だけ出す", async () => {
+  it("所属店の出勤表から日記を出し、個人ページには一度だけ出す", async () => {
     const { submissionId: id } = await submitDiary(owner, input);
     const { submissionId: newerId } = await submitDiary(owner, { ...input, title: "新しいテスト日記" });
     await approveSubmission(reviewer, id);
     await approveSubmission(reviewer, newerId);
-    const [home, host] = await Promise.all(["komaki", "nagoya"].map(async (slug) => {
+    const [home, other] = await Promise.all(["komaki", "nagoya"].map(async (slug) => {
       const [shop] = await query<{ id: string; day_cutoff_hour: number }>(
         "SELECT id, day_cutoff_hour FROM shops WHERE id = $1", [seed.shopIds[slug]],
       );
       return getShopWeekBoard(shop, seed.startDate, 7, { publicOnly: true });
     }));
-    expect(host.casts.find((cast) => cast.castId === owner.castId)?.ouenHere).toBe(true);
-    for (const board of [home, host]) {
-      expect(await listDiaries(board.casts.map((cast) => cast.castId), undefined, 5)).toMatchObject([
-        { id: newerId, castId: owner.castId }, { id, castId: owner.castId },
-      ]);
-    }
+    expect(home.casts.some((cast) => cast.castId === owner.castId)).toBe(true);
+    expect(other.casts.some((cast) => cast.castId === owner.castId)).toBe(false);
+    expect(await listDiaries(home.casts.map((cast) => cast.castId), undefined, 5)).toMatchObject([
+      { id: newerId, castId: owner.castId }, { id, castId: owner.castId },
+    ]);
     expect(await listDiaries([owner.castId], undefined, 1)).toMatchObject([{ id: newerId }]);
     expect(await listDiaries([owner.castId], undefined, 1, 1)).toMatchObject([{ id }]);
     expect(await listDiaries([owner.castId], undefined, 1, 2)).toHaveLength(0);

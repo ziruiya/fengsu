@@ -194,7 +194,6 @@ export function ShopProfileFields({
       <div className="flex flex-wrap gap-4">
         <Check label={s.accepting} name="accepting_reservations" checked={p?.accepting_reservations ?? true} />
         {p && <Check label={s.isPublic} name="is_public" checked={p.is_public} />}
-        <Check label={s.ouenBadge} name="show_ouen_badge" checked={p?.show_ouen_badge ?? true} />
       </div>
       {showSlugs && (
         <fieldset className="space-y-2 rounded border p-2">

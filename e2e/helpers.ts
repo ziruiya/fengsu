@@ -314,11 +314,11 @@ export async function shiftAt(shop: string, cast: string, date: string, from: st
 
 export const shiftsUrl = (shop: string, week = state().day) => `/admin/shops/${state().shopIds[shop]}/shifts?week=${week}`;
 
-/** 出勤管理画面：代理登録・応援（店长可选勤務店；approveNow 默认勾选，staff 无此项） */
+/** 出勤管理画面：代理登録（approveNow 默认勾选，staff 无此项） */
 export async function proxyShift(
   page: Page,
   shop: string,
-  opts: { cast: string; workingShop?: string; date?: string; from: string; to: string; reason: string; approveNow?: boolean },
+  opts: { cast: string; date?: string; from: string; to: string; reason: string; approveNow?: boolean },
 ) {
   const s = state();
   await page.goto(shiftsUrl(shop, opts.date ?? s.day));
@@ -328,7 +328,6 @@ export async function proxyShift(
     .filter({ has: page.locator("select[name=castId]") })
     .filter({ has: page.locator("input[name=date]") });
   await form.locator("select[name=castId]").selectOption(s.castIds[opts.cast]);
-  if (opts.workingShop) await form.locator("select[name=workingShopId]").selectOption(s.shopIds[opts.workingShop]);
   await form.locator("input[name=date]").fill(opts.date ?? s.day);
   await form.locator("input[name=from]").fill(opts.from);
   await form.locator("input[name=to]").fill(opts.to);
@@ -340,11 +339,10 @@ export async function proxyShift(
   return new URL(page.url()).searchParams;
 }
 
-/** 出勤管理「承認待ち」里按女孩名＋时段找一条，点承認（side: 勤務店として / 所属店として） */
-export async function approveOnShifts(page: Page, shop: string, name: string, side?: "勤務店として" | "所属店として") {
+/** 出勤管理「承認待ち」里按女孩名找一条，点承認 */
+export async function approveOnShifts(page: Page, shop: string, name: string) {
   await page.goto(shiftsUrl(shop));
-  let item = page.locator("li", { hasText: name }).filter({ has: page.getByRole("button", { name: "承認" }) });
-  if (side) item = item.filter({ hasText: side });
+  const item = page.locator("li", { hasText: name }).filter({ has: page.getByRole("button", { name: "承認" }) });
   await item.first().getByRole("button", { name: "承認" }).click();
   await page.waitForURL(/[?&](ok|err)=/);
   return new URL(page.url()).searchParams;

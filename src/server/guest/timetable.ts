@@ -7,11 +7,11 @@ import { markFor, shopMark, type Range, type ShopMark, type SlotInput, type Slot
 import { addDays, businessDateOf, businessSlots, fromBusinessMinutes } from "@/lib/time/tokyo";
 import type { ShopRow } from "../shops";
 import type { Locale } from "@/i18n/config";
-import { isSingleShopSite, publicShopSql } from "../site-shop";
+import { publicShopSql } from "../site-shop";
 
 /**
- * 客人端时间表的数据装配（计划书 §1.1 时间表网格、§6 空档、§15.3 跨店按店分段）。
- * 「有出勤」≠「可预约」：空档 = cast_free_ranges（全连锁一本账），再叠加新单自身的前后缓冲与网页接单条件。
+ * 客人端时间表的数据装配（计划书 §1.1 时间表网格、§6 空档）。
+ * 「有出勤」≠「可预约」：空档 = cast_free_ranges，再叠加新单自身的前后缓冲与网页接单条件。
  */
 
 export type BookingSettings = {
@@ -172,22 +172,21 @@ export async function getShopDayTimetable(shop: TimetableShop, date: string, now
 }
 
 export type CastSegment = {
-  shop: { id: string; slug: string; name: string; isOuen: boolean };
+  shop: { id: string; slug: string; name: string };
   shiftFrom: Date;
   shiftTo: Date;
   cells: SlotCell[];
 };
 
 /**
- * 女孩个人页时间表：某营业日她在各店的班次，按店铺分段（同日可能上午 A 店、晚上 B 店，§15.3），
- * 每段只列该店班次内的格子。营业日按各店自己的切换时刻判定。
+ * 女孩个人页时间表：某营业日她在本店的班次分段，每段只列班次内的格子。
+ * 营业日按本店切换时刻判定。
  */
 export async function getCastDaySegments(castId: string, date: string, now: Date, locale: Locale = "ja"): Promise<CastSegment[]> {
   const shifts = await query<{
     shop_id: string;
     slug: string;
     name: string;
-    is_ouen: boolean;
     lo: Date;
     hi: Date;
     open_minute: number;
@@ -196,7 +195,7 @@ export async function getCastDaySegments(castId: string, date: string, now: Date
     slot_minutes: number;
     accepting_reservations: boolean;
   }>(
-    `SELECT s.id AS shop_id, s.slug, fs_l10n(s.name, s.name_zh, $3) AS name, sh.is_ouen, lower(sh.period) AS lo, upper(sh.period) AS hi,
+    `SELECT s.id AS shop_id, s.slug, fs_l10n(s.name, s.name_zh, $3) AS name, lower(sh.period) AS lo, upper(sh.period) AS hi,
             s.open_minute, s.close_minute, s.day_cutoff_hour, s.slot_minutes, s.accepting_reservations
        FROM shifts sh JOIN shops s ON s.id = sh.shop_id
       WHERE sh.cast_id = $1 AND sh.status = 'confirmed' AND ${publicShopSql("s")}
@@ -235,7 +234,7 @@ export async function getCastDaySegments(castId: string, date: string, now: Date
         waitlist: waitlist.has(+start),
       }));
       return {
-        shop: { id: sh.shop_id, slug: sh.slug, name: sh.name, isOuen: sh.is_ouen && !isSingleShopSite() },
+        shop: { id: sh.shop_id, slug: sh.slug, name: sh.name },
         shiftFrom: sh.lo,
         shiftTo: sh.hi,
         cells,
@@ -252,7 +251,7 @@ export type CastBadge =
   | { kind: "closed" }
   | { kind: "off"; nextDate: string | null };
 
-/** 派遣中/接客中的女孩（全连锁：她在别店接客，本店也显示工作中） */
+/** 派遣中/接客中的女孩 */
 export async function loadWorkingCastIds(castIds: string[]): Promise<Set<string>> {
   if (castIds.length === 0) return new Set();
   const rows = await query<{ cast_id: string }>(

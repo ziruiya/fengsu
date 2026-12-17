@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireCast } from "@/lib/auth/session";
-import { getCastBackStatement, type BackStatementLine } from "@/server/dispatch/settlement";
+import { getCastBackStatement, type BackStatementLine } from "@/server/settlement/statement";
 import { getMyContract } from "@/server/cast/portal";
 import { addDays, businessDateOf, formatBusinessDateShort, formatTokyo } from "@/lib/time/tokyo";
 import { Badge, CastFrame } from "../ui";
@@ -60,7 +60,6 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
     lines.filter(pred).reduce((a, l) => a + (l.entryKind === "accrual" ? 1 : -1), 0);
   const completed = net(() => true);
   const pending = net((l) => l.backYen === null);
-  const ouen = net((l) => l.isOuen);
   const byDate = new Map<string, BackStatementLine[]>();
   for (const l of lines) byDate.set(l.businessDate, [...(byDate.get(l.businessDate) ?? []), l]);
   const [y, m] = month.split("-").map(Number);
@@ -81,7 +80,7 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
             )}
           </div>
         </div>
-        <dl className="grid grid-cols-3 gap-2 text-center">
+        <dl className="grid grid-cols-2 gap-2 text-center">
           <div className="rounded border p-3">
             <dt className="text-xs text-gray-600">{t.totalBack}</dt>
             <dd className="text-lg font-bold whitespace-nowrap">{yen(totalBack)}</dd>
@@ -89,10 +88,6 @@ async function EarningsContent({ searchParams }: { searchParams: PageProps<"/cas
           <div className="rounded border p-3">
             <dt className="text-xs text-gray-600">{t.completed}</dt>
             <dd className="text-lg font-bold">{t.count(completed)}</dd>
-          </div>
-          <div className="rounded border p-3">
-            <dt className="text-xs text-gray-600">{t.ouen}</dt>
-            <dd className="text-lg font-bold">{t.count(ouen)}</dd>
           </div>
         </dl>
         {pending > 0 && (
@@ -165,7 +160,6 @@ function StatementItem({ t, locale, yen, line: l }: { t: CastMessages; locale: L
       <li className="flex justify-between px-3 py-2 text-sm text-gray-600">
         <span>
           {t.earnings.reversal} {l.workingShopName} <Badge tone={l.reviewStatus === "pending" ? "muted" : "ok"}>{status}</Badge>
-          {l.isOuen && <Badge tone="ouen">{t.badge.ouen}</Badge>}
         </span>
         <span>{l.backYen === null ? "—" : yen(l.backYen)}</span>
       </li>
@@ -177,7 +171,6 @@ function StatementItem({ t, locale, yen, line: l }: { t: CastMessages; locale: L
       <div className="flex justify-between">
         <span>
           {l.workingShopName} <Badge tone={l.reviewStatus === "pending" ? "muted" : "ok"}>{status}</Badge>
-          {l.isOuen && <Badge tone="ouen">{t.badge.ouen}</Badge>}
           <span className="ml-2 text-xs text-gray-500">{t.earnings.price(yen(l.revenueYen))}</span>
         </span>
         <span className="font-bold">{l.backYen === null ? <Badge tone="warn">{t.earnings.uncalculated}</Badge> : yen(l.backYen)}</span>

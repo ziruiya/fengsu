@@ -4,7 +4,7 @@ import { addDays, fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import type { SeedResult } from "@/server/seed";
 import { DEFAULT_CONTRACT_RULES } from "@/server/seed";
 import * as k from "@/server/booking/kernel";
-import { approveShift, requestShift } from "@/server/dispatch/shifts";
+import { approveShift, requestShift } from "@/server/shifts";
 import { loadUserById } from "@/server/users";
 import { closePool, withTransaction } from "@/server/db";
 import type { SessionUser } from "@/server/authz";
@@ -19,7 +19,7 @@ import {
 import { getCardFeeBp, getPaymentSummary, setCardFeeBp } from "@/server/settlement/payments";
 import { exportBacksCsv, listCastBackSummary, recomputePendingBacks } from "@/server/settlement/backs";
 import { correctBackAccrual, listBackReviews, transitionBackReview } from "@/server/settlement/back-reviews";
-import { addCastContract, getCastBackStatement } from "@/server/dispatch/settlement";
+import { addCastContract, getCastBackStatement } from "@/server/settlement/statement";
 import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 /**
@@ -60,7 +60,7 @@ d("收款汇总与バック明细", () => {
   const sql = async <T = Record<string, unknown>>(text: string, params: unknown[] = []) =>
     (await pool.query(text, params)).rows as T[];
 
-  async function scheduleShift(shop: string, castId: string, homeShop: string, date: string, from: string, to: string) {
+  async function scheduleShift(shop: string, castId: string, date: string, from: string, to: string) {
     await tx(system, async (c) => {
       const r = await requestShift(c, {
         castId,
@@ -70,7 +70,6 @@ d("收款汇总与バック明细", () => {
         enteredBy: s.userIds[`${shop}.manager`],
       });
       await approveShift(c, r.shiftId, s.userIds[`${shop}.manager`]);
-      if (r.isOuen) await approveShift(c, r.shiftId, s.userIds[`${homeShop}.manager`]);
     });
   }
 
@@ -132,10 +131,10 @@ d("收款汇总与バック明细", () => {
 
   it("按收款方式汇总（勤務店营业日），卡手续费按店估算、向下取整", async () => {
     const date = nextDate();
-    await scheduleShift("nagoya", s.castIds.saki, "nagoya", date, "14:00", "26:00");
-    await scheduleShift("nagoya", s.castIds.aoi, "komaki", date, "14:00", "26:00"); // 応援
+    await scheduleShift("nagoya", s.castIds.saki, date, "14:00", "26:00");
+    await scheduleShift("nagoya", s.castIds.mei, date, "14:00", "26:00");
     const a = await completedOrder("nagoya", s.castIds.saki, date, "15:00");
-    const b = await completedOrder("nagoya", s.castIds.aoi, date, "15:00");
+    const b = await completedOrder("nagoya", s.castIds.mei, date, "15:00");
     const u = users["nagoya.staff"];
     await recordPayment(u, scopes.nagoya, a.bookingId, { kind: "receive", method: "cash", amountYen: a.totalYen, note: null });
     await recordPayment(u, scopes.nagoya, b.bookingId, { kind: "receive", method: "card", amountYen: b.totalYen, note: null });
@@ -166,7 +165,7 @@ d("收款汇总与バック明细", () => {
     expect(p.cardFeeYen).toBe(Math.floor(((b.totalYen - 1000) * 324) / 10000));
     expect(p.netAfterFeeYen).toBe(p.totalNetYen - p.cardFeeYen);
 
-    // 所属店（小牧）看不到这笔；别店账号拿受入店范围 → null
+    // 别店（小牧）看不到这笔；别店账号拿名古屋范围 → null
     const komaki = (await getPaymentSummary(users["komaki.manager"], scopes.komaki, date))!;
     expect(komaki.totalNetYen).toBe(0);
     expect(await getPaymentSummary(users["komaki.manager"], scopes.nagoya, date)).toBeNull();
@@ -174,7 +173,7 @@ d("收款汇总与バック明细", () => {
 
   it("バック明细：店铺按范围查看；按女孩汇总与日报计提一致；CSV 只给经理并留痕", async () => {
     const date = nextDate();
-    await scheduleShift("komaki", s.castIds.hinata, "komaki", date, "14:00", "26:00");
+    await scheduleShift("komaki", s.castIds.hinata, date, "14:00", "26:00");
     const a = await completedOrder("komaki", s.castIds.hinata, date, "15:00");
     const b = await completedOrder("komaki", s.castIds.hinata, date, "17:00");
 
@@ -190,14 +189,17 @@ d("收款汇总与バック明细", () => {
       "SELECT sum(back_yen)::bigint AS back FROM booking_settlements WHERE booking_id = ANY($1)",
       [[a.bookingId, b.bookingId]],
     );
-    expect(h).toMatchObject({ bookings: 2, ouenBookings: 0, revenueYen: a.totalYen + b.totalYen, pending: 0 });
+    expect(h).toMatchObject({ bookings: 2, revenueYen: a.totalYen + b.totalYen, pending: 0 });
     expect(h.backYen).toBe(Number(st[0].back));
     expect(h.backYen).toBeGreaterThan(0);
 
     expect(await exportBacksCsv(users.hq, date, date, "ja")).toBeNull();
+    // CSV 转义与公式注入防护：以 = 开头的艺名加 ' 前缀并整体引号转义
+    await sql(`UPDATE casts SET stage_name = '=HYPERLINK("x")' WHERE id = $1`, [s.castIds.hinata]);
     const csv = (await exportBacksCsv(users.finance, date, date, "ja"))!;
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
     expect(csv).toContain(`${s.castIds.hinata},`);
-    expect(csv.split("\r\n")[1]).toBe("cast_id,stage_name,home_shop,bookings,ouen_bookings,revenue_yen,back_yen,pending");
+    expect(csv.split("\r\n")[1]).toBe("cast_id,stage_name,home_shop,bookings,revenue_yen,back_yen,pending");
     const logs = await sql("SELECT 1 FROM audit_logs WHERE action = 'report.backs.export' AND actor_user_id = $1", [s.userIds.finance]);
     expect(logs).toHaveLength(1);
   });
@@ -209,7 +211,7 @@ d("收款汇总与バック明细", () => {
        VALUES ($1, '架空 実名テスト', $2, 'テスト新人', 21, 158, false, 99) RETURNING id`,
       [s.corporationId, s.shopIds.gifu],
     );
-    await scheduleShift("gifu", castId, "gifu", date, "14:00", "26:00");
+    await scheduleShift("gifu", castId, date, "14:00", "26:00");
     const o = await completedOrder("gifu", castId, date, "15:00");
 
     let row = (await listCastBackSummary(users.finance, date, date))!.find((r) => r.castId === castId)!;
@@ -251,7 +253,7 @@ d("收款汇总与バック明细", () => {
   async function reviewFixture(offset: number) {
     const date = addDays(s.startDate, 120 + offset * 40);
     const castId = s.castIds.saki;
-    await scheduleShift("nagoya", castId, "nagoya", date, "14:00", "26:00");
+    await scheduleShift("nagoya", castId, date, "14:00", "26:00");
     const booking = await completedOrder("nagoya", castId, date, "15:00");
     const [review] = await listBackReviews(users.hq, castId, date, date);
     const entry = review.entries.find((line) => line.bookingId === booking.bookingId)!;

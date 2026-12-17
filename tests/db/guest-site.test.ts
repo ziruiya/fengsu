@@ -40,10 +40,9 @@ d("客人端预约与查询", () => {
   const manager = (shop: string) => s.userIds[`${shop}.manager`];
   const addShift = (shop: string, cast: string, date: string, from: string, to: string) =>
     sql(
-      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at, home_approved_by, home_approved_at)
-       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now(), $6, CASE WHEN $6::uuid IS NULL THEN NULL ELSE now() END)`,
-      [s.shopIds[shop], s.castIds[cast], at(date, from), at(date, to), manager(shop),
-       s.homeShopOf[cast] === shop ? null : manager(s.homeShopOf[cast])],
+      `INSERT INTO shifts (shop_id, cast_id, period, status, host_approved_by, host_approved_at)
+       VALUES ($1, $2, tstzrange($3, $4, '[)'), 'confirmed', $5, now())`,
+      [s.shopIds[shop], s.castIds[cast], at(date, from), at(date, to), manager(shop)],
     );
   let courses: Record<string, string> = {};
   let areas: Record<string, string> = {};
@@ -147,27 +146,23 @@ d("客人端预约与查询", () => {
     expect(tooLong.ok).toBe(false);
   });
 
-  it("跨店：同日两店班次按店分段显示；A 店的单不影响 B 店的空档，B 店同时段由人级约束兜底", async () => {
+  it("同日两段班次分段显示；一段的单不影响另一段的空档", async () => {
     const date = nextDate();
     await addShift("komaki", "aoi", date, "12:00", "17:00");
-    await addShift("nagoya", "aoi", date, "19:00", "25:00");
+    await addShift("komaki", "aoi", date, "19:00", "25:00");
     const segs = await getCastDaySegments(s.castIds.aoi, date, new Date());
-    expect(segs.map((x) => [x.shop.slug, x.shop.isOuen])).toEqual([
-      ["komaki", false],
-      ["nagoya", true],
-    ]);
-    // 名古屋（応援）的价格按勤務店：同一コース名古屋价
-    const res = await book(ref("nagoya", "aoi", date, "20:00"), sel("nagoya", 60));
-    const [b] = await sql<{ shop_id: string; is_ouen: boolean }>(
-      `SELECT shop_id, is_ouen FROM bookings WHERE booking_no = $1`,
+    expect(segs.map((x) => x.shop.slug)).toEqual(["komaki", "komaki"]);
+    const res = await book(ref("komaki", "aoi", date, "20:00"), sel("komaki", 60));
+    const [b] = await sql<{ shop_id: string }>(
+      `SELECT shop_id FROM bookings WHERE booking_no = $1`,
       [parseBookingRef(res.bookingRef)!.bookingNo],
     );
-    expect(b).toEqual({ shop_id: s.shopIds.nagoya, is_ouen: true });
+    expect(b).toEqual({ shop_id: s.shopIds.komaki });
     const segs2 = await getCastDaySegments(s.castIds.aoi, date, new Date());
-    const mark = (slug: string, hm: string) =>
-      segs2.find((x) => x.shop.slug === slug)!.cells.find((c) => c.start.getTime() === at(date, hm).getTime())!.mark;
-    expect(mark("nagoya", "20:00")).toBe("none");
-    expect(mark("komaki", "14:00")).toBe("open");
+    const mark = (seg: number, hm: string) =>
+      segs2[seg].cells.find((c) => c.start.getTime() === at(date, hm).getTime())!.mark;
+    expect(mark(1, "20:00")).toBe("none");
+    expect(mark(0, "14:00")).toBe("open");
   });
 
   it("無店舗型：エリア未选时预览照样出合计（向导能前进），下单必须选エリア", async () => {

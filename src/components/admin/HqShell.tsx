@@ -6,7 +6,7 @@ import { hasRole, type SessionUser } from "@/server/authz";
 import { HTML_LANG, type Locale } from "@/i18n/config";
 import { hqMessages } from "@/i18n/messages/hq";
 
-export type HqTab = "reports" | "audit" | "data" | "reviews";
+export type HqTab = "audit" | "data" | "reviews";
 
 /** 本部画面（/admin/hq/*）的共用外框。页签只显示本人有权打开的画面。 */
 export function HqShell({
@@ -22,7 +22,6 @@ export function HqShell({
 }) {
   const t = hqMessages[locale];
   const tabs: { key: HqTab; href: string; show: boolean }[] = [
-    { key: "reports", href: "/admin/hq/reports", show: hasRole(user, ["hq", "finance"]) },
     { key: "reviews", href: "/admin/hq/reviews", show: hasRole(user, ["hq"]) },
     { key: "audit", href: "/admin/hq/audit", show: hasRole(user, ["hq"]) },
     { key: "data", href: "/admin/hq/data", show: hasRole(user, ["hq", "finance"]) },

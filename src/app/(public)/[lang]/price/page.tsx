@@ -10,7 +10,7 @@ import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 import { PriceTable } from "@/components/PriceTable";
-import { homeNavLabel, isSingleShopSite } from "@/server/site-shop";
+import { homeNavLabel } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/price">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -54,7 +54,6 @@ async function Price({ params }: { params: PageProps<"/[lang]/price">["params"] 
       <ShopTabs current="price" locale={locale} />
       <h1 className="text-xl font-bold">{m.nav.price}</h1>
       {prices ? <PriceTable prices={prices} locale={locale} /> : <p className="g-info">{m.shop.pricePreparing}</p>}
-      {!isSingleShopSite() && <p className="g-note">{m.shop.priceOuenNote}</p>}
       <RelatedLinks
         locale={locale}
         links={[

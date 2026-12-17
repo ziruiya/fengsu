@@ -4,7 +4,7 @@ import { addDays, fromBusinessMinutes, parseHourLabel } from "@/lib/time/tokyo";
 import type { SeedResult } from "@/server/seed";
 import * as k from "@/server/booking/kernel";
 import { createPriceQuote } from "@/server/pricing/repo";
-import { approveShift, requestShift } from "@/server/dispatch/shifts";
+import { approveShift, requestShift } from "@/server/shifts";
 import { loadUserById } from "@/server/users";
 import { closePool } from "@/server/db";
 import type { SessionUser } from "@/server/authz";
@@ -85,7 +85,6 @@ d("管理端", () => {
         enteredBy: s.userIds[`cast.${cast}`],
       });
       await approveShift(c, r.shiftId, s.userIds[`${shop}.manager`]);
-      if (r.isOuen) await approveShift(c, r.shiftId, s.userIds[`${s.homeShopOf[cast]}.manager`]);
     });
   }
 
@@ -186,12 +185,12 @@ d("管理端", () => {
     await expectAdminError(claimBooking(users.hq, scopes.komaki, h.bookingId), "forbidden");
   });
 
-  it("応援女孩在受入店的单只出现在受入店台账，所属店看不到", async () => {
+  it("本店的单只出现在本店台账，别店看不到", async () => {
     const date = nextDate();
-    await scheduleShift("nagoya", "aoi", date, "18:00", "26:00"); // あおい所属小牧 → 名古屋応援
-    const h = await webHold("nagoya", "aoi", date, "20:00");
+    await scheduleShift("nagoya", "mei", date, "18:00", "26:00");
+    const h = await webHold("nagoya", "mei", date, "20:00");
     const nagoya = (await getLedger(users["nagoya.staff"], scopes.nagoya, date))!;
-    expect(nagoya.awaiting.find((r) => r.id === h.bookingId)?.isOuen).toBe(true);
+    expect(nagoya.awaiting.some((r) => r.id === h.bookingId)).toBe(true);
     const komaki = (await getLedger(users["komaki.manager"], scopes.komaki, date))!;
     expect(Object.values(komaki).flat().some((r) => r.id === h.bookingId)).toBe(false);
     expect(await getBookingDetail(users["komaki.manager"], scopes.komaki, h.bookingId)).toBeNull();
@@ -413,9 +412,9 @@ d("管理端", () => {
   });
 
 
-  it("日报：営収记勤務店（含応援女孩），未收/返金/终止分支分开计数，所属店看不到受入店的金额", async () => {
+  it("日报：営収记本店，未收/返金/终止分支分开计数，别店看不到本店的金额", async () => {
     const date = nextDate();
-    await scheduleShift("nagoya", "aoi", date, "14:00", "20:00"); // 応援
+    await scheduleShift("nagoya", "mei", date, "14:00", "20:00");
     await scheduleShift("nagoya", "saki", date, "14:00", "26:00");
     const u = users["nagoya.staff"];
     const order = async (cast: string, from: string) => {
@@ -438,7 +437,7 @@ d("管理端", () => {
       await startBookingService(u, scopes.nagoya, r.bookingId);
       await tx({ id: u.id, role: "staff", source: "phone" }, (c) => k.complete(c, r.bookingId, new Date(r.startsAt.getTime() + 60 * 60_000)));
     };
-    const a = await order("aoi", "15:00");
+    const a = await order("mei", "15:00");
     const b = await order("saki", "15:00");
     const c = await order("saki", "18:00");
     const w = await webHold("nagoya", "saki", date, "22:00");
@@ -454,15 +453,14 @@ d("管理端", () => {
     expect(r.receivedYen).toBe(a.totalYen);
     expect(r.unpaidYen).toBe(b.totalYen);
     expect(r.unpaidBookings).toBe(1);
-    expect(r.ouenIn).toBe(1);
-    expect(r.byCast.find((x) => x.castId === s.castIds.aoi)?.isOuen).toBe(true);
+    expect(r.byCast.find((x) => x.castId === s.castIds.mei)).toBeTruthy();
     expect(r.terminals).toEqual({ cancelled_by_customer: 1, invalid_number: 1 });
     expect(r.channels).toEqual({ web: 1, phone: 3, walk_in: 0 });
     expect(Object.values(r.byLineKind).reduce((x, y) => x + (y ?? 0), 0)).toBe(r.revenueYen);
     expect(r.backYen).toBeNull(); // 店员看不到バック合计
     const mr = (await getDailyReport(users["nagoya.manager"], scopes.nagoya, date))!;
     expect(mr.backYen).not.toBeNull();
-    // 所属店（小牧）的日报里没有这笔营收
+    // 别店（小牧）的日报里没有这笔营收
     const komaki = (await getDailyReport(users["komaki.manager"], scopes.komaki, date))!;
     expect(komaki.revenueYen).toBe(0);
     expect(await getDailyReport(users["komaki.manager"], scopes.nagoya, date)).toBeNull();

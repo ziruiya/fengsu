@@ -7,9 +7,8 @@ import { businessDateOf, formatTokyo } from "@/lib/time/tokyo";
 import { AdminShell, Flash, Loading, StatusBadge } from "@/components/admin/AdminShell";
 import { CastProfileFields } from "@/components/admin/CastProfileFields";
 import { Field, Hidden, Section, btnCls, inputCls, subBtnCls } from "@/components/admin/MasterForm";
-import { LINE_KINDS, MAX_CAST_PRICE_YEN, canTransferTo, getCastMaster, getCastPlayItemEditor, getCastPriceEditor } from "@/server/admin/master-casts";
+import { LINE_KINDS, MAX_CAST_PRICE_YEN, getCastMaster, getCastPlayItemEditor, getCastPriceEditor } from "@/server/admin/master-casts";
 import { PASSWORD_MIN } from "@/server/admin/master-staff";
-import { listAccessibleShops } from "@/server/users";
 import {
   addContractAction,
   createCastLoginAction,
@@ -18,7 +17,6 @@ import {
   saveCastPricesAction,
   saveCastPlayItemsAction,
   setUserActiveAction,
-  transferCastAction,
 } from "@/app/admin/master-actions";
 import { l10n } from "@/i18n/content";
 import { getLocale } from "@/i18n/server";
@@ -43,8 +41,8 @@ export default function CastPage(props: PageProps<"/admin/shops/[shopId]/casts/[
 }
 
 /**
- * 女孩档案：资料（含实名）、所属店变更、合同（バック，只追加）、登录账号。
- * 只在所属店的画面里出现；应援先的店长看不到。女孩账号不出现在员工一览，改密/停用也在这里做。
+ * 女孩档案：资料（含实名）、合同（バック，只追加）、登录账号。
+ * 只在所属店的画面里出现。女孩账号不出现在员工一览，改密/停用也在这里做。
  */
 async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId]/casts/[castId]">) {
   const { shopId, castId } = await params;
@@ -59,9 +57,6 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
   const flash = masterFlashText(t, ok, err);
   const back = `/admin/shops/${shop.id}/casts/${m.id}`;
   const base = { back, shopId: shop.id, castId: m.id };
-  const shops = await listAccessibleShops(user);
-  const shopName = new Map(shops.map((s) => [s.id, l10n(s.name, s.name_zh, locale)]));
-  const transferTargets = shops.filter((s) => s.id !== m.homeShopId && canTransferTo(user, s.id));
   const now = new Date();
   const today = businessDateOf(now, 0);
   const [prices, playItems] = await Promise.all([
@@ -337,39 +332,6 @@ async function Content({ params, searchParams }: PageProps<"/admin/shops/[shopId
         )}
       </Section>
 
-      <Section id="transfer" title={c.transfer} help={c.transferHelp}>
-        {transferTargets.length > 0 ? (
-          <form action={transferCastAction} className="flex flex-wrap items-end gap-2">
-            <Hidden values={{ ...base, anchor: "transfer" }} />
-            <Field label={c.transferTo}>
-              <select name="toShopId" className={inputCls}>
-                {transferTargets.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {shopName.get(s.id)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <button className={btnCls}>{c.transferBtn}</button>
-          </form>
-        ) : (
-          <p className="text-xs text-gray-600">{t.readOnly}</p>
-        )}
-        {m.homeHistory.length > 0 && (
-          <div>
-            <h3 className="text-sm font-bold">{c.history}</h3>
-            <ul className="text-xs">
-              {m.homeHistory.map((h, i) => (
-                <li key={i}>
-                  {formatTokyo(new Date(h.changed_at))}　{shopName.get(h.from_shop_id) ?? "—"} →{" "}
-                  {shopName.get(h.to_shop_id) ?? "—"}
-                  {h.changed_by_name && `（${h.changed_by_name}）`}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </Section>
     </AdminShell>
   );
 }

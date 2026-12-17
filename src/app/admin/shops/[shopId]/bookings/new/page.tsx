@@ -162,7 +162,7 @@ async function NewBookingContent({ params, searchParams }: PageProps<"/admin/sho
                       <label className="flex items-start gap-2 rounded border p-2 text-sm">
                         <input type="radio" name="cast" value={c.castId} defaultChecked={c.castId === v.cast} required />
                         <span>
-                          <b>{c.stageName}</b> {c.isOuen && <StatusBadge label={t.ouen} tone="blue" />}
+                          <b>{c.stageName}</b>
                           <br />
                           <span className="text-xs text-gray-600">
                             {N.shifts(

@@ -11,7 +11,6 @@ import type { Locale } from "@/i18n/config";
 import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
-import { OuenBadge } from "@/components/guest/ui";
 import { previewAction, submitAction } from "./actions";
 
 /**
@@ -165,7 +164,6 @@ export function BookingWizard({
             <span>{ctx.shop.name}</span>
             <span aria-hidden="true">／</span>
             <span className="font-bold text-foreground">{ctx.cast ? `${ctx.cast.stageName}（${ctx.cast.age}）` : t.free}</span>
-            {ctx.cast?.isOuen && ctx.shop.showOuenBadge && <OuenBadge locale={locale} />}
           </p>
         </div>
         <Link

@@ -194,16 +194,15 @@ test.describe("管理端", () => {
     await expect(staff.locator("body")).toContainText("404");
   });
 
-  test("出勤双控：女孩申请→店员不能批、店长批准才确定；店员代理登録（理由必填）→店长批准；応援需两店店长各批一次", async ({ browser }) => {
+  test("出勤双控：女孩申请→店员不能批、店长批准才确定；店员代理登録（理由必填）→店长批准；店长代理登録同时批准即确定", async ({ browser }) => {
     const s = state();
     const mio = await stageName("mio");
-    const saki = await stageName("saki");
+    const yui = await stageName("yui");
 
     // ① 女孩本人申请（所属店小牧）
     const cast = await loginAs(browser, "cast.mio");
     await cast.goto(`/cast/schedule?from=${s.day}`);
     const req = cast.locator("form", { has: cast.locator("select[name=businessDate]") });
-    await req.locator("select[name=shopId]").selectOption(s.shopIds.komaki);
     await req.locator("select[name=businessDate]").selectOption(s.day);
     await req.locator("select[name=start]").selectOption("12:00");
     await req.locator("select[name=end]").selectOption("16:00");
@@ -235,17 +234,13 @@ test.describe("管理端", () => {
     expect((await approveOnShifts(mgr, "komaki", mio)).get("ok")).toBe("shift_approved");
     expect((await shiftAt("komaki", "mio", s.day, "18:00")).status).toBe("confirmed");
 
-    // ③ 応援受入：岐阜店长借名古屋所属的女孩 → 岐阜侧同时批准，仍待名古屋店长
+    // ③ 店长代理登録本店女孩并同时批准 → 即确定，出勤一览可见
     const gifu = await loginAs(browser, "gifu.manager");
-    const ouen = await proxyShift(gifu, "gifu", { cast: "saki", from: "14:00", to: "18:00", reason: "応援要請（E2E）" });
-    expect(ouen.get("ok")).toBe("ouen_requested");
-    expect((await shiftAt("gifu", "saki", s.day, "14:00")).status).toBe("requested");
-    const nagoya = await loginAs(browser, "nagoya.manager");
-    expect((await approveOnShifts(nagoya, "nagoya", saki, "所属店として")).get("ok")).toBe("shift_approved");
-    expect((await shiftAt("gifu", "saki", s.day, "14:00")).status).toBe("confirmed");
-    // 名古屋的出勤一览里显示为「他店へ応援」
-    await nagoya.goto(shiftsUrl("nagoya"));
-    await expect(nagoya.locator("tr", { hasText: saki }).filter({ hasText: "14:00〜18:00" })).toContainText("他店へ応援");
+    const entered = await proxyShift(gifu, "gifu", { cast: "yui", from: "14:00", to: "18:00", reason: "店長代理登録（E2E）" });
+    expect(entered.get("ok")).toBe("shift_entered_confirmed");
+    expect((await shiftAt("gifu", "yui", s.day, "14:00")).status).toBe("confirmed");
+    await gifu.goto(shiftsUrl("gifu"));
+    await expect(gifu.locator("tr", { hasText: yui }).filter({ hasText: "14:00〜18:00" })).toBeVisible();
   });
   test("掲載審査：女孩投稿照片 → 店长看私有预览后承認公开 → 客人端女孩页出现 → 取り下げ后公开地址 404；另一张却下后本人看到理由", async ({ browser, request }) => {
     const s = state();

@@ -8,7 +8,7 @@ import { itemListJsonLd, publicMetadata } from "@/lib/site";
 import { guestMessages } from "@/i18n/messages/guest";
 import { Breadcrumbs, CastCard, CastGrid, JsonLd, Loading, RelatedLinks, ShopTabs } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
-import { homeNavLabel, isSingleShopSite } from "@/server/site-shop";
+import { homeNavLabel } from "@/server/site-shop";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/girls">): Promise<Metadata> {
   const locale = await localeOf(params);
@@ -68,13 +68,12 @@ async function Girls({ params }: { params: PageProps<"/[lang]/girls">["params"] 
               card={c}
               shopName={shop.name}
               cutoffHour={shop.dayCutoffHour}
-              showOuenBadge={shop.showOuenBadge}
               locale={locale}
             />
           ))}
         </CastGrid>
       )}
-      <p className="g-note">{isSingleShopSite() ? m.shop.girlsNoteSingle : m.shop.girlsNote}</p>
+      <p className="g-note">{m.shop.girlsNote}</p>
       <RelatedLinks
         locale={locale}
         links={[

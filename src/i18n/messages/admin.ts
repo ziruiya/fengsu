@@ -4,7 +4,7 @@ import type { LineKind, NominationCode } from "@/server/pricing/engine";
 
 /**
  * 管理端（/admin）文案。店名、コース名、女孩艺名、料金明细行等业务数据来自数据库，按录入原文显示。
- * 中文用语见 docs/i18n.md：応援→应援、バック→提成、コース→套餐、オプション→选项、仮予約→临时预约。
+ * 中文用语见 docs/i18n.md：バック→提成、コース→套餐、オプション→选项、仮予約→临时预约。
  *
  * 操作结果与错误在 URL 里只带码（?ok=<码> / ?err=<码>），画面按当前语言查这里；
  * 查不到的码一律显示通用文案，URL 里的任意文字不会被当作提示显示。
@@ -39,13 +39,11 @@ export const adminMessages = defineMessages({
     },
     myShops: "担当店舗",
     hqMaster: "本部マスタ（法人・店舗・駅・本部アカウント）",
-    interShopReport: "店舗間精算レポート（所属店 × 勤務店）",
     none: "なし",
     dash: "-",
     count: (n: number) => `${n}件`,
     units: (n: number) => `${n}本`,
     minutes: (n: number) => `${n}分`,
-    ouen: "応援",
     status: {
       hold_awaiting_call: "仮予約・電話待ち",
       calling: "電話確認中",
@@ -106,9 +104,7 @@ export const adminMessages = defineMessages({
       shift_entered: "出勤を代理登録しました（店長の承認待ち）。",
       shift_updated: "出勤時間を変更しました。",
       shift_entered_confirmed: "出勤を登録し、確定しました。",
-      ouen_requested: "応援出勤を申請しました。相手店の店長の承認後に確定します。",
       shift_approved: "承認しました。出勤が確定しました。",
-      shift_approved_partial: "承認しました。相手店の店長の承認待ちです。",
       shift_rejected: "出勤申請を却下しました。",
       cancel_requested: "取消を申請しました（承認待ち）。",
       shift_cancelled: "出勤を取り消しました。影響する予約は「お客様への連絡待ち」に入りました。",
@@ -176,22 +172,19 @@ export const adminMessages = defineMessages({
         not_payable: "対応中・対応完了の予約のみ入金を記録できます。",
         refund_exceeds: "入金額を超える返金はできません。",
       } as Record<string, string>,
-      dispatch: {
-        travel_buffer_violated: "他店の勤務と近すぎます（店舗間の移動時間が足りません）。",
-        shift_immutable: "出勤の時間・店舗は変更できません。取り消してから申請し直してください。",
+      shift: {
+        shift_immutable: "出勤の時間は変更できません。取り消してから申請し直してください。",
         cast_absent: "その期間は休み・停止中です。",
         cast_not_active: "在籍中のキャストではありません。",
         bad_initial_status: "出勤の状態が正しくありません。",
         illegal_shift_transition: "この状態ではその操作はできません。",
-        ouen_cancel_needs_approval: "応援出勤の取消には両店長の承認が必要です。",
         not_shop_manager: "この承認は該当店舗の店長のみができます。",
         absence_append_only: "休みの記録は修正できません。解除してください。",
         not_found: "対象が見つかりません（すでに処理済みの可能性があります）。",
-        bad_response: "回答が正しくありません。",
         cancel_already_pending: "この出勤にはすでに取消申請が出ています。",
         settlement_not_found: "精算記録が見つかりません。",
         settlement_already_reversed: "すでに取り消し済みです。",
-        shift_overlap: "同じ時間帯に別の出勤（他店を含む）があります。",
+        shift_overlap: "同じ時間帯に別の出勤があります。",
       } as Record<string, string>,
       content: {
         not_found: "対象の投稿が見つかりません（すでに処理済みの可能性があります）。",
@@ -259,7 +252,6 @@ export const adminMessages = defineMessages({
     booking: {
       back: "← 予約台帳",
       heading: (no: number) => `予約 No.${no}`,
-      ouenFrom: (home: string) => `応援（所属：${home}）`,
       missedTitle: "店舗未対応で期限切れ",
       missedBody: "（発信記録なし＝店員の未発信）。お客様の信用には影響しません。",
       ackNote: "対応メモ（任意）",
@@ -417,7 +409,7 @@ export const adminMessages = defineMessages({
       prev: "← 前日",
       next: "翌日 →",
       show: "表示",
-      scope: "営業日内に開始した当店（勤務店）の予約が対象。売上は対応完了の予約の確定料金（応援キャストの分も当店に計上）。",
+      scope: "営業日内に開始した当店の予約が対象。売上は対応完了の予約の確定料金です。",
       revenue: "売上",
       completed: "本数",
       average: "客単価",
@@ -425,7 +417,6 @@ export const adminMessages = defineMessages({
       unpaid: "未収",
       unpaidValue: (amount: string, n: number) => `${amount}（${n}件）`,
       refunded: "返金",
-      ouenIn: "応援キャストの本数",
       open: "未完了（進行中・確定済）",
       byLine: "売上の内訳",
       item: "項目",
@@ -447,8 +438,7 @@ export const adminMessages = defineMessages({
       back: "バック（女性報酬）計上",
       backTotal: (v: string) => `合計 ${v}`,
       backPending: (n: number) => `契約未登録で未計算 ${n}件`,
-      backHelp: "本人の契約で計算（応援でも所属店の契約のまま）。個人別明細は本人・本部・経理のみ閲覧できます。",
-      ouenOut: "当店所属キャストの他店応援",
+      backHelp: "本人の契約で計算します。個人別明細は本人・本部・経理のみ閲覧できます。",
       workingShop: "勤務店",
       shifts: "出勤",
       people: "人数",
@@ -500,13 +490,9 @@ export const adminMessages = defineMessages({
       approvalsManagerOnly: "承認・却下は店長のみ操作できます。",
       activate: "出勤申請",
       cancelReq: "取消申請",
-      sideHost: "勤務店として",
-      sideHome: "所属店として",
       approve: "承認",
       reject: "却下",
       rejectNote: "却下理由（任意）",
-      objections: "キャストからの異議（応援出勤）",
-      objectionHelp: "異議があっても出勤は自動では取り消されません。両店の店長で相談し、必要なら取消申請してください。",
       followups: (n: number) => `お客様への連絡待ち（${n}）`,
       followupsHelp:
         "出勤取消・休み・キャスト辞退で影響を受けた予約です。お客様に連絡し、日時変更・担当変更・キャンセルのいずれかを行ってから対応済みにしてください。",
@@ -516,8 +502,6 @@ export const adminMessages = defineMessages({
       list: "出勤一覧",
       listNone: "この週の出勤はありません。",
       col: { time: "時間", cast: "キャスト", shop: "勤務店", status: "状態", approval: "承認", entry: "登録", ops: "操作" },
-      outgoing: "他店へ応援",
-      incoming: "応援受入",
       selfEntry: "本人申請",
       proxyBy: (name: string) => `代理：${name}`,
       withdraw: "取り下げ",
@@ -525,20 +509,19 @@ export const adminMessages = defineMessages({
       cancelReason: "取消理由",
       requestCancel: "取消申請",
       cancelPending: "取消申請中",
-      proxy: "代理登録・応援",
+      proxy: "代理登録",
       proxyHelp:
-        "店員が代わりに出勤を登録します（理由必須、店長の承認で確定）。他店所属のキャストを選ぶと応援受入、勤務店に他店を選ぶと応援派遣（店長のみ・当店所属のみ）です。応援は両店の店長が承認するまで確定しません。",
+        "店員が代わりに出勤を登録します（理由必須、店長の承認で確定）。",
       fCast: "キャスト",
-      fWorkingShop: "勤務店",
       fDate: "営業日",
       fFrom: "開始",
       fTo: "終了",
       fReason: "代理登録の理由",
-      fApproveNow: "店長として当店側も同時に承認する",
+      fApproveNow: "店長として同時に承認する",
       submit: "登録",
       absences: "休み・停止",
       absencesHelp:
-        "当店所属のキャストの休み・停止を登録します。全店舗の未確定出勤が保留になり、期間内の予約は「お客様への連絡待ち」に入ります。",
+        "当店所属のキャストの休み・停止を登録します。未確定の出勤が保留になり、期間内の予約は「お客様への連絡待ち」に入ります。",
       absencesNone: "この週に有効な休み・停止はありません。",
       leave: "休み",
       suspension: "停止",
@@ -550,7 +533,6 @@ export const adminMessages = defineMessages({
       status: { requested: "申請中", confirmed: "確定", rejected: "却下", cancelled: "取消", frozen: "保留（休み）" },
       followupReason: {
         shift_cancelled: "出勤取消",
-        ouen_shift_cancelled: "応援出勤取消",
         cast_absence: "キャスト休み・停止",
         cast_declined: "キャスト辞退",
       },
@@ -582,8 +564,8 @@ export function adminErrorText(t: AdminMessages, code: string): string {
       return /^[a-z_]{1,40}$/.test(key) ? t.err.pricing(key) : t.err.unknown;
     case "payment":
       return pick(t.err.payment) ?? t.err.unknown;
-    case "dispatch":
-      return pick(t.err.dispatch) ?? t.err.unknown;
+    case "shift":
+      return pick(t.err.shift) ?? t.err.unknown;
     case "content":
       return pick(t.err.content) ?? t.err.unknown;
     default:
