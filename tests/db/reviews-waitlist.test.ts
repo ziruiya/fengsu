@@ -32,11 +32,11 @@ suite("口コミ双审与取消候补", () => {
   const scope = (slug: string) => ({ id: seed.shopIds[slug], corporationId: seed.corporationId });
   const manager = (slug: string): SessionUser => ({
     id: seed.userIds[`${slug}.manager`], corporationId: seed.corporationId, displayName: "テスト", castId: null,
-    roles: [{ role: "manager", shopId: seed.shopIds[slug] }],
+    roles: [{ role: "manager" }],
   });
   const hq = (): SessionUser => ({
     id: seed.userIds.hq, corporationId: seed.corporationId, displayName: "テスト", castId: null,
-    roles: [{ role: "hq", shopId: null }],
+    roles: [{ role: "hq" }],
   });
 
   async function fixture(slug = "komaki", castId = seed.castIds.aoi) {
@@ -126,7 +126,7 @@ suite("口コミ双审与取消候补", () => {
     expect(await decideReview(manager("komaki"), "shop", row.id, true, "", scope("komaki"))).toBe(true);
     expect(await reviewStatus(row.bookingId)).toBe("pending");
     expect((await listPublicReviews({ castId: row.castId }, 1)).reviews.map((r) => r.id)).not.toContain(row.id);
-    expect(await decideReview(hq(), "hq", row.id, true, "")).toBe(true);
+    expect(await decideReview(hq(), "hq", row.id, true, "", scope("komaki"))).toBe(true);
     expect(await reviewStatus(row.bookingId)).toBe("approved");
     const found = (await listPublicReviews({ castId: row.castId }, 1)).reviews.find((r) => r.id === row.id);
     expect(found?.dimensions).toEqual([{ label: "接客", rating: 4 }]);
@@ -135,8 +135,10 @@ suite("口コミ双审与取消候补", () => {
   it("评价按店展示，女孩页只聚合本人", async () => {
     const a = await review("komaki", "店A");
     const b = await review("gifu", "店B", seed.castIds.yui);
+    // 本部阶段也只处理本站评价：以小牧为本站时，岐阜的评价不可审
+    expect(await decideReview(hq(), "hq", b.id, true, "", scope("komaki"))).toBe(false);
     for (const entry of [a, b]) {
-      expect(await decideReview(hq(), "hq", entry.id, true, "")).toBe(true);
+      expect(await decideReview(hq(), "hq", entry.id, true, "", scope(entry.slug))).toBe(true);
       expect(await decideReview(manager(entry.slug), "shop", entry.id, true, "", scope(entry.slug))).toBe(true);
     }
     const shop = (await listPublicReviews({ shopId: a.shopId }, 1)).reviews.map((r) => r.id);
@@ -150,8 +152,8 @@ suite("口コミ双审与取消候补", () => {
 
   it("驳回要求理由并留存人、时间及审计，记录不公开", async () => {
     const row = await review();
-    expect(await decideReview(hq(), "hq", row.id, false, " ")).toBe(false);
-    expect(await decideReview(hq(), "hq", row.id, false, "テスト理由")).toBe(true);
+    expect(await decideReview(hq(), "hq", row.id, false, " ", scope(row.slug))).toBe(false);
+    expect(await decideReview(hq(), "hq", row.id, false, "テスト理由", scope(row.slug))).toBe(true);
     expect(await reviewStatus(row.bookingId)).toBe("rejected");
     expect(await decideReview(manager(row.slug), "shop", row.id, true, "", scope(row.slug))).toBe(false);
     expect((await listPublicReviews({ shopId: row.shopId }, 1)).reviews.map((r) => r.id)).not.toContain(row.id);
@@ -235,7 +237,7 @@ suite("口コミ双审与取消候补", () => {
     for (const { castId, stars, approved } of entries) {
       const row = await review(slug, rating.body, castId, stars, "0907777000" + phoneSeq++);
       expect(await decideReview(manager(slug), "shop", row.id, true, "", scope(slug))).toBe(true);
-      if (approved) expect(await decideReview(hq(), "hq", row.id, true, "")).toBe(true);
+      if (approved) expect(await decideReview(hq(), "hq", row.id, true, "", scope(slug))).toBe(true);
     }
 
     const ranking = [

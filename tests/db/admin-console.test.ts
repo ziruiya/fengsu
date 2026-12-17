@@ -135,7 +135,7 @@ d("管理端", () => {
   beforeAll(async () => {
     s = await resetTestDatabase();
     pool = new Pool({ connectionString: TEST_DATABASE_URL, max: 10, options: "-c TimeZone=Asia/Tokyo" });
-    for (const login of ["komaki.staff", "komaki.manager", "nagoya.staff", "nagoya.manager", "gifu.staff", "hq"]) {
+    for (const login of ["komaki.staff", "komaki.manager", "nagoya.staff", "nagoya.manager", "gifu.staff", "hq", "cast.aoi"]) {
       users[login] = (await loadUserById(s.userIds[login]))!;
     }
     const shops = await sql<{ id: string; slug: string; corporation_id: string; day_cutoff_hour: number }>(
@@ -168,18 +168,21 @@ d("管理端", () => {
     expect(row.summary).toContain("コース");
   });
 
-  it("验收⑧：别店账号拿不到本店的单（详情、号码、操作全部当作不存在）", async () => {
+  it("验收⑧：本站范围外的单拿不到（详情、号码、操作全部当作不存在）；无管理角色被拦", async () => {
     const date = nextDate();
     await scheduleShift("komaki", "mio", date, "18:00", "26:00");
     const h = await webHold("komaki", "mio", date, "20:00");
-    // 名古屋店员用名古屋的店铺范围查小牧的单
+    // 以演示店（名古屋）为范围查本站（小牧）的单：当作不存在
     expect(await getBookingDetail(users["nagoya.staff"], scopes.nagoya, h.bookingId)).toBeNull();
     expect(await revealPhone(users["nagoya.staff"], scopes.nagoya, h.bookingId)).toBeNull();
     await expectAdminError(claimBooking(users["nagoya.staff"], scopes.nagoya, h.bookingId), "not_found");
-    // 冒用小牧的店铺范围也不行（没有小牧的角色）
-    expect(await getBookingDetail(users["nagoya.staff"], scopes.komaki, h.bookingId)).toBeNull();
-    expect(await getLedger(users["nagoya.staff"], scopes.komaki, date)).toBeNull();
-    await expectAdminError(claimBooking(users["nagoya.staff"], scopes.komaki, h.bookingId), "forbidden");
+    // 单店化 B-2：角色单店全局，原演示店账号在本站范围内是正常管理员
+    expect(await getBookingDetail(users["nagoya.staff"], scopes.komaki, h.bookingId)).not.toBeNull();
+    expect(await getLedger(users["nagoya.staff"], scopes.komaki, date)).not.toBeNull();
+    // 女孩账号无管理角色：详情/台账/操作全部被拦
+    expect(await getBookingDetail(users["cast.aoi"], scopes.komaki, h.bookingId)).toBeNull();
+    expect(await getLedger(users["cast.aoi"], scopes.komaki, date)).toBeNull();
+    await expectAdminError(claimBooking(users["cast.aoi"], scopes.komaki, h.bookingId), "forbidden");
     // 本部可以看，但不能在台账上代操作
     expect(await getBookingDetail(users.hq, scopes.komaki, h.bookingId)).not.toBeNull();
     await expectAdminError(claimBooking(users.hq, scopes.komaki, h.bookingId), "forbidden");
@@ -408,11 +411,11 @@ d("管理端", () => {
     expect(feed.newHolds.map((x) => x.bookingNo)).toEqual([h.bookingNo]);
     expect(feed.cursor).toBeGreaterThan(first.cursor);
     expect(JSON.stringify(feed)).not.toContain("7776666");
-    expect(await getLedgerFeed(users["komaki.staff"], scopes.gifu, null)).toBeNull();
+    expect(await getLedgerFeed(users["cast.aoi"], scopes.gifu, null)).toBeNull();
   });
 
 
-  it("日报：営収记本店，未收/返金/终止分支分开计数，别店看不到本店的金额", async () => {
+  it("日报：営収记本站，未收/返金/终止分支分开计数，本站日报不含演示店金额", async () => {
     const date = nextDate();
     await scheduleShift("nagoya", "mei", date, "14:00", "20:00");
     await scheduleShift("nagoya", "saki", date, "14:00", "26:00");
@@ -460,13 +463,13 @@ d("管理端", () => {
     expect(r.backYen).toBeNull(); // 店员看不到バック合计
     const mr = (await getDailyReport(users["nagoya.manager"], scopes.nagoya, date))!;
     expect(mr.backYen).not.toBeNull();
-    // 别店（小牧）的日报里没有这笔营收
+    // 本站（小牧）的日报里没有名古屋这笔营收；女孩账号无权看日报
     const komaki = (await getDailyReport(users["komaki.manager"], scopes.komaki, date))!;
     expect(komaki.revenueYen).toBe(0);
-    expect(await getDailyReport(users["komaki.manager"], scopes.nagoya, date)).toBeNull();
+    expect(await getDailyReport(users["cast.aoi"], scopes.nagoya, date)).toBeNull();
   });
 
-  it("派单看板：只列本店的確定/派遣中/対応中，并给出同一女孩在本店的下一单", async () => {
+  it("派单看板：只列本站范围的確定/派遣中/対応中，并给出同一女孩的下一单", async () => {
     const date = nextDate();
     await scheduleShift("gifu", "kaede", date, "14:00", "26:00");
     const u = users["gifu.staff"];
@@ -492,7 +495,8 @@ d("管理端", () => {
     expect(row.status).toBe("dispatched");
     expect(row.nextBooking?.id).toBe(second.bookingId);
     expect(board.some((x) => x.id === second.bookingId)).toBe(true);
-    expect(await getDispatchBoard(users["nagoya.staff"], scopes.gifu, date)).toBeNull();
+    expect(await getDispatchBoard(users["cast.aoi"], scopes.gifu, date)).toBeNull();
+    expect((await getDispatchBoard(users["nagoya.staff"], scopes.komaki, date))!.some((x) => x.id === first.bookingId)).toBe(false);
   });
 
   it("错误文案：每种管理端错误都有日语提示", () => {

@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closePool, query } from "@/server/db";
-import { canAccessShop, canUseAdmin, canUseCastPortal, homePathFor } from "@/server/authz";
-import { authenticate, createSession, listAccessibleShops, loadUserById, loadUserBySessionToken } from "@/server/users";
+import { ADMIN_ROLES, canAccessSiteShop, canUseAdmin, canUseCastPortal, hasRole, homePathFor } from "@/server/authz";
+import { authenticate, createSession, loadUserById, loadUserBySessionToken } from "@/server/users";
 import {
   getMyShifts,
+  getSiteShop,
   getPublicCastProfile,
   getPublicShopBySlug,
   getShopById,
@@ -16,7 +17,7 @@ import { resetTestDatabase, TEST_DATABASE_URL } from "./setup";
 
 const d = TEST_DATABASE_URL ? describe : describe.skip;
 
-d("角色与店铺隔离", () => {
+d("角色与单店管理端（B-2：角色单店全局）", () => {
   let s: SeedResult;
   beforeAll(async () => {
     s = await resetTestDatabase(new Date("2026-12-12T06:00:00Z"));
@@ -24,8 +25,8 @@ d("角色与店铺隔离", () => {
   afterAll(closePool);
 
   const user = async (login: string) => (await loadUserById(s.userIds[login]))!;
-  const shop = async (slug: string) => {
-    const row = (await getShopById(s.shopIds[slug]))!;
+  const siteScope = async () => {
+    const row = (await getSiteShop())!;
     return { id: row.id, corporationId: row.corporation_id };
   };
 
@@ -44,32 +45,58 @@ d("角色与店铺隔离", () => {
     expect(await loadUserBySessionToken(token)).toBeNull();
   });
 
-  it("小牧店长只能进小牧，进不了岐阜/名古屋", async () => {
-    const u = await user("komaki.manager");
-    expect(canAccessShop(u, await shop("komaki"))).toBe(true);
-    expect(canAccessShop(u, await shop("gifu"))).toBe(false);
-    expect(canAccessShop(u, await shop("nagoya"))).toBe(false);
-    expect((await listAccessibleShops(u)).map((x) => x.slug)).toEqual(["komaki"]);
-  });
-
-  it("本部与经理可见本法人全部三店", async () => {
-    for (const login of ["hq", "finance"]) {
-      const u = await user(login);
-      expect((await listAccessibleShops(u)).map((x) => x.slug)).toEqual(["gifu", "komaki", "nagoya"]);
-      expect(canAccessShop(u, await shop("nagoya"))).toBe(true);
+  it("本站解析：SITE_SHOP_SLUG 未设定时确定性落到最早创建的店（种子为小牧）", async () => {
+    const saved = process.env.SITE_SHOP_SLUG;
+    try {
+      delete process.env.SITE_SHOP_SLUG;
+      expect((await getSiteShop())?.slug).toBe("komaki");
+      process.env.SITE_SHOP_SLUG = "komaki";
+      expect((await getSiteShop())?.slug).toBe("komaki");
+      expect((await getSiteShop())?.id).toBe(s.shopIds.komaki);
+    } finally {
+      if (saved === undefined) delete process.env.SITE_SHOP_SLUG;
+      else process.env.SITE_SHOP_SLUG = saved;
     }
   });
 
-  it("他法人的店一律拒绝（即便是本部角色）", async () => {
+  it("现有管理员账号全部可进本站管理端（角色不再带店铺维度）", async () => {
+    const scope = await siteScope();
+    for (const login of [
+      "komaki.manager", "komaki.staff", "gifu.manager", "gifu.staff",
+      "nagoya.manager", "nagoya.staff", "hq", "finance",
+    ]) {
+      const u = await user(login);
+      expect(canUseAdmin(u), login).toBe(true);
+      expect(canAccessSiteShop(u, scope), login).toBe(true);
+      expect(hasRole(u, ADMIN_ROLES), login).toBe(true);
+    }
+  });
+
+  it("角色不足仍被拦：店员进不了店长/本部功能区，本部功能区只给 hq", async () => {
+    const scope = await siteScope();
+    const staff = await user("komaki.staff");
+    expect(canAccessSiteShop(staff, scope, ["manager", "hq"])).toBe(false);
+    expect(canAccessSiteShop(staff, scope, ["hq"])).toBe(false);
+    const manager = await user("komaki.manager");
+    expect(canAccessSiteShop(manager, scope, ["manager", "hq"])).toBe(true);
+    expect(canAccessSiteShop(manager, scope, ["hq"])).toBe(false);
+    const hq = await user("hq");
+    expect(canAccessSiteShop(hq, scope, ["hq"])).toBe(true);
+    const finance = await user("finance");
+    expect(canAccessSiteShop(finance, scope, ["hq", "finance"])).toBe(true);
+    expect(canAccessSiteShop(finance, scope, ["manager", "hq"])).toBe(false);
+  });
+
+  it("他法人一律拒绝（即便是本部角色）", async () => {
     const u = await user("hq");
-    expect(canAccessShop(u, { id: s.shopIds.komaki, corporationId: "00000000-0000-0000-0000-000000000000" })).toBe(false);
+    expect(canAccessSiteShop(u, { corporationId: "00000000-0000-0000-0000-000000000000" })).toBe(false);
   });
 
   it("女孩账号进不了管理端，只能进女孩端；落地页正确", async () => {
     const cast = await user("cast.aoi");
     expect(canUseAdmin(cast)).toBe(false);
     expect(canUseCastPortal(cast)).toBe(true);
-    expect(canAccessShop(cast, await shop("komaki"))).toBe(false);
+    expect(canAccessSiteShop(cast, await siteScope())).toBe(false);
     expect(homePathFor(cast)).toBe("/cast");
     expect(homePathFor(await user("gifu.staff"))).toBe("/admin");
   });

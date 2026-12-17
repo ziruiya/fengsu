@@ -204,13 +204,13 @@ d("运维与数据治理", () => {
     expect((await sql(`SELECT action FROM audit_logs WHERE action LIKE 'test.%'`)).map((x) => x.action)).toEqual(["test.recent"]);
   });
 
-  it("审计日志查询：只给本部；按操作前缀、店铺、操作者筛选；翻页", async () => {
+  it("审计日志查询：只给本部；只看本站+法人级记录（演示店不出现）；按操作前缀、操作者筛选；翻页", async () => {
     const today = addDays(s.startDate, 0);
-    const range = { from: addDays(today, -1), to: addDays(today, 1) };
+    const range = { from: addDays(today, -1), to: addDays(today, 1), siteShopId: s.shopIds.komaki };
     expect(await searchAuditLogs(u.finance, range)).toBeNull();
     expect(await searchAuditLogs(u["komaki.manager"], range)).toBeNull();
     expect(await getAuditFilterOptions(u.finance)).toBeNull();
-    expect(await searchAuditLogs(u.hq, { from: range.to, to: range.from })).toBeNull();
+    expect(await searchAuditLogs(u.hq, { from: range.to, to: range.from, siteShopId: s.shopIds.komaki })).toBeNull();
 
     await sql(
       `INSERT INTO audit_logs (actor_user_id, shop_id, action, target_type, target_id)
@@ -228,8 +228,15 @@ d("运维与数据治理", () => {
     const byActor = (await searchAuditLogs(u.hq, { ...range, actorUserId: s.userIds.hq }))!;
     expect(byActor.rows.map((r) => r.action)).toContain("retention.policy_update");
     expect(byActor.rows.every((r) => r.actorUserId === s.userIds.hq)).toBe(true);
-    const byShop = (await searchAuditLogs(u.hq, { ...range, shopId: s.shopIds.gifu }))!;
-    expect(byShop.rows).toHaveLength(0);
+    // 演示店（岐阜）的审计记录不进本站管理端
+    await sql(
+      `INSERT INTO audit_logs (actor_user_id, shop_id, action) VALUES ($1, $2, 'booking.phone_reveal')`,
+      [s.userIds["gifu.staff"], s.shopIds.gifu],
+    );
+    const siteOnly = (await searchAuditLogs(u.hq, { ...range, action: "booking." }))!;
+    expect(siteOnly.rows.every((r) => r.shopId === s.shopIds.komaki)).toBe(true);
+    const options = (await getAuditFilterOptions(u.hq))!;
+    expect(options).not.toHaveProperty("shops");
     // LIKE 的通配符按字面处理
     expect((await searchAuditLogs(u.hq, { ...range, action: "%" }))!.rows).toHaveLength(0);
     const sys = (await searchAuditLogs(u.hq, { ...range, action: "retention.run" }))!;

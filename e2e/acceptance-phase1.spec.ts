@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { PoolClient } from "pg";
 import * as kernel from "@/server/booking/kernel";
+import { addDays } from "@/lib/time/tokyo";
 import { at } from "./fixtures";
 import {
   bookingByRef,
@@ -67,17 +68,12 @@ test.describe("§11 一期验收", () => {
     expect(n).toBe(1);
   });
 
-  test("② 同一人不重叠：小牧已约的时段不能再约她，别店也约不到她", async ({ browser }) => {
+  test("② 同一人不重叠：本站已约的时段不能再约她（单店管理端无别店入口，演示店隔离见⑧）", async ({ browser }) => {
     const komaki = await loginAs(browser, "komaki.staff");
     const a = await phoneOrder(komaki, "komaki", "aoi", "15:30", 60);
     expect(a.ok, a.message).toBe(true);
 
-    // 名古屋在同一时段（她在小牧上班、名古屋无班）→ 不可约
-    const nagoya = await loginAs(browser, "nagoya.staff");
-    const b = await phoneOrder(nagoya, "nagoya", "aoi", "15:30", 60);
-    expect(b.ok).toBe(false);
-
-    // 同店同一人时段重叠也不行
+    // 同一人时段重叠不行
     const c = await phoneOrder(komaki, "komaki", "aoi", "16:00", 60);
     expect(c.ok).toBe(false);
   });
@@ -169,12 +165,13 @@ test.describe("§11 一期验收", () => {
   });
 
   test("⑤ 未接通分清两种：有拨打记录→連絡不通、无拨打记录→店舗未対応（店长收到漏拨提醒）", async ({ browser }) => {
-    const a = await webHold("gifu", "yui", "12:00", 70);
-    const b = await webHold("gifu", "yui", "15:00", 70);
-    const staff = await loginAs(browser, "gifu.staff");
+    const day = addDays(state().day, 1);
+    const a = await webHold("komaki", "mio", "12:00", 60, { date: day });
+    const b = await webHold("komaki", "mio", "15:00", 60, { date: day });
+    const staff = await loginAs(browser, "komaki.staff");
 
     // A：店员拨了但客人没接
-    await staff.goto(bookingUrl("gifu", a.bookingId));
+    await staff.goto(bookingUrl("komaki", a.bookingId));
     await staff.getByRole("button", { name: "担当になって発信する" }).click();
     await staff.locator("select[name=result]").selectOption("no_answer");
     await staff.getByRole("button", { name: "発信を記録" }).click();
@@ -193,43 +190,45 @@ test.describe("§11 一期验收", () => {
     } finally {
       c.release();
     }
-    await staff.goto(`/admin/shops/${state().shopIds.gifu}/ledger`);
+    await staff.goto("/admin/ledger");
 
-    await staff.goto(bookingUrl("gifu", a.bookingId));
+    await staff.goto(bookingUrl("komaki", a.bookingId));
     await expectStatus(staff, "連絡不通で期限切れ");
-    await staff.goto(bookingUrl("gifu", b.bookingId));
+    await staff.goto(bookingUrl("komaki", b.bookingId));
     await expectStatus(staff, "店舗未対応で期限切れ");
 
     // 漏拨提醒店长（看板置顶）
-    const manager = await loginAs(browser, "gifu.manager");
-    await manager.goto(`/admin/shops/${state().shopIds.gifu}`);
+    const manager = await loginAs(browser, "komaki.manager");
+    await manager.goto("/admin");
     await expect(manager.getByRole("heading", { name: /店舗未対応で期限切れ/ })).toBeVisible();
   });
 
   test("⑥ 派出后当前枠禁约，未来真实空档仍可约", async ({ browser }) => {
-    const staff = await loginAs(browser, "nagoya.staff");
-    const first = await phoneOrder(staff, "nagoya", "mei", "13:00", 60);
+    const day = addDays(state().day, 1);
+    const staff = await loginAs(browser, "komaki.staff");
+    const first = await phoneOrder(staff, "komaki", "mio", "13:00", 60, { date: day });
     expect(first.ok, first.message).toBe(true);
-    await staff.goto(bookingUrl("nagoya", first.bookingId!));
+    await staff.goto(bookingUrl("komaki", first.bookingId!));
     await staff.getByRole("button", { name: "派遣する" }).click();
     await expectStatus(staff, "派遣中");
 
-    const clash = await phoneOrder(staff, "nagoya", "mei", "13:30", 60);
+    const clash = await phoneOrder(staff, "komaki", "mio", "13:30", 60, { date: day });
     expect(clash.ok).toBe(false);
-    const later = await phoneOrder(staff, "nagoya", "mei", "18:00", 60);
+    const later = await phoneOrder(staff, "komaki", "mio", "18:00", 60, { date: day });
     expect(later.ok, later.message).toBe(true);
   });
 
   test("⑦ 改期失败时原单原样保留", async ({ browser }) => {
-    const staff = await loginAs(browser, "nagoya.staff");
-    const x = await phoneOrder(staff, "nagoya", "nana", "12:00", 60);
-    const y = await phoneOrder(staff, "nagoya", "nana", "15:00", 60);
+    const day = addDays(state().day, 1);
+    const staff = await loginAs(browser, "komaki.staff");
+    const x = await phoneOrder(staff, "komaki", "mio", "20:00", 60, { date: day });
+    const y = await phoneOrder(staff, "komaki", "mio", "22:00", 60, { date: day });
     expect(x.ok && y.ok, `${x.message} / ${y.message}`).toBe(true);
     const before = await bookingRow(x.bookingId!);
 
     // 把 x 改到 y 的时段 → 冲突
-    const p = new URLSearchParams({ reschedule: x.bookingId!, start: "15:00" });
-    await staff.goto(`/admin/shops/${state().shopIds.nagoya}/bookings/new?${p}`);
+    const p = new URLSearchParams({ reschedule: x.bookingId!, start: "22:00" });
+    await staff.goto(`/admin/bookings/new?${p}`);
     await expect(staff.getByRole("heading", { name: "内容の確認" })).toBeVisible();
     await staff.locator("input[name=consent]").check();
     await staff.getByRole("button", { name: "この内容に変更する" }).click();
@@ -241,31 +240,20 @@ test.describe("§11 一期验收", () => {
     expect(after.ends_at.getTime()).toBe(before.ends_at.getTime());
   });
 
-  test("⑧ 门店间看不到对方的预约与号码（他店单据/台账一律 404）", async ({ browser }) => {
-    const nagoya = await loginAs(browser, "nagoya.staff");
-    const o = await phoneOrder(nagoya, "nagoya", "mei", "20:00", 60, { phone: "09011112222", customerName: "名古屋だけの客" });
-    expect(o.ok, o.message).toBe(true);
-    // 本店：号码默认遮盖
-    await nagoya.goto(bookingUrl("nagoya", o.bookingId!));
-    await expect(nagoya.locator("main")).not.toContainText("09011112222");
-
+  test("⑧ 演示店的预约与号码不进单店管理端（单据 id 直达 404、台账不列出）", async ({ browser }) => {
+    // DB 里仍有演示店（名古屋）数据：客人端建一单，管理端（本站=小牧）不得看到
+    const o = await webHold("nagoya", "mei", "20:00", 60, { phone: "09011112222", customerName: "名古屋だけの客" });
     const komaki = await loginAs(browser, "komaki.staff");
-    for (const path of [
-      bookingUrl("nagoya", o.bookingId!),
-      `/admin/shops/${state().shopIds.nagoya}/ledger`,
-      `/admin/shops/${state().shopIds.nagoya}/reports/daily`,
-      // 本店 URL 里塞他店单据 id 也不行
-      `/admin/shops/${state().shopIds.komaki}/bookings/${o.bookingId}`,
-    ]) {
-      await komaki.goto(path);
-      await expect(komaki.locator("body"), path).toContainText("404");
-      await expect(komaki.locator("body"), path).not.toContainText("09011112222");
-      await expect(komaki.locator("body"), path).not.toContainText("名古屋だけの客");
-    }
-    // 小牧台账不含名古屋的单
-    await komaki.goto(`/admin/shops/${state().shopIds.komaki}/ledger`);
+    await komaki.goto(bookingUrl("komaki", o.bookingId));
+    await expect(komaki.locator("body")).toContainText("404");
+    await expect(komaki.locator("body")).not.toContainText("09011112222");
+    await expect(komaki.locator("body")).not.toContainText("名古屋だけの客");
+    // 旧 URL 301 到本站台账，同样不含演示店的单
+    await komaki.goto(`/admin/shops/${state().shopIds.nagoya}/ledger`);
+    await expect(komaki).toHaveURL(/\/admin\/ledger$/);
     await expect(komaki.locator("main")).toContainText("予約台帳");
     await expect(komaki.locator("main")).not.toContainText("名古屋だけの客");
+    await expect(komaki.locator("main")).not.toContainText("2222");
   });
 
   test("⑨ 展示价与计价同源同版本：3 名女孩 × 全コース验算", async ({ page, browser }) => {
@@ -274,8 +262,7 @@ test.describe("§11 一期验收", () => {
     const surchargeLabels = (await sql<{ label: string }>("SELECT DISTINCT label FROM price_book_time_surcharges")).map((r) => r.label);
     for (const [shop, cast] of [
       ["komaki", "hinata"],
-      ["nagoya", "nana"], // 有特別指名料
-      ["gifu", "yui"],
+      ["komaki", "sakura"], // 有特別指名料
     ] as const) {
       // 客人端：女孩页的料金表（コース × 指名种类）
       await page.goto(`/girl/${s.castIds[cast]}`);

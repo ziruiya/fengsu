@@ -169,3 +169,33 @@ describe("検索結果の表示三要素（2026-12-17 追加項）：favicon / W
     expect((meta.openGraph as { description?: string }).description).toBe("紹介文テスト");
   });
 });
+
+describe("管理端单店化 B-2：旧管理端 URL 301（next.config redirects）", () => {
+  it("旧 shops/hq 路径全部 301 到新路径，master 并入设置区", async () => {
+    const config = (await import("../../next.config")).default;
+    const redirects = await config.redirects!();
+    expect(redirects).toEqual([
+      { source: "/admin/hq/master", destination: "/admin/settings", statusCode: 301 },
+      { source: "/admin/hq", destination: "/admin", statusCode: 301 },
+      { source: "/admin/hq/:path*", destination: "/admin/:path*", statusCode: 301 },
+      { source: "/admin/shops", destination: "/admin", statusCode: 301 },
+      { source: "/admin/shops/:shopId", destination: "/admin", statusCode: 301 },
+      { source: "/admin/shops/:shopId/:path*", destination: "/admin/:path*", statusCode: 301 },
+    ]);
+  });
+
+  it("src 内不再有 /admin/shops/ 与 /admin/hq/ 的 URL 字面量（301 配置在 next.config）", () => {
+    const root = process.cwd();
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = path.join(dir, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (/\.(ts|tsx)$/.test(name)) files.push(p);
+      }
+    };
+    walk(path.join(root, "src"));
+    const offenders = files.filter((p) => /["'`]\/admin\/(shops|hq)\//.test(readFileSync(p, "utf8")));
+    expect(offenders.map((p) => path.relative(root, p))).toEqual([]);
+  });
+});

@@ -95,7 +95,7 @@ d("管理端・出勤管理", () => {
   beforeAll(async () => {
     s = await resetTestDatabase();
     pool = new Pool({ connectionString: TEST_DATABASE_URL, max: 10, options: "-c TimeZone=Asia/Tokyo" });
-    for (const login of ["komaki.staff", "komaki.manager", "nagoya.staff", "nagoya.manager", "gifu.manager", "hq"]) {
+    for (const login of ["komaki.staff", "komaki.manager", "nagoya.staff", "nagoya.manager", "gifu.manager", "hq", "cast.aoi"]) {
       users[login] = (await loadUserById(s.userIds[login]))!;
     }
     const shops = (await pool.query("SELECT id, slug, corporation_id, day_cutoff_hour FROM shops")).rows;
@@ -114,7 +114,7 @@ d("管理端・出勤管理", () => {
     await closePool();
   });
 
-  it("直接编辑本店班次：即时更新可用性、逐次审计、禁止他店越权", async () => {
+  it("直接编辑本站班次：即时更新可用性、逐次审计、范围外当作不存在", async () => {
     const date = nextDate();
     const host = scopes.komaki;
     const staff = users["komaki.staff"];
@@ -150,7 +150,10 @@ d("管理端・出勤管理", () => {
     const createLog = auditEntry("create", null, created.period);
     expect(await logs()).toEqual([createLog]);
 
-    await expectCode(editConfirmedShiftAt(users["nagoya.staff"], host, { kind: "update", shiftId, ...updated }), "forbidden");
+    // 角色单店全局后应用层放行，但 DB shifts_guard 仍按 user_roles.shop_id 守直改入口
+    // （列保留到 C 档）：原演示店账号的 grant shop 不是本站时，触发器拒绝直改。
+    await expectCode(editConfirmedShiftAt(users["nagoya.staff"], host, { kind: "update", shiftId, ...updated }), "shift_immutable");
+    await expectCode(editConfirmedShiftAt(users.hq, host, { kind: "update", shiftId, ...updated }), "forbidden");
     await expectCode(
       editConfirmedShiftAt(users["nagoya.staff"], scopes.nagoya, { kind: "update", shiftId, ...updated }),
       "not_found",
@@ -222,12 +225,12 @@ d("管理端・出勤管理", () => {
     expect(after.find((x) => x.id === req.shiftId)).toMatchObject({ status: "rejected", rejectedNote: "当日は枠が埋まっている" });
   });
 
-  it("范围隔离：别店账号看不到/动不了本店班次；本部只读", async () => {
+  it("范围隔离：本站范围外的班次动不了；无管理角色看不到；本部只读", async () => {
     const date = nextDate();
     const r = await enterProxyShift(users["komaki.staff"], scopes.komaki, proxy("komaki", "sakura", date, "18:00", "24:00"));
-    expect(await listShopShifts(users["nagoya.staff"], scopes.komaki, ...window(date))).toBeNull();
+    expect(await listShopShifts(users["cast.aoi"], scopes.komaki, ...window(date))).toBeNull();
     await expectCode(withdrawShiftAt(users["nagoya.staff"], scopes.nagoya, r.shiftId), "not_found");
-    await expectCode(withdrawShiftAt(users["nagoya.staff"], scopes.komaki, r.shiftId), "forbidden");
+    await expectCode(withdrawShiftAt(users["cast.aoi"], scopes.komaki, r.shiftId), "forbidden");
     expect(await listShopShifts(users.hq, scopes.komaki, ...window(date))).not.toBeNull();
     await expectCode(withdrawShiftAt(users.hq, scopes.komaki, r.shiftId), "forbidden");
     await withdrawShiftAt(users["komaki.staff"], scopes.komaki, r.shiftId);
@@ -271,7 +274,7 @@ d("管理端・出勤管理", () => {
     const tasks = (await listFollowups(users["komaki.staff"], scopes.komaki))!;
     const task = tasks.find((t) => t.bookingId === hold.bookingId)!;
     expect(task).toMatchObject({ reason: "shift_cancelled", stageName: "ひなた" });
-    expect(await listFollowups(users["nagoya.staff"], scopes.komaki)).toBeNull();
+    expect(await listFollowups(users["cast.aoi"], scopes.komaki)).toBeNull();
     await expectCode(closeFollowupAt(users["nagoya.staff"], scopes.nagoya, task.id, "x"), "not_found");
     await expectCode(closeFollowupAt(users["komaki.staff"], scopes.komaki, task.id, " "), "invalid");
     await closeFollowupAt(users["komaki.staff"], scopes.komaki, task.id, "お客様に連絡し翌日に変更");

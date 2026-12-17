@@ -135,12 +135,12 @@ d("照片与媒体", () => {
     expect(await files()).toEqual(before);
   });
 
-  it("审核前：公开路由拿不到；母版只给本人与所属店店长/本部，受入店店长、店员、其他女孩都当不存在", async () => {
+  it("审核前：公开路由拿不到；母版只给本人与店长/本部，店员、经理、其他女孩都当不存在", async () => {
     const { submissionId } = await submitPhoto(aoi, { bytes: await gpsPhoto("#393"), consent: true });
     expect(await getPrivateMedia(aoi, submissionId)).not.toBeNull();
     expect(await getPrivateMedia(u["komaki.manager"], submissionId)).not.toBeNull();
     expect(await getPrivateMedia(u.hq, submissionId)).not.toBeNull();
-    expect(await getPrivateMedia(u["nagoya.manager"], submissionId)).toBeNull();
+    expect(await getPrivateMedia(u["nagoya.manager"], submissionId)).not.toBeNull(); // 店长单店全局
     expect(await getPrivateMedia(u["komaki.staff"], submissionId)).toBeNull();
     expect(await getPrivateMedia(u.finance, submissionId)).toBeNull();
     expect(await getPrivateMedia(hinata, submissionId)).toBeNull();
@@ -148,10 +148,10 @@ d("照片与媒体", () => {
     const queue = (await listReviewQueue(u["komaki.manager"], komaki()))!;
     const item = queue.find((q) => q.id === submissionId)!;
     expect(item.photo).toMatchObject({ hadExif: true, hadGps: true, width: 600, height: 400 });
-    expect(await listReviewQueue(u["nagoya.manager"], komaki())).toBeNull();
+    expect(await listReviewQueue(u["nagoya.manager"], komaki())).not.toBeNull();
     expect(await listReviewQueue(u["komaki.staff"], komaki())).toBeNull();
-    await expectCode(approveSubmission(u["nagoya.manager"], submissionId), "not_found");
     await expectCode(approveSubmission(u["komaki.staff"], submissionId), "not_found");
+    await expectCode(approveSubmission(u.finance, submissionId), "not_found");
   });
 
   it("通过：生成 w320/w640/w1280 webp（无元数据）挂在随机 token 下；下架后立刻 404、文件删除", async () => {
@@ -186,7 +186,7 @@ d("照片与媒体", () => {
     expect((await files()).filter((f) => f.startsWith(`public/${sub.public_key}/`))).toHaveLength(3);
 
     await expectCode(takeDownSubmission(u["komaki.manager"], submissionId, "  "), "reason_required");
-    await expectCode(takeDownSubmission(u["nagoya.manager"], submissionId, "他店"), "not_found");
+    await expectCode(takeDownSubmission(u["komaki.staff"], submissionId, "店员"), "not_found");
     await takeDownSubmission(u["komaki.manager"], submissionId, "本人の申し出（テスト）");
 
     expect(await getPublicMedia(sub.public_key, "w640")).toBeNull();
@@ -233,7 +233,7 @@ d("照片与媒体", () => {
     const [master] = await sql<{ storage_key: string }>(`SELECT storage_key FROM media_objects WHERE submission_id = $1`, [submissionId]);
     expect(await files()).toContain(master.storage_key);
     await expectCode(rejectSubmission(u["nagoya.manager"], submissionId, ""), "reason_required");
-    await expectCode(rejectSubmission(u["komaki.manager"], submissionId, "他店"), "not_found");
+    await expectCode(rejectSubmission(u["komaki.staff"], submissionId, "店员"), "not_found");
     await rejectSubmission(u["nagoya.manager"], submissionId, "背景に住所がわかるものが写っています");
     expect(await files()).not.toContain(master.storage_key);
     const [mine] = (await listMySubmissions(nana)).filter((m) => m.id === submissionId);
