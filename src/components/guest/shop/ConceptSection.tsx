@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { Locale } from "@/i18n/config";
 import { guestMessages } from "@/i18n/messages/guest";
 import { shopAccent } from "@/lib/shop-accent";
@@ -13,10 +14,13 @@ export function ConceptSection({ shop, locale }: { shop: PublicShopView; locale:
         <h2 className="font-display text-[25px] leading-[34px] font-bold">{t.conceptHeading}</h2>
         <p className="mt-3.5 text-[15px] leading-[25px] whitespace-pre-line">{shop.concept}</p>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Image
         src={`/shops/${shop.slug}/concept.jpg`}
-        alt=""
+        alt={t.conceptAlt(shop.name, shop.city)}
+        width={1600}
+        height={3200}
+        sizes="(min-width: 768px) 736px, calc(100vw - 2rem)"
+        quality={80}
         loading="lazy"
         className="mt-3.5 aspect-video w-full rounded-[2px] object-cover"
       />

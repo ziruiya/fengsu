@@ -164,6 +164,8 @@ async function GirlContent({ params, searchParams }: Props) {
             sizes="8rem"
             width={photos[0].width}
             height={photos[0].height}
+            loading="eager"
+            fetchPriority="high"
             alt={photos[0].caption ?? `${cast.stageName}（${cast.homeShop.name}）`}
             className="h-44 w-[8.25rem] shrink-0 rounded-lg object-cover"
           />

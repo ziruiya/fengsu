@@ -71,7 +71,7 @@ async function DiaryContent({ params }: Pick<Props, "params">) {
       </p>
       {diary.imageUrl && (
         // eslint-disable-next-line @next/next/no-img-element -- 日記の派生画像はアクセス制御と下架時の即時失効が必要。
-        <img src={diary.imageUrl} alt={t.heading} className="max-h-[32rem] max-w-full rounded object-contain" />
+        <img src={diary.imageUrl} alt={`${diary.stageName}「${diary.title}」の写真`} loading="eager" fetchPriority="high" className="max-h-[32rem] max-w-full rounded object-contain" />
       )}
       <p className="whitespace-pre-wrap break-words">{diary.body}</p>
     </article>

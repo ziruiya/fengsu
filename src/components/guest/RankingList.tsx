@@ -19,7 +19,7 @@ export function RankingList({ entries, locale }: {
             </span>
             {photo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={photo.src} srcSet={photo.srcSet} sizes="48px" alt="" loading="lazy"
+              <img src={photo.src} srcSet={photo.srcSet} sizes="48px" width={photo.width} height={photo.height} alt={`${stageName}の写真`} loading="lazy"
                 className="aspect-[3/4] w-12 shrink-0 rounded object-cover" />
             ) : (
               <div aria-hidden="true" className="flex aspect-[3/4] w-12 shrink-0 items-center justify-center rounded bg-gradient-to-b from-[#3a2433] to-[#6e1a38] font-display font-bold text-white">
