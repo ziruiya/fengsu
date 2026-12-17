@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { listAreaPaths, publicShops } from "@/server/guest/area";
 import { listStationPaths } from "@/server/guest/station";
-import { getHomeShopCasts, getPickupCasts, getShopCastCards } from "@/server/guest/pages";
+import { getHomeShopCasts, getPickupCasts, getShopCastCards, siteShop } from "@/server/guest/pages";
 import { localeOf } from "@/server/guest/locale";
 import { businessDateOf } from "@/lib/time/tokyo";
 import { absoluteUrl, publicMetadata, SITE_NAME } from "@/lib/site";
@@ -13,7 +13,7 @@ import { localizedPath } from "@/i18n/routing";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 import { guestUiMessages } from "@/i18n/messages/guest-ui";
-import { PHONE_ONLY_MODE, SHOP_PHONE_DISPLAY, SHOP_PHONE_TEL_HREF } from "@/lib/features";
+import { PHONE_ONLY_MODE, shopPhoneDisplay, shopPhoneTelHref } from "@/lib/features";
 import { AvailabilityStrip, CampaignStrip, JsonLd, Loading, ShopTabs } from "@/components/guest/ui";
 import { DiaryList } from "@/components/guest/DiaryList";
 import { getCurrentMember } from "@/lib/auth/member-session";
@@ -40,9 +40,11 @@ import { shopJsonLd } from "@/server/guest/seo";
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const locale = await localeOf(params);
   const t = guestMessages[locale].home;
+  // プリレンダをブロックしないため DB を引かず、インスタンス固定の slug（env）で上書きを引く
+  const ov = t.overrides[process.env.SITE_SHOP_SLUG as keyof typeof t.overrides];
   // 单店：首页就是本店的门面，标题只用站名，不写「店舗一覧」
-  const title = t.seoTitle(SITE_NAME);
-  const description = t.seoDescription(SITE_NAME);
+  const title = ov ? ov.seoTitle(SITE_NAME) : t.seoTitle(SITE_NAME);
+  const description = ov ? ov.seoDescription(SITE_NAME) : t.seoDescription(SITE_NAME);
   return {
     ...publicMetadata({ title, description, path: "/", locale }),
     // 首页标题不加模板后缀（已含站名）
@@ -58,28 +60,40 @@ export default async function HomePage({ params, searchParams }: PageProps<"/[la
       <Suspense fallback={<Loading />}>
         <ShopList locale={locale} searchParams={searchParams} />
       </Suspense>
-      {PHONE_ONLY_MODE ? (
-        <a
-          href={SHOP_PHONE_TEL_HREF}
-          className="g-card flex min-h-14 items-center justify-between px-4 text-sm font-bold hover:border-accent/50"
-        >
-          {guestUiMessages[locale].actionBar.call}（{SHOP_PHONE_DISPLAY}）
-          <span aria-hidden="true" className="text-gold">
-            ›
-          </span>
-        </a>
-      ) : (
-        <Link
-          href={localizedPath("/reservation", locale)}
-          className="g-card flex min-h-14 items-center justify-between px-4 text-sm font-bold hover:border-accent/50"
-        >
-          {m.nav.lookup}
-          <span aria-hidden="true" className="text-gold">
-            ›
-          </span>
-        </Link>
-      )}
+      <Suspense fallback={null}>
+        <PhoneCtaCard locale={locale} />
+      </Suspense>
     </div>
+  );
+}
+
+/** 首页下部の導線カード：電話専営時は本站店舗の番号（按店）で発信カードにする */
+async function PhoneCtaCard({ locale }: { locale: Locale }) {
+  const m = guestMessages[locale];
+  if (!PHONE_ONLY_MODE) {
+    return (
+      <Link
+        href={localizedPath("/reservation", locale)}
+        className="g-card flex min-h-14 items-center justify-between px-4 text-sm font-bold hover:border-accent/50"
+      >
+        {m.nav.lookup}
+        <span aria-hidden="true" className="text-gold">
+          ›
+        </span>
+      </Link>
+    );
+  }
+  const site = await siteShop(locale).catch(() => null);
+  return (
+    <a
+      href={shopPhoneTelHref(site?.phone)}
+      className="g-card flex min-h-14 items-center justify-between px-4 text-sm font-bold hover:border-accent/50"
+    >
+      {guestUiMessages[locale].actionBar.call}（{shopPhoneDisplay(site?.phone)}）
+      <span aria-hidden="true" className="text-gold">
+        ›
+      </span>
+    </a>
   );
 }
 

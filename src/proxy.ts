@@ -51,6 +51,15 @@ export function legacyShopRedirect(path: string): string | null {
 async function exists(kind: string, a: string, b?: string): Promise<boolean> {
   const siteId = (await getSiteShop())?.id ?? null;
   switch (kind) {
+    case "area-alias": {
+      // エリア着陆页の別名（server/guest/area.ts の AREA_PAGE_ALIASES と対）：別名 slug 宛は対象店舗が本站なら存在扱い
+      const aliasShop: Record<string, string> = { miyoshi: "nukihime" };
+      const target = aliasShop[a];
+      if (!target) return false;
+      return (
+        await query(`SELECT 1 FROM shops s WHERE ${siteShopCondition("s", "$2")} AND s.slug = $1`, [target, siteId])
+      ).length > 0;
+    }
     case "girl":
       if (!UUID_RE.test(a)) return false;
       return (
@@ -135,7 +144,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(url);
   }
   const entity = entityOf(path);
-  if (entity && (await entityExists(...entity)) === false) {
+  // area 別名（miyoshi 等）は shops.area_slug では引けないため、通常の area 検査が false のときだけ別名検査で救う
+  if (entity && entity[0] === "area" && (await entityExists(...entity)) === false && (await entityExists("area-alias", entity[1], undefined)) === false) {
+    return NextResponse.rewrite(new URL("/_not-found-entity", request.url), { status: 404 });
+  }
+  if (entity && entity[0] !== "area" && (await entityExists(...entity)) === false) {
     return NextResponse.rewrite(new URL("/_not-found-entity", request.url), { status: 404 });
   }
 

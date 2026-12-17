@@ -182,6 +182,18 @@ export async function getShopById(id: string): Promise<ShopRow | null> {
  * 不做跨请求缓存：is_public 一改立即生效，且测试之间互不串扰；shops 表极小，解析成本可忽略。
  */
 export async function getSiteShop(): Promise<ShopRow | null> {
+  // 複数インスタンス並行運用（豊田・三好店批 2026-12-17）：SITE_SHOP_SLUG が指定された
+  // インスタンスはその slug の店舗を本站として固定する（プレビュー/第二店用）。
+  // 未指定時は従来の fail-closed 単店解析のまま（本番 1819nagoya.com は未指定）。
+  const pinnedSlug = process.env.SITE_SHOP_SLUG?.trim();
+  if (pinnedSlug) {
+    const [shop] = await query<ShopRow>(
+      `SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.slug = $1`,
+      [pinnedSlug],
+    );
+    if (!shop) throw new Error(`本站解析失败：SITE_SHOP_SLUG=${pinnedSlug} の店舗が存在しません`);
+    return shop;
+  }
   const publicShops = await query<ShopRow>(
     `SELECT ${SHOP_COLUMNS} FROM shops s WHERE s.is_public ORDER BY s.slug LIMIT 2`,
   );

@@ -10,16 +10,17 @@ import type { PublicShopListItem } from "@/server/shops";
  */
 export function HomeIntro({ shop, locale }: { shop: PublicShopListItem; locale: Locale }) {
   const t = guestMessages[locale].home.intro;
+  const ov = guestMessages[locale].home.overrides[shop.slug as keyof typeof guestMessages.ja.home.overrides];
   return (
     <div className="space-y-11">
       <section className="space-y-3">
-        <h2 className="g-h2">{t.heading}</h2>
-        <p className="text-sm leading-relaxed">{t.body(shop.name)}</p>
+        <h2 className="g-h2">{ov?.introHeading ?? t.heading}</h2>
+        <p className="text-sm leading-relaxed">{ov ? ov.introBody(shop.name) : t.body(shop.name)}</p>
       </section>
       <section className="space-y-3">
         <h2 className="g-h2">{t.firstHeading}</h2>
         <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">
-          {t.steps.map((step) => (
+          {t.steps(shop.phone).map((step) => (
             <li key={step}>{step}</li>
           ))}
         </ol>

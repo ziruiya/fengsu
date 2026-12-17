@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/price">): 
   const m = guestMessages[locale];
   return publicMetadata({
     title: m.shop.priceSeoTitle(shop.name, shop.city, shop.genre),
-    description: m.shop.priceSeoDescription(shop.name, shop.city),
+    description: m.shop.overrides[shop.slug as keyof typeof m.shop.overrides]?.priceSeoDescription(shop.name, shop.city) ?? m.shop.priceSeoDescription(shop.name, shop.city),
     path: "/price",
     locale,
   });

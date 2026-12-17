@@ -61,9 +61,9 @@ export const guestMessages = defineMessages({
         phone: "電話番号",
         areas: "対応エリア",
         firstHeading: "初めての方へ（ご予約は3ステップ）",
-        steps: [
+        steps: (phone: string) => [
           "女の子一覧・出勤情報から、気になる女の子をお選びください。",
-          "空き時間をご確認のうえ、お電話 090-3589-1818 でご予約ください。",
+          `空き時間をご確認のうえ、お電話 ${phone} でご予約ください。`,
           "ご指定の場所（ご自宅・ホテル等）でお待ちください。ご予約後、店舗から確認のお電話をいたします。",
         ],
       },
@@ -72,6 +72,20 @@ export const guestMessages = defineMessages({
       shopNavAria: "店舗へのリンク",
       // 画像 alt（SEO A7）：内容を正確に描写し、地名・店名は自然な範囲で。キーワードの詰め込み禁止。
       coverAlt: (shop: string) => `${shop}のトップ写真`,
+      // 店舗別 SEO/導入文の上書き（豊田・三好店批 2026-12-17）：slug で引く。
+      // 上書きが無い店舗は従来文案（一宮）のまま＝本番の表示は不変。
+      overrides: {
+        nukihime: {
+          seoTitle: (shop: string) => `豊田デリヘル・豊田風俗｜${shop}【公式】`,
+          seoDescription: (shop: string) =>
+            `愛知県豊田市・みよし市（三好）へ派遣する韓国・アジアン専門デリヘル「${shop}」【公式】。最安70分9,000円。会員登録不要で、お電話 090-8079-7711 でのご予約が可能です。本日の出勤・料金もこちらからご確認いただけます。`,
+          coverH1: (shop: string) => `豊田・三好対応のデリヘル｜${shop}`,
+          coverTitle: "豊田市・みよし市へ、アジアンビューティーな女の子がお伺いします♪ 初めての方も、まずはお気軽にお電話ください。",
+          introHeading: "豊田・三好対応の韓国・アジアン専門デリヘル",
+          introBody: (shop: string) =>
+            `「${shop}」は、岡崎・豊田エリアで人気の韓国・アジアン娘専門のデリヘル店です。素人の女の子たちが多く在籍し、みな容姿端麗で抜群のスタイル！豊田市・みよし市を中心に派遣いたします。会員登録は不要。初めての方も、まずはお気軽にお電話ください♪`,
+        },
+      },
       shopPageLink: "店舗ページへ",
       empty: "公開中の店舗はありません。",
       byArea: "エリアから探す",
@@ -190,6 +204,21 @@ export const guestMessages = defineMessages({
         `${name}（${city}）の料金システム。コース料金・指名料・オプション・延長料金。ネット予約の合計金額と同じ料金表です。`,
       infoDescription: (name: string, address: boolean) => `${name}の営業時間・電話番号・${address ? "所在地" : "派遣エリア"}。`,
       webStopped: "現在ネット予約の受付を停止しています。お電話でお問い合わせください。",
+      // 店舗別セクション SEO の上書き（豊田・三好店批 2026-12-17、slug で引く；無ければ従来文案）
+      overrides: {
+        nukihime: {
+          seoDescription: (city: string, genre: string, name: string, hours: string) =>
+            `${city}・みよし市に対応する「${name}」の${genre}店舗詳細ページ。営業時間（${descriptionHours(hours)}）、電話番号、派遣エリアのご案内はこちら。今すぐお気軽にお電話ください。`,
+          girlsSeoDescription: (name: string, city: string) =>
+            `${city}・みよし市エリアに派遣中！アジアンビューティーな女の子が多数在籍する「${name}」の女性一覧ページです。お好みのタイプの女の子を見つけて今すぐお電話ください。`,
+          scheduleSeoDescription: (name: string, city: string) =>
+            `「${name}」の出勤スケジュール。本日${city}やみよし市周辺で遊べる女の子の情報を随時更新中！会員登録不要で今すぐお電話にてご予約いただけます。`,
+          priceSeoDescription: (name: string, city: string) =>
+            `${city}のデリヘル「${name}」の料金プラン情報。70分9,000円のヌキ姫コースをはじめ、各種コース料金を分かりやすく掲載しています。`,
+          infoSeoDescription: (name: string, phone: string) =>
+            `豊田・三好エリアのデリヘル「${name}」のご利用の流れ。会員登録不要で、お電話（${phone}）一本で簡単にご予約いただけます。初心者の方も安心してご利用ください。`,
+        },
+      },
       topHeading: (name: string) => `${name} トップ`,
       today: (n: number) => `本日の出勤（${n}名）`,
       todayEmpty: "本日の出勤予定はありません。",

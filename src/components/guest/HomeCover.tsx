@@ -17,6 +17,7 @@ export function HomeCoverHead({
   locale: Locale;
 }) {
   const t = guestMessages[locale].home;
+  const ov = shops.length === 1 ? t.overrides[shops[0].slug as keyof typeof t.overrides] : undefined;
   return (
     <div className="-mx-4 -mt-4">
       <div className="g-band-dark px-4 py-5">
@@ -38,8 +39,8 @@ export function HomeCoverHead({
           />
           {shops.length === 1 ? (
             <div>
-              <h1 className="g-hero-title text-[26px] leading-[36px]">{t.coverH1(shops[0].name)}</h1>
-              <p className="mt-2 text-[15px] leading-[24px] opacity-90">{t.coverTitle}</p>
+              <h1 className="g-hero-title text-[26px] leading-[36px]">{ov ? ov.coverH1(shops[0].name) : t.coverH1(shops[0].name)}</h1>
+              <p className="mt-2 text-[15px] leading-[24px] opacity-90">{ov?.coverTitle ?? t.coverTitle}</p>
             </div>
           ) : (
             <h1 className="g-hero-title text-[26px] leading-[38px]">{t.coverTitle}</h1>

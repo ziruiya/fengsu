@@ -32,6 +32,14 @@ export type AreaPage = {
 /**
  * エリア / エリア×業種着陆页（§14.2 长尾结构）。只有真实存在公开店铺的组合才有页面（禁止空壳页）。
  */
+/**
+ * 派遣エリア着陆页の別名（豊田・三好店批 2026-12-17）：店舗の主エリア slug とは別に、
+ * 実派遣エリアである市への着陆页を 1 枚だけ許す。対象店舗が本站に出ていない場合は null（空壳页禁止は維持）。
+ */
+const AREA_PAGE_ALIASES: Record<string, { shopSlug: string; city: string }> = {
+  miyoshi: { shopSlug: "nukihime", city: "みよし市" },
+};
+
 export async function getAreaPage(
   areaSlug: string,
   genreSlug: string | null,
@@ -39,10 +47,14 @@ export async function getAreaPage(
   locale: Locale = "ja",
 ): Promise<AreaPage | null> {
   const all = await publicShops(businessDateOf(now), locale);
-  const shops = all.filter((s) => s.areaSlug === areaSlug && (genreSlug === null || s.genreSlug === genreSlug));
+  let shops = all.filter((s) => s.areaSlug === areaSlug && (genreSlug === null || s.genreSlug === genreSlug));
+  const alias = AREA_PAGE_ALIASES[areaSlug];
+  if (shops.length === 0 && alias) {
+    shops = all.filter((s) => s.slug === alias.shopSlug && (genreSlug === null || s.genreSlug === genreSlug));
+  }
   if (shops.length === 0) return null;
   const m = guestMessages[locale];
-  const city = shops[0].city;
+  const city = shops[0].areaSlug === areaSlug ? shops[0].city : (alias?.city ?? shops[0].city);
   const genres = new Map<string, string>();
   for (const s of all) if (s.areaSlug === areaSlug && s.genreSlug && s.genreSlug !== genreSlug) genres.set(s.genreSlug, s.genre);
   const stations = await stationsOfShops(
@@ -82,6 +94,11 @@ export async function listAreaPaths(now = new Date(), locale: Locale = "ja"): Pr
     if (!s.areaSlug) continue;
     out.set(`/area/${s.areaSlug}`, t.label(s.prefecture, s.city));
     if (s.genreSlug) out.set(`/area/${s.areaSlug}/${s.genreSlug}`, t.genreTitle(s.city, s.genre));
+    for (const [aliasSlug, alias] of Object.entries(AREA_PAGE_ALIASES)) {
+      if (alias.shopSlug !== s.slug) continue;
+      out.set(`/area/${aliasSlug}`, t.label(s.prefecture, alias.city));
+      if (s.genreSlug) out.set(`/area/${aliasSlug}/${s.genreSlug}`, t.genreTitle(alias.city, s.genre));
+    }
   }
   return [...out].map(([path, label]) => ({ path, label }));
 }

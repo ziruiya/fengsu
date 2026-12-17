@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { localeOf } from "@/server/guest/locale";
 import { localizedPath } from "@/i18n/routing";
 import { privateRobots } from "@/lib/site";
-import { SHOP_PHONE_DISPLAY, SHOP_PHONE_TEL_HREF } from "@/lib/features";
+import { shopPhoneDisplay, shopPhoneTelHref } from "@/lib/features";
+import { siteShop } from "@/server/guest/pages";
 import { PhoneIcon } from "@/components/guest/ui";
 
 /**
@@ -18,8 +20,19 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/phone-guid
   };
 }
 
-export default async function PhoneGuidePage({ params }: PageProps<"/[lang]/phone-guide">) {
+export default function PhoneGuidePage({ params }: PageProps<"/[lang]/phone-guide">) {
+  return (
+    <Suspense fallback={null}>
+      <PhoneGuide params={params} />
+    </Suspense>
+  );
+}
+
+async function PhoneGuide({ params }: { params: Promise<{ lang: string }> }) {
   const locale = await localeOf(params);
+  const shop = await siteShop(locale);
+  const SHOP_PHONE_DISPLAY = shopPhoneDisplay(shop?.phone);
+  const SHOP_PHONE_TEL_HREF = shopPhoneTelHref(shop?.phone);
   const href = (p: string) => localizedPath(p, locale);
   return (
     <article className="space-y-5">

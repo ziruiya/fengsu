@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // ?d= 只是同一页的日期切换：canonical 指向无参数的正本页（14.1.8）
   return publicMetadata({
     title: m.shop.scheduleSeoTitle(shop.name, shop.city, shop.genre),
-    description: m.shop.scheduleSeoDescription(shop.name, shop.city),
+    description: m.shop.overrides[shop.slug as keyof typeof m.shop.overrides]?.scheduleSeoDescription(shop.name, shop.city) ?? m.shop.scheduleSeoDescription(shop.name, shop.city),
     path: "/schedule",
     locale,
   });
