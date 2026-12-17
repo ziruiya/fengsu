@@ -4,13 +4,41 @@ import type { Locale } from "@/i18n/config";
 import { commonMessages } from "@/i18n/messages/common";
 import { guestMessages } from "@/i18n/messages/guest";
 
-/** 店铺料金表：数据来自当前生效的价格簿，与下单计价同源同版本。 */
+/**
+ * 店铺料金表：数据来自当前生效的价格簿，与下单计价同源同版本。
+ * 段落顺序（重新排版批 2026-12-17、docs/relayout-mapping-20261217.md /price）：
+ * 基本料金（入会金・延長・注记）→コース表→指名料→時間帯料金→有料オプション→出張料金（交通費）。
+ * チェンジ・キャンセル条件と基本プレイの店舗一括データは価格簿に無いため、無い段落は作らない
+ * （基本プレイ相当は各女の子ページのプレイ項目とオプションに掲載）。
+ */
 export function PriceTable({ prices, locale = "ja" }: { prices: PriceListView; locale?: Locale }) {
   const t = guestMessages[locale].price;
   const yen = commonMessages[locale].yen;
   const freeOr = (n: number) => (n === 0 ? t.free : yen(n));
   return (
     <div className="space-y-6 text-sm">
+      {(prices.admissionFeeYen > 0 || prices.extensions.length > 0 || prices.extraCostNote) && (
+        <div className="space-y-2">
+          <table className="g-table">
+            <caption>{t.basicCaption}</caption>
+            <tbody>
+              {prices.admissionFeeYen > 0 && (
+                <tr>
+                  <th scope="row">{t.admissionLabel}</th>
+                  <td>{yen(prices.admissionFeeYen)}</td>
+                </tr>
+              )}
+              {prices.extensions.map((e) => (
+                <tr key={e.minutes}>
+                  <th scope="row">{t.extension(e.minutes)}</th>
+                  <td>{yen(e.amountYen)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {prices.extraCostNote && <p className="g-note">{prices.extraCostNote}</p>}
+        </div>
+      )}
       <table className="g-table">
         <caption>{t.courseCaption}</caption>
         <tbody>
@@ -54,21 +82,6 @@ export function PriceTable({ prices, locale = "ja" }: { prices: PriceListView; l
           </tbody>
         </table>
       )}
-      {prices.extensions.length > 0 && (
-        <table className="g-table">
-          <caption>{t.extensionCaption}</caption>
-          <tbody>
-            {prices.extensions.map((e) => (
-              <tr key={e.minutes}>
-                <th scope="row">
-                  {t.extension(e.minutes)}
-                </th>
-                <td>{yen(e.amountYen)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
       {prices.options.length > 0 && (
         <table className="g-table">
           <caption>{t.optionCaption}</caption>
@@ -101,12 +114,6 @@ export function PriceTable({ prices, locale = "ja" }: { prices: PriceListView; l
             ))}
           </tbody>
         </table>
-      )}
-      {(prices.admissionFeeYen > 0 || prices.extraCostNote) && (
-        <div className="g-info space-y-1">
-          {prices.admissionFeeYen > 0 && <p>{t.admission(yen(prices.admissionFeeYen))}</p>}
-          {prices.extraCostNote && <p>{prices.extraCostNote}</p>}
-        </div>
       )}
       <p className="g-note">{t.version(prices.version)}</p>
     </div>
