@@ -60,3 +60,18 @@ git push origin shop/komaki
 ## 5. 版本号
 
 版本号以 `main` 的 `package.json` 为准；店铺分支合并 `main` 后版本随之更新，装修改动在店铺分支上记在提交说明里。
+
+## 6. 部署构建必须带 .env 环境（2026-12-17 事故定版）
+
+构建命令必须先把 `.env` 载入 shell 环境再 build：
+
+```bash
+set -a; . ./.env; set +a; npm run build
+```
+
+原因：`SITE_SHOP_SLUG` / `SITE_NAME` / `SITE_INDEXABLE` / `APP_BASE_URL` 等在
+**构建时**就被烤进页面壳（预渲染）。不带 env 构建会把壳烤成多店模式——
+2026-12-17 早晨事故：无 env 构建上线后，公网一度显示多店的 `hero.jpg` 与
+测试横幅（开发环境 badge），而不是本店的 campaign-banner 与正式站名。
+部署前核对：构建日志/页面壳里是本店 slug 与站名，`SITE_INDEXABLE=true`
+只在正式域名部署时开启。运行环境同样要设同一组变量（构建和运行都要设）。

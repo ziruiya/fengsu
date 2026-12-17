@@ -8,6 +8,7 @@ import { getMediaStorage } from "../media/storage";
 import { makeVideoMaster, VideoRejected, type VideoError } from "../media/video";
 import { ImageRejected, makeDerivatives, makeMaster, type DerivativeVariant, type ImageError } from "../media/image";
 import { publicCastSql } from "../site-shop";
+import { notifyIndexNowSoon } from "../indexnow";
 
 /**
  * 资料、照片、日记与视频的投稿与审核（计划书 §9；docs/media.md）。
@@ -456,6 +457,14 @@ export async function listPublishedDiaries(viewer: SessionUser, shop: ShopScope)
  */
 export async function approveSubmission(viewer: SessionUser, submissionId: string): Promise<void> {
   const head = await reviewableHead(viewer, submissionId);
+  // 公開後に IndexNow へ通知（SEO A20）。失敗しても承認流程は止めない。
+  const notifyPublished = () => {
+    const paths = ["/", "/girls", `/girl/${head.cast_id}`];
+    if (head.kind === "diary" && head.audience === "public") {
+      paths.push(`/girl/${head.cast_id}/diary/${submissionId}`);
+    }
+    notifyIndexNowSoon(paths);
+  };
   if (head.kind === "profile") {
     await withTransaction(async (c) => {
       const s = await lockPending(c, submissionId);
@@ -477,6 +486,7 @@ export async function approveSubmission(viewer: SessionUser, submissionId: strin
       await markReviewed(c, s.id, viewer.id, "approved");
       await audit(c, viewer.id, s.review_shop_id, "content.approve", s.id);
     });
+    notifyPublished();
     return;
   }
 
@@ -486,6 +496,7 @@ export async function approveSubmission(viewer: SessionUser, submissionId: strin
       await markReviewed(c, s.id, viewer.id, "approved");
       await audit(c, viewer.id, s.review_shop_id, "content.approve", s.id);
     });
+    notifyPublished();
     return;
   }
 
@@ -503,6 +514,7 @@ export async function approveSubmission(viewer: SessionUser, submissionId: strin
       await markReviewed(c, s.id, viewer.id, "approved", randomBytes(16).toString("base64url"));
       await audit(c, viewer.id, s.review_shop_id, "content.approve", s.id);
     });
+    notifyPublished();
     return;
   }
 
@@ -539,6 +551,7 @@ export async function approveSubmission(viewer: SessionUser, submissionId: strin
     await Promise.all(written.map((k) => storage.delete(k).catch(() => {})));
     throw err;
   }
+  notifyPublished();
 }
 
 export async function rejectSubmission(viewer: SessionUser, submissionId: string, reason: string): Promise<void> {
@@ -804,10 +817,22 @@ async function lockPending(c: PoolClient, id: string): Promise<SubmissionRow> {
 }
 
 /** 审核人校验：对方店不可审时一律当作不存在 */
-async function reviewableHead(viewer: SessionUser, id: string): Promise<{ kind: SubmissionKind; original_key: string | null }> {
+async function reviewableHead(
+  viewer: SessionUser,
+  id: string,
+): Promise<{ kind: SubmissionKind; original_key: string | null; cast_id: string; audience: string | null }> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ContentError("not_found");
-  const [row] = await query<{ kind: SubmissionKind; original_key: string | null; review_shop_id: string; corporation_id: string }>(
-    `SELECT s.kind, s.original_key, s.review_shop_id, sh.corporation_id FROM content_submissions s JOIN shops sh ON sh.id = s.review_shop_id
+  const [row] = await query<{
+    kind: SubmissionKind;
+    original_key: string | null;
+    review_shop_id: string;
+    corporation_id: string;
+    cast_id: string;
+    audience: string | null;
+  }>(
+    `SELECT s.kind, s.original_key, s.review_shop_id, sh.corporation_id, s.cast_id,
+            s.payload ->> 'audience' AS audience
+       FROM content_submissions s JOIN shops sh ON sh.id = s.review_shop_id
       WHERE s.id = $1`,
     [id],
   );

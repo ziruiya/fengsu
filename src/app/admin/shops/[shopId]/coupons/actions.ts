@@ -11,6 +11,7 @@ import { couponMessages } from "@/i18n/messages/coupons";
 import { getLocale } from "@/i18n/server";
 import { parseLocalTokyo } from "../prices/form";
 import type { CouponFormState } from "@/components/CouponForm";
+import { notifyIndexNowSoon } from "@/server/indexnow";
 
 const campaignInput = z.object({
   title: z.string().trim().min(1).max(100),
@@ -69,6 +70,7 @@ export async function createCampaign(shopId: string, _state: CouponFormState, f:
     return true;
   });
   if (!created) return { message: t.unavailable };
+  if (isPublic) notifyIndexNowSoon(["/", "/coupons"]); // SEO A20：公開クーポンのみ通知
   revalidatePath(`/admin/shops/${shop.id}/coupons`);
   return { ok: true, message: t.created };
 }

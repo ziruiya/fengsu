@@ -8,6 +8,7 @@ import { audit } from "./master-common";
 import { AdminError, adminErrorCode } from "./operations";
 import { isUuid, type ShopScope } from "./ledger";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
+import { notifyIndexNowSoon } from "../indexnow";
 
 /**
  * 出勤管理（计划书 §5.2 班表/出勤、§15.2 応援）。管理端只做权限与范围判断，
@@ -252,8 +253,8 @@ type ShiftEdit =
   | ({ kind: "update"; shiftId: string } & ShiftPeriod)
   | { kind: "delete"; shiftId: string };
 
-export function editConfirmedShiftAt(viewer: SessionUser, shop: ShopScope, edit: ShiftEdit) {
-  return op(viewer, shop, ["staff", "manager"], async (c) => {
+export async function editConfirmedShiftAt(viewer: SessionUser, shop: ShopScope, edit: ShiftEdit) {
+  const shiftId = await op(viewer, shop, ["staff", "manager"], async (c) => {
     const id = edit.kind === "create" ? edit.castId : edit.shiftId;
     if (!isUuid(id)) throw new AdminError({ code: "not_found" });
     if (edit.kind !== "delete" && !(edit.to.getTime() > edit.from.getTime())) {
@@ -320,6 +321,14 @@ export function editConfirmedShiftAt(viewer: SessionUser, shop: ShopScope, edit:
     });
     return shiftId;
   });
+  // 出勤更新を IndexNow へ通知（SEO A20）。失敗しても班次編集は止めない。
+  notifyIndexNowSoon([
+    "/",
+    "/schedule",
+    "/girls",
+    ...(edit.kind === "create" ? [`/girl/${edit.castId}`] : []),
+  ]);
+  return shiftId;
 }
 
 /** 班次是否在本店的可操作范围（本店是勤務店，或本店是所属店） */
