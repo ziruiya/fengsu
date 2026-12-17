@@ -72,7 +72,7 @@ test.describe("客人端", () => {
 
   test("5 步网页预约 → 受理页（予約番号・確認期限・お店の電話）→ 另一台设备凭予約番号＋电话下 4 位查询并取消", async ({ page, browser }) => {
     const phone = "09012120004";
-    const g = await guestReserveToConfirm(page, "komaki", "sakura", "12:00", { phone, name: "照会取消の客", date: state().seedDay });
+    const g = await guestReserveToConfirm(page, "komaki", "sakura", "19:00", { phone, name: "照会取消の客", date: state().seedDay });
     expect(g.confirmTotal).toBe(g.topTotal);
     const r = await guestSubmit(page);
     expect(r.ok, r.message).toBe(true);
@@ -107,7 +107,7 @@ test.describe("客人端", () => {
 
   test("無店舗型：派遣エリア未选不能进下一步；选后预约成功，单据带派遣エリア", async ({ page }) => {
     const komaki = state().shopIds.komaki;
-    const g = await guestReserveToConfirm(page, "komaki", "aoi", "19:00", {
+    const g = await guestReserveToConfirm(page, "komaki", "aoi", "12:00", {
       phone: "09012120006",
       name: "派遣エリアの客",
       dispatchArea: true,
