@@ -7,7 +7,7 @@ import { siteShop } from "@/server/guest/pages";
 import { publicMetadata } from "@/lib/site";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
-import { COLUMN_HEADING, columnArticles } from "@/lib/column";
+import { columnArticlesForSite, columnHeadingForSite } from "@/lib/column";
 import { Breadcrumbs, Loading } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 
@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const shop = await siteShop(locale);
   if (!shop) return {};
   return publicMetadata({
-    title: `${COLUMN_HEADING}｜${shop.name}`,
+    title: `${columnHeadingForSite(shop.slug)}｜${shop.name}`,
     description: `${shop.city}の駅・ホテル街・派遣の目安など、地元目線の一次情報をまとめたコラム一覧です。`,
     path: "/column",
     locale,
@@ -38,6 +38,8 @@ async function ColumnList({ params }: Pick<Props, "params">) {
   const locale = await localeOf(params);
   const shop = await siteShop(locale);
   if (!shop) return null;
+  const articles = columnArticlesForSite(shop.slug);
+  if (articles.length === 0) return null;
   const m = guestMessages[locale];
   return (
     <article className="space-y-6">
@@ -46,15 +48,15 @@ async function ColumnList({ params }: Pick<Props, "params">) {
         locale={locale}
         items={[
           { name: m.nav.top, path: "/" },
-          { name: COLUMN_HEADING, path: "/column" },
+          { name: columnHeadingForSite(shop.slug), path: "/column" },
         ]}
       />
-      <h1 className="text-xl font-bold">{COLUMN_HEADING}</h1>
+      <h1 className="text-xl font-bold">{columnHeadingForSite(shop.slug)}</h1>
       <p className="text-sm leading-relaxed">
         {shop.city}の駅周辺やホテル街、派遣の到着目安など、ご利用前に知っておくと便利な地元の一次情報をまとめています。
       </p>
       <ul className="border-t border-line text-[15px]">
-        {columnArticles.map((a) => (
+        {articles.map((a) => (
           <li key={a.slug} className="border-b border-line">
             <Link
               href={localizedPath(`/column/${a.slug}`, locale)}

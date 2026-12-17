@@ -32,7 +32,7 @@ import { ShopNotice } from "@/components/guest/shop/ShopNotice";
 import { RankingList } from "@/components/guest/RankingList";
 import { PublicReviews } from "@/components/guest/PublicReviews";
 import { getShopPriceList } from "@/server/pricing/display";
-import { COLUMN_HEADING, columnArticles } from "@/lib/column";
+import { columnArticlesForSite, columnHeadingForSite } from "@/lib/column";
 import { getShopCastRanking } from "@/server/guest/reviews";
 import { listPublicCoupons } from "@/server/pricing/coupons";
 import { getPool } from "@/server/db";
@@ -234,10 +234,10 @@ async function ShopList({
       {!singleShop && <DiaryList entries={diaries} locale={locale} photos={photos} />}
       {areas.length > 0 && <PathLinks heading={t.byArea} items={areas} locale={locale} />}
       {stations.length > 0 && <PathLinks heading={t.byStation} items={stations} locale={locale} />}
-      {singleShop && (
+      {singleShop && columnArticlesForSite(singleShop.slug).length > 0 && (
         <PathLinks
-          heading={COLUMN_HEADING}
-          items={columnArticles.map((a) => ({ path: `/column/${a.slug}`, label: a.title }))}
+          heading={columnHeadingForSite(singleShop.slug)}
+          items={columnArticlesForSite(singleShop.slug).map((a) => ({ path: `/column/${a.slug}`, label: a.title }))}
           locale={locale}
         />
       )}

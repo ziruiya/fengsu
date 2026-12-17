@@ -11,7 +11,7 @@ import { LOCALES, type Locale } from "@/i18n/config";
 import { localizedPath, publicAlternates } from "@/i18n/routing";
 import { getSiteShop, siteCastCondition, siteShopCondition } from "@/server/shops";
 import { latestOf } from "@/lib/seo-sitemap";
-import { columnArticles } from "@/lib/column";
+import { columnArticlesForSite } from "@/lib/column";
 import {
   castLastModified,
   couponsLastModified,
@@ -47,6 +47,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     couponsLastModified(),
     castLastModified(),
   ]);
+  const siteSlug = (await getSiteShop())?.slug ?? null;
+  const siteColumnArticles = columnArticlesForSite(siteSlug);
   const entry = (
     path: string,
     changeFrequency: "hourly" | "daily" | "weekly",
@@ -90,14 +92,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           ...entry("/price", "weekly", 0.7, undefined, priceAt ?? undefined),
           ...entry("/coupons", "weekly", 0.6, undefined, couponsAt ?? undefined),
           ...entry("/info", "weekly", 0.6),
-          ...entry("/column", "weekly", 0.6),
+          ...(siteColumnArticles.length > 0 ? entry("/column", "weekly", 0.6) : []),
         ]
       : []),
     ...diaries.flatMap((d) => entry(diaryPath(d.castId, d.id), "weekly", 0.6).map((item) => ({
       ...item,
       lastModified: d.publishedAt,
     }))),
-    ...columnArticles.flatMap((a) => entry(`/column/${a.slug}`, "weekly", 0.6, undefined, a.publishedDate)),
+    ...siteColumnArticles.flatMap((a) => entry(`/column/${a.slug}`, "weekly", 0.6, undefined, a.publishedDate)),
     ...casts.flatMap((c) =>
       entry(`/girl/${c.id}`, "daily", 0.7, (locale) => videosByLocale.get(locale)?.get(c.id), castAt.get(c.id)),
     ),

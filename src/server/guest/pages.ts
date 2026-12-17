@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { getPool, query } from "../db";
 import { getCastPrimaryPhotos, type PublicCastPhoto } from "../content/submissions";
-import { getPublicShopBySlug, getShopById, getSiteShop, getShopWeekBoard, type CastWeekRow, type PublicShopView } from "../shops";
+import { getPublicShopBySlug, getShopById, getSiteShop, getShopWeekBoard, siteShopPinned, type CastWeekRow, type PublicShopView } from "../shops";
 import { businessDateOf } from "@/lib/time/tokyo";
 import type { Locale } from "@/i18n/config";
 import { applyCastPrices, loadCastPriceOverrides } from "../pricing/cast-prices";
@@ -20,7 +20,8 @@ export const shopBySlug = cache(getPublicShopBySlug);
  */
 export const siteShop = cache(async (locale: Locale = "ja"): Promise<PublicShopView | null> => {
   const site = await getSiteShop();
-  return site?.is_public ? shopBySlug(site.slug, locale) : null;
+  // SITE_SHOP_SLUG 固定インスタンスでは is_public=false の本站も表示する（shops.ts siteShopPinned 参照）
+  return site && (site.is_public || siteShopPinned()) ? shopBySlug(site.slug, locale) : null;
 });
 export const shopRowById = cache(getShopById);
 

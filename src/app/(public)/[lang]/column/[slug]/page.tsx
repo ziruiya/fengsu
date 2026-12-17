@@ -8,7 +8,7 @@ import { siteShop } from "@/server/guest/pages";
 import { publicMetadata } from "@/lib/site";
 import { localizedPath } from "@/i18n/routing";
 import { guestMessages } from "@/i18n/messages/guest";
-import { COLUMN_HEADING, getColumnArticle } from "@/lib/column";
+import { columnArticlesForSite, columnHeadingForSite, getColumnArticle } from "@/lib/column";
 import { Breadcrumbs, Loading, PhoneCtaBar, RelatedLinks } from "@/components/guest/ui";
 import { ShopChrome } from "@/components/guest/shop/ShopChrome";
 
@@ -19,8 +19,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const article = getColumnArticle(slug);
   if (!article) return {};
+  const shop = await siteShop(locale);
+  if (!shop || !columnArticlesForSite(shop.slug).some((a) => a.slug === slug)) return {};
   return publicMetadata({
-    title: `${article.title}｜${COLUMN_HEADING}`,
+    title: `${article.title}｜${columnHeadingForSite(shop.slug)}`,
     description: article.description,
     path: `/column/${article.slug}`,
     locale,
@@ -43,6 +45,7 @@ async function ColumnArticle({ params }: Props) {
   if (!article) notFound();
   const shop = await siteShop(locale);
   if (!shop) notFound();
+  if (!columnArticlesForSite(shop.slug).some((a) => a.slug === slug)) notFound();
   const m = guestMessages[locale];
   return (
     <article className="space-y-6">
@@ -51,7 +54,7 @@ async function ColumnArticle({ params }: Props) {
         locale={locale}
         items={[
           { name: m.nav.top, path: "/" },
-          { name: COLUMN_HEADING, path: "/column" },
+          { name: columnHeadingForSite(shop.slug), path: "/column" },
           { name: article.title, path: `/column/${article.slug}` },
         ]}
       />
@@ -77,7 +80,7 @@ async function ColumnArticle({ params }: Props) {
       />
       <p className="text-sm">
         <Link href={localizedPath("/column", locale)} className="g-link">
-          {COLUMN_HEADING}の一覧へ
+          {columnHeadingForSite(shop.slug)}の一覧へ
         </Link>
       </p>
     </article>

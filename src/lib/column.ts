@@ -4,6 +4,8 @@
  * 内容は実在の地理・交通情報のみ。店舗のサービス事実は書かない。
  */
 export type ColumnArticle = {
+  /** 対象店舗 slug（未指定＝全店共通）。一宮固有記事が第二店サイトへ漏れるのを防ぐ（2026-12-17 豊田批）。 */
+  shopSlug?: string;
   slug: string;
   title: string;
   description: string;
@@ -18,6 +20,7 @@ export const COLUMN_HEADING = "一宮エリアガイド";
 
 export const columnArticles: ColumnArticle[] = [
   {
+    shopSlug: "komaki",
     slug: "ichinomiya-station-guide",
     title: "尾張一宮駅周辺への派遣ガイド",
     description:
@@ -59,4 +62,14 @@ export const columnArticles: ColumnArticle[] = [
 
 export function getColumnArticle(slug: string): ColumnArticle | undefined {
   return columnArticles.find((a) => a.slug === slug);
+}
+
+/** 本站向けコラム（対象店舗が本站の記事＋全店共通記事のみ） */
+export function columnArticlesForSite(shopSlug: string | null | undefined): ColumnArticle[] {
+  return columnArticles.filter((a) => !a.shopSlug || a.shopSlug === shopSlug);
+}
+
+/** コラム見出し（店舗別。記事が無い店舗では呼び出し側がセクション自体を出さない） */
+export function columnHeadingForSite(shopSlug: string | null | undefined): string {
+  return shopSlug === "komaki" ? COLUMN_HEADING : "エリアガイド";
 }

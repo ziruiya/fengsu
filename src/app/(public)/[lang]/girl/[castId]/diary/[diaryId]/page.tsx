@@ -12,7 +12,7 @@ import { diaryPath, getDiary } from "@/server/content/diaries";
 import { query } from "@/server/db";
 import { guestMessages } from "@/i18n/messages/guest";
 import { localeOf } from "@/server/guest/locale";
-import { getSiteShop } from "@/server/shops";
+import { getSiteShop, siteShopPinned } from "@/server/shops";
 
 type Props = PageProps<"/[lang]/girl/[castId]/diary/[diaryId]">;
 
@@ -44,10 +44,10 @@ async function DiaryContent({ params }: Pick<Props, "params">) {
   const t = diaryMessages[locale];
   // 单店：只显示本站店铺，不暴露女孩所属的其他（演示）店
   const site = await getSiteShop();
-  const [homeShop] = site?.is_public
+  const [homeShop] = site && (site.is_public || siteShopPinned())
     ? await query<{ slug: string; name: string }>(
-        'SELECT s.slug, fs_l10n(s.name, s.name_zh, $2) AS name FROM shops s WHERE s.id = $1 AND s.is_public',
-        [site.id, locale],
+        'SELECT s.slug, fs_l10n(s.name, s.name_zh, $2) AS name FROM shops s WHERE s.id = $1 AND (s.is_public OR $3::boolean)',
+        [site.id, locale, siteShopPinned()],
       )
     : [];
   return (

@@ -229,9 +229,22 @@ function sqlPlaceholder(p: string): string {
  * placeholder 是调用方参数表里本站 shop_id 的占位符（如 "$2"），值传 getSiteShop()?.id ?? null；
  * 本站不存在（空库）时 id 为 null，条件恒假。别名与占位符都过白名单，不引入注入。
  */
+/**
+ * SITE_SHOP_SLUG で本站を固定したインスタンスかどうか（複数インスタンス並行運用）。
+ * 固定インスタンスでは、その店舗は is_public=false のままでも「本站として公開」扱いにする
+ * （is_public は無指定インスタンス＝正本店側の単店解析だけを司る）。
+ * これにより第二店を本番 DB に is_public=false で置いたまま独立ドメインで公開でき、
+ * 正本店の getSiteShop fail-closed 解析（公開店は正本店ただ 1 店）には一切触れない。
+ * 無指定時は従来条件と完全一致（文字列レベルで不変、既存テストが保証）。
+ */
+export function siteShopPinned(): boolean {
+  return !!process.env.SITE_SHOP_SLUG?.trim();
+}
+
 export function siteShopCondition(shopAlias: string, placeholder: string): string {
   const s = sqlAlias(shopAlias);
-  return `(${s}.is_public AND ${s}.id = ${sqlPlaceholder(placeholder)}::uuid)`;
+  const id = `${s}.id = ${sqlPlaceholder(placeholder)}::uuid`;
+  return siteShopPinned() ? `(${id})` : `(${s}.is_public AND ${id})`;
 }
 
 /**
@@ -244,10 +257,16 @@ export function siteCastCondition(castAlias: string, homeShopAlias: string, plac
   const c = sqlAlias(castAlias);
   const s = sqlAlias(homeShopAlias);
   const site = sqlPlaceholder(placeholder);
-  return `(${s}.is_public AND (${s}.id = ${site}::uuid OR EXISTS (
+  const recentShiftAtSite = `EXISTS (
       SELECT 1 FROM shifts _ss_sh
        WHERE _ss_sh.cast_id = ${c}.id AND _ss_sh.status = 'confirmed' AND _ss_sh.shop_id = ${site}::uuid
-         AND upper(_ss_sh.period) > now() - interval '30 days')))`;
+         AND upper(_ss_sh.period) > now() - interval '30 days')`;
+  if (siteShopPinned()) {
+    // 固定インスタンス：所属店が本站なら is_public を問わない。それ以外は従来どおり
+    // 「所属店が公開 かつ 本店に近 30 天の確認出勤がある」場合のみ（他店の漏れ防止は維持）。
+    return `((${s}.id = ${site}::uuid) OR (${s}.is_public AND ${recentShiftAtSite}))`;
+  }
+  return `(${s}.is_public AND (${s}.id = ${site}::uuid OR ${recentShiftAtSite}))`;
 }
 
 // ───────────────────────── 女孩与出勤（一人一身份，班次带勤務店列） ─────────────────────────
