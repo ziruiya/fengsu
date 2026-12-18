@@ -1,0 +1,153 @@
+/*
+ * ヌキ姫 独立テーマ（design-harmonize 批 2026-12-18、规格 nukihime-design-spec §2）。
+ * 深ペトロールティール×金の姫ロゴ×クリーム黄ラベル。斜め（ダイアゴナル）が造形言語。
+ * 本文件不放在任何 @layer 里（沿 theme.css 机制）。只用 .guest.theme-nukihime 开头的选择器。
+ * WCAG AA は规格 §2.1 の実計算表どおり（白字/accent-strong 9.15、正文 12.22 等）。
+ */
+.guest.theme-nukihime {
+  --background: #fdf9f3;
+  --foreground: #26343c;
+  --accent: #0e6e8c;
+  --accent-strong: #0a4e66;
+  --surface: #ffffff;
+  --line: #dce5e3;
+  --muted: #55676f;
+  --ink: #0c3a4e;
+  --gold: #8a6508;
+  --fuji: #c2255c;
+  --soft: #e4f2f4;
+  --soft-2: #fbf0c8;
+  --shadow-s: 0 2px 10px rgba(12, 58, 78, 0.1);
+  --shadow: 0 6px 20px rgba(12, 58, 78, 0.14);
+  --display-face: var(--font-shippori), "Hiragino Mincho ProN", var(--font-serif-sc), serif;
+  --display-xl-face: var(--font-shippori), "Hiragino Mincho ProN", var(--font-serif-sc), serif;
+  font-family: var(--font-kaku), "Hiragino Kaku Gothic ProN", var(--font-sans-jp), sans-serif;
+  line-height: 1.8;
+}
+.guest.theme-nukihime :focus-visible {
+  outline-color: var(--accent);
+}
+/* 数字・価格は Oswald（原站 DIN 指定への呼応、规格 §2.2） */
+.guest.theme-nukihime .tabular-nums {
+  font-family: var(--font-oswald), var(--font-kaku), sans-serif;
+}
+
+/* ---- カードとボタン（规格 §2.4） ---- */
+.guest.theme-nukihime .g-card {
+  border-radius: 18px;
+  box-shadow: 0 6px 20px rgba(12, 58, 78, 0.1);
+}
+.guest.theme-nukihime .g-btn {
+  border-radius: 999px;
+}
+.guest.theme-nukihime .g-btn-primary {
+  background: var(--accent-strong);
+  box-shadow: 0 8px 20px rgba(12, 58, 78, 0.28);
+  min-height: 3.5rem;
+}
+.guest.theme-nukihime .g-btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+}
+.guest.theme-nukihime .g-btn-ghost {
+  border: 1.5px solid var(--accent);
+  color: var(--accent-strong);
+}
+
+/* ---- 見出し：明朝＋金グラデ縦バー（右端斜めカット）＋星シール（母題2、规格 §2.6） ---- */
+.guest.theme-nukihime .g-h2 {
+  font-family: var(--font-shippori), serif;
+  font-weight: 600;
+}
+.guest.theme-nukihime .g-h2::before {
+  width: 4px;
+  height: 1.15em;
+  border-radius: 0;
+  background: linear-gradient(180deg, #f3d98b, #c9971f);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 3px), 0 100%);
+}
+.guest.theme-nukihime .g-h2::after {
+  content: "★";
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e9c767, #8a6508);
+  color: #fff;
+  font-family: var(--font-shippori), serif;
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* ---- ヘッダー／フッター：濃ペトロール帯＋金ライン（规格 §2.5） ---- */
+.guest.theme-nukihime > header {
+  background: var(--ink);
+  box-shadow: 0 4px 16px rgba(12, 58, 78, 0.25);
+}
+.guest.theme-nukihime > header > div:nth-child(2) {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #c9971f, transparent);
+}
+.guest.theme-nukihime > header .font-display {
+  font-family: var(--font-shippori), serif;
+  background: linear-gradient(160deg, #f3d98b, #e9c767 45%, #c9971f);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.guest.theme-nukihime > footer {
+  background: var(--ink);
+  color: #eaf3f5;
+  border-top: 1px solid rgba(233, 199, 103, 0.35);
+}
+/* Yomogi（手書き風）は 1 画面 2 か所まで（规格 §2.2/§5）：ヘッダーのタグライン＋hero の店名行のみ */
+.guest.theme-nukihime > header > div > a > span:last-of-type {
+  font-family: var(--font-yomogi), var(--font-kaku), sans-serif;
+  font-size: 11px;
+}
+
+/* ---- hero：濃ペトロール帯＋金ロゴ文字＋斜めカット＋クリーム黄ラベル帯（规格 §2.3） ---- */
+.guest.theme-nukihime .g-band-dark {
+  background-color: var(--ink);
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0 12px, transparent 12px 24px);
+  color: #f3ecec;
+}
+.guest.theme-nukihime .g-band-dark > p:first-child {
+  font-family: var(--font-yomogi), var(--font-kaku), sans-serif;
+}
+.guest.theme-nukihime .g-hero-title {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: linear-gradient(160deg, #f3d98b, #e9c767 45%, #c9971f);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.guest.theme-nukihime .g-hero-title + p {
+  background: var(--soft-2);
+  color: var(--ink);
+  padding: 2px 12px 2px 8px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  opacity: 1;
+}
+/* 主図コンテナの下辺斜めカット（HomeCoverVisual の淡色ラッパー） */
+.guest.theme-nukihime main div[class*="#fff0f3"] {
+  background: var(--background);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 28px), 0 100%);
+}
+
+/* ---- 母題1：斜めサッシュ（バッジに -8°＋斜め切り落とし、色は従来どおり） ---- */
+.guest.theme-nukihime .g-card [data-badge] {
+  transform: rotate(-8deg);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+/* 見出しバーの斜めは .g-h2::before で実施済み（3 系統目） */
+
+/* 価格ラベル面：ShopInfoBar の最安値表示の背後にクリーム黄（表示内容は不変） */
+.guest.theme-nukihime .text-accent.tabular-nums {
+  background: var(--soft-2);
+  padding: 0 6px;
+}

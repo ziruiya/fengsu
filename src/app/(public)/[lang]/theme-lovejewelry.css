@@ -1,0 +1,216 @@
+/*
+ * ラブジュエリー 独立テーマ（design-harmonize 批 2026-12-18、规格 lovejewelry-design-spec §2）。
+ * 「明るい宝石箱」：象牙白×宝石红 #C21847×香槟金。原站主題色はどこにも使わない。
+ * --gold の文字用 #8A6D1F と装飾グラデ #D3B139 は混同しない（规格 §5）。
+ * 本文件不放在任何 @layer 里（沿 theme.css 机制）。只用 .guest.theme-lovejewelry 开头的选择器。
+ * WCAG AA は规格 §2.1 の実計算表どおり（正文 13.77、白字/accent 5.97、金文字 4.74 等）。
+ */
+.guest.theme-lovejewelry {
+  --background: #fdfbf7;
+  --foreground: #2e2a26;
+  --accent: #c21847;
+  --accent-strong: #9d0e3c;
+  --surface: #ffffff;
+  --line: #e7dcc8;
+  --muted: #6e6259;
+  --ink: #2b2126;
+  --gold: #8a6d1f;
+  --fuji: #7a4e63;
+  --soft: #fdf1f3;
+  --soft-2: #f5ebd9;
+  --shadow-s: 0 2px 10px rgba(43, 33, 38, 0.08);
+  --shadow: 0 2px 10px rgba(43, 33, 38, 0.1);
+  --display-face: var(--font-shippori), "Hiragino Mincho ProN", var(--font-serif-sc), serif;
+  --display-xl-face: var(--font-shippori), "Hiragino Mincho ProN", var(--font-serif-sc), serif;
+  font-family: var(--font-kaku), "Hiragino Kaku Gothic ProN", var(--font-sans-jp), sans-serif;
+  line-height: 1.8;
+  letter-spacing: 0.02em;
+}
+.guest.theme-lovejewelry :focus-visible {
+  outline-color: var(--accent);
+}
+/* 数字・時刻は Cormorant Garamond（规格 §2.2） */
+.guest.theme-lovejewelry .tabular-nums {
+  font-family: var(--font-cormorant), var(--font-shippori), serif;
+  font-weight: 600;
+}
+
+/* ---- カードとボタン（规格 §2.4）。主ボタンは角丸 8px、ピルにしない ---- */
+.guest.theme-lovejewelry .g-card {
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 1px #fff,
+    inset 0 0 0 3px var(--soft),
+    0 2px 10px rgba(43, 33, 38, 0.08);
+}
+.guest.theme-lovejewelry .g-btn {
+  border-radius: 8px;
+  letter-spacing: 0.08em;
+}
+.guest.theme-lovejewelry .g-btn-primary {
+  background: var(--accent);
+  box-shadow:
+    inset 0 -2px 0 rgba(212, 175, 55, 0.55),
+    0 4px 14px rgba(194, 24, 71, 0.16);
+}
+.guest.theme-lovejewelry .g-btn-primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+.guest.theme-lovejewelry .g-btn-ghost {
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  color: var(--accent-strong);
+}
+
+/* ---- 見出し：Mincho＋金のダイヤ（母題1）＋金の二重ヘアライン（母題2、规格 §2.6） ---- */
+.guest.theme-lovejewelry .g-h2 {
+  font-family: var(--font-shippori), serif;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.35rem;
+  box-shadow: inset 0 -4px 0 -3px rgba(138, 109, 31, 0.35);
+}
+.guest.theme-lovejewelry .g-h2::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 0;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #d3b139, #f1d97a 45%, #b08a2e);
+}
+/* 既存の金菱形ディバイダは金のヘアラインに置換（母題2の統一） */
+.guest.theme-lovejewelry .g-divider {
+  width: 160px;
+  height: 5px;
+  background: none;
+  border-top: 1px solid var(--line);
+  box-shadow: 0 3px 0 -2px rgba(138, 109, 31, 0.35);
+  opacity: 1;
+}
+
+/* ---- ヘッダー：淡色帯（半透明アイボリー＋blur）＋下端金のヘアライン（规格 §2.5） ---- */
+.guest.theme-lovejewelry > header {
+  background: rgba(253, 251, 247, 0.92);
+  backdrop-filter: blur(8px);
+  color: var(--foreground);
+  box-shadow: var(--shadow-s);
+}
+.guest.theme-lovejewelry > header > div:nth-child(2) {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #d3b139, transparent);
+}
+.guest.theme-lovejewelry > header .font-display {
+  font-family: var(--font-shippori), serif;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.guest.theme-lovejewelry > header .text-white {
+  color: var(--foreground);
+}
+.guest.theme-lovejewelry > header [class*="text-white/"] {
+  color: var(--muted);
+}
+.guest.theme-lovejewelry > header [class*="border-white"] {
+  border-color: var(--line);
+}
+.guest.theme-lovejewelry > header .text-gold {
+  color: var(--gold);
+}
+.guest.theme-lovejewelry > header [class*="border-gold"] {
+  border-color: var(--gold);
+}
+.guest.theme-lovejewelry > header .bg-gray-800 {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+/* ---- hero：明るい非対称。帯はシャンパン tint、主図はアイボリーのヴェールで溶かす（规格 §2.3） ---- */
+.guest.theme-lovejewelry .g-band-dark {
+  background-color: var(--soft-2);
+  background-image: none;
+  color: var(--foreground);
+}
+.guest.theme-lovejewelry .g-band-dark .text-white,
+.guest.theme-lovejewelry .g-band-dark [class*="text-white"] {
+  color: var(--foreground);
+}
+.guest.theme-lovejewelry .g-hero-title {
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--foreground);
+}
+.guest.theme-lovejewelry main div[class*="#fff0f3"] {
+  background: linear-gradient(90deg, var(--background) 0%, var(--soft-2) 55%, var(--soft-2) 100%);
+}
+.guest.theme-lovejewelry main div[class*="#fff0f3"] img {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 20%);
+}
+
+/* ---- 淡色化した bg-ink 塊（操作バー等。フッターは唯一の墨色帯として除外し下で再定義） ---- */
+.guest.theme-lovejewelry .bg-ink,
+.guest.theme-lovejewelry [class*="from-ink"] {
+  background-color: var(--soft);
+  background-image: none;
+  color: var(--foreground);
+}
+.guest.theme-lovejewelry [class*="from-ink"] {
+  background-image: linear-gradient(180deg, var(--soft), var(--background));
+}
+.guest.theme-lovejewelry .bg-ink .text-white,
+.guest.theme-lovejewelry [class*="from-ink"] .text-white,
+.guest.theme-lovejewelry .bg-ink.text-white,
+.guest.theme-lovejewelry [class*="from-ink"].text-white {
+  color: var(--accent-strong);
+}
+.guest.theme-lovejewelry .bg-ink [class*="text-white/"],
+.guest.theme-lovejewelry [class*="from-ink"] [class*="text-white/"] {
+  color: var(--muted);
+}
+.guest.theme-lovejewelry .bg-ink [class*="border-white"],
+.guest.theme-lovejewelry [class*="from-ink"] [class*="border-white"] {
+  border-color: var(--line);
+}
+.guest.theme-lovejewelry .g-actionbar.bg-ink {
+  background-color: rgba(253, 251, 247, 0.94);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 40rem) {
+  .guest.theme-lovejewelry .g-actionbar.bg-ink {
+    background-color: transparent;
+    backdrop-filter: none;
+    border-top: 0;
+  }
+}
+.guest.theme-lovejewelry .g-actionbar .g-btn.text-white {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+  background: #ffffff;
+}
+
+/* ---- フッター：唯一の墨色帯＋中央ダイヤ 1 つ（规格 §2.5/§2.6） ---- */
+.guest.theme-lovejewelry.guest > footer.bg-ink {
+  background-color: var(--ink);
+  background-image: none;
+  color: #ead9a8;
+}
+.guest.theme-lovejewelry > footer::before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 0 auto 14px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #d3b139, #f1d97a 45%, #b08a2e);
+}
+.guest.theme-lovejewelry > footer .text-white,
+.guest.theme-lovejewelry > footer [class*="text-white"] {
+  color: #ead9a8;
+}
+.guest.theme-lovejewelry > footer [class*="border-white"] {
+  border-color: rgba(234, 217, 168, 0.35);
+}
+.guest.theme-lovejewelry .text-gold {
+  color: var(--gold);
+}

@@ -1,0 +1,228 @@
+/*
+ * 雪姫 独立テーマ（design-harmonize 批 2026-12-18、规格 yukihime-design-spec §2／§0）。
+ * 雪白地×濃マゼンタピンク。地は白、ピンクは濃く狭く。氷ブルーは使わない。
+ * 本文件不放在任何 @layer 里（沿 theme.css 机制）。只用 .guest.theme-yukihime 开头的选择器。
+ * WCAG AA は规格 §2.1 の実計算表どおり（正文 15.02、白字/accent-strong 5.99 等）。
+ */
+.guest.theme-yukihime {
+  --background: #ffffff;
+  --foreground: #2b2430;
+  --accent: #d6006d;
+  --accent-strong: #c2006b;
+  --surface: #ffffff;
+  --line: #f0b9d6;
+  --muted: #6b5560;
+  --ink: #2b2430;
+  --gold: #f5c81e;
+  --fuji: #7b1fa2;
+  --soft: #fff0f7;
+  --soft-2: #fde9f3;
+  --shadow-s: 0 2px 10px rgba(194, 0, 107, 0.08);
+  --shadow: 0 8px 24px rgba(194, 0, 107, 0.14);
+  --display-face: var(--font-rounded), "Hiragino Maru Gothic ProN", var(--font-maru), sans-serif;
+  --display-xl-face: var(--font-rounded), "Hiragino Maru Gothic ProN", var(--font-maru), sans-serif;
+  font-family: var(--font-maru), "Hiragino Maru Gothic ProN", var(--font-sans-jp), sans-serif;
+  line-height: 1.8;
+}
+.guest.theme-yukihime :focus-visible {
+  outline-color: var(--accent);
+}
+/* 価格・電話番号の数字は M PLUS Rounded 1c 800（规格 §2.2） */
+.guest.theme-yukihime .tabular-nums {
+  font-family: var(--font-rounded), var(--font-maru), sans-serif;
+  font-weight: 800;
+}
+
+/* ---- カードとボタン（规格 §2.4） ---- */
+.guest.theme-yukihime .g-card {
+  border-radius: 20px;
+  box-shadow: 0 8px 24px rgba(194, 0, 107, 0.14);
+}
+.guest.theme-yukihime .g-btn {
+  border-radius: 999px;
+}
+.guest.theme-yukihime .g-btn-primary {
+  background: var(--accent-strong);
+  box-shadow: 0 6px 18px rgba(194, 0, 107, 0.35);
+}
+.guest.theme-yukihime .g-btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+}
+.guest.theme-yukihime .g-btn-ghost {
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  color: var(--accent);
+}
+
+/* ---- 見出し：丸ゴシック＋雪結晶ハート罫（母題1・3箇所目、规格 §2.6） ---- */
+.guest.theme-yukihime .g-h2::before {
+  background: var(--accent);
+  border-radius: 2px;
+}
+.guest.theme-yukihime .g-h2::after {
+  content: "";
+  flex: none;
+  margin-left: auto;
+  width: 84px;
+  height: 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='12'%3E%3Ctext x='0' y='10' font-size='10' fill='%23F0B9D6'%3E%E2%9D%84%3C/text%3E%3Ctext x='15' y='10' font-size='9' fill='%23F0B9D6'%3E%E2%99%A5%3C/text%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: auto 12px;
+}
+
+/* ---- ヘッダー：白地＋下端に雪結晶ハート罫（母題1・頁眉下端、规格 §2.5/§2.6） ---- */
+.guest.theme-yukihime > header {
+  background: #ffffff;
+  color: var(--foreground);
+  box-shadow: var(--shadow-s);
+}
+.guest.theme-yukihime > header > div:nth-child(2) {
+  height: 12px;
+  background-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='12'%3E%3Ctext x='0' y='10' font-size='10' fill='%23F0B9D6'%3E%E2%9D%84%3C/text%3E%3Ctext x='15' y='10' font-size='9' fill='%23F0B9D6'%3E%E2%99%A5%3C/text%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: auto 12px;
+  background-position: center;
+}
+/* 淡色帯になったヘッダー内の白字系ユーティリティを墨／補助色へ（theme.css komaki と同手法） */
+.guest.theme-yukihime > header .text-white {
+  color: var(--foreground);
+}
+.guest.theme-yukihime > header [class*="text-white/"] {
+  color: var(--muted);
+}
+.guest.theme-yukihime > header [class*="border-white"] {
+  border-color: var(--line);
+}
+.guest.theme-yukihime > header .text-gold {
+  color: var(--fuji);
+}
+.guest.theme-yukihime > header [class*="border-gold"] {
+  border-color: var(--fuji);
+}
+.guest.theme-yukihime > header .bg-gray-800 {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+/* ---- フッター：淡ピンク帯＋上端レース罫（母題2、规格 §2.5/§2.6） ---- */
+.guest.theme-yukihime > footer {
+  background-color: var(--soft);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 8 A8 8 0 0 1 16 8 Z' fill='%23FDE9F3'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-position: top center;
+  background-size: 16px 8px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+.guest.theme-yukihime > footer .text-white,
+.guest.theme-yukihime > footer [class*="text-white"] {
+  color: var(--foreground);
+}
+.guest.theme-yukihime > footer [class*="border-white"] {
+  border-color: var(--line);
+}
+
+/* ---- hero：雪白地に主図コラージュをそのまま（规格 §2.3）。帯は白、区切りは雪結晶ハート罫 ---- */
+.guest.theme-yukihime .g-band-dark {
+  background-color: var(--background);
+  background-image: none;
+  color: var(--foreground);
+  position: relative;
+}
+.guest.theme-yukihime .g-band-dark::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='12'%3E%3Ctext x='0' y='10' font-size='10' fill='%23F0B9D6'%3E%E2%9D%84%3C/text%3E%3Ctext x='15' y='10' font-size='9' fill='%23F0B9D6'%3E%E2%99%A5%3C/text%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: auto 12px;
+  background-position: center;
+}
+.guest.theme-yukihime .g-band-dark .text-white,
+.guest.theme-yukihime .g-band-dark [class*="text-white"] {
+  color: var(--foreground);
+}
+.guest.theme-yukihime .g-hero-title {
+  position: relative;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  text-shadow:
+    1px 0 0 #fff,
+    -1px 0 0 #fff,
+    0 1px 0 #fff,
+    0 -1px 0 #fff,
+    2px 2px 0 var(--accent-strong);
+}
+/* Caveat 筆記体透かし（写真透かしの版式習慣の翻訳、规格 §2.3。装飾英字のみ） */
+.guest.theme-yukihime .g-hero-title::before {
+  content: "yukihime";
+  position: absolute;
+  left: -6px;
+  top: -0.55em;
+  font-family: var(--font-caveat), cursive;
+  font-size: 1.6em;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--fuji);
+  opacity: 0.12;
+  pointer-events: none;
+}
+/* 主図ラッパー：白に直接置く＋下縁レース（母題2・写真まわり） */
+.guest.theme-yukihime main div[class*="#fff0f3"] {
+  background: var(--background);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 8 A8 8 0 0 1 16 8 Z' fill='%23FDE9F3'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-position: bottom center;
+  background-size: 16px 8px;
+  padding-bottom: 8px;
+}
+
+/* ---- 淡色化した bg-ink 塊（操作バー等。theme.css komaki と同手法） ---- */
+.guest.theme-yukihime .bg-ink,
+.guest.theme-yukihime [class*="from-ink"] {
+  background-color: var(--soft);
+  background-image: none;
+  color: var(--foreground);
+}
+.guest.theme-yukihime [class*="from-ink"] {
+  background-image: linear-gradient(180deg, var(--soft), var(--background));
+}
+.guest.theme-yukihime .bg-ink .text-white,
+.guest.theme-yukihime [class*="from-ink"] .text-white,
+.guest.theme-yukihime .bg-ink.text-white,
+.guest.theme-yukihime [class*="from-ink"].text-white {
+  color: var(--accent-strong);
+}
+.guest.theme-yukihime .bg-ink [class*="text-white/"],
+.guest.theme-yukihime [class*="from-ink"] [class*="text-white/"] {
+  color: var(--muted);
+}
+.guest.theme-yukihime .bg-ink [class*="border-white"],
+.guest.theme-yukihime [class*="from-ink"] [class*="border-white"] {
+  border-color: var(--line);
+}
+.guest.theme-yukihime .g-actionbar.bg-ink {
+  background-color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 40rem) {
+  .guest.theme-yukihime .g-actionbar.bg-ink {
+    background-color: transparent;
+    backdrop-filter: none;
+    border-top: 0;
+  }
+}
+.guest.theme-yukihime .g-actionbar .g-btn.text-white {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+  background: #ffffff;
+}
+.guest.theme-yukihime .text-gold {
+  color: var(--fuji);
+}

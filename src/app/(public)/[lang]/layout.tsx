@@ -13,6 +13,9 @@ import { PHONE_ONLY_MODE } from "@/lib/features";
 // 店铺装修（一店一站：各店分支只改这两个文件，见 docs/shop-branches.md）
 import { GUEST_THEME, guestFontVariables } from "./theme";
 import "./theme.css";
+import "./theme-nukihime.css";
+import "./theme-yukihime.css";
+import "./theme-lovejewelry.css";
 
 
 /** 页面壳在构建时预渲染（日语单语言，URL 无前缀，见 docs/i18n.md） */
