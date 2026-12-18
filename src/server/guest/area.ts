@@ -38,6 +38,9 @@ export type AreaPage = {
  */
 const AREA_PAGE_ALIASES: Record<string, { shopSlug: string; city: string }> = {
   miyoshi: { shopSlug: "nukihime", city: "みよし市" },
+  ogaki: { shopSlug: "yukihime", city: "大垣市" },
+  // 名古屋・ラブジュエリー店批 2026-12-18：主エリア nagoya（名古屋市）への副着陆页として名駅エリアを 1 枚許す。
+  meieki: { shopSlug: "lovejewelry", city: "名古屋市" },
 };
 
 export async function getAreaPage(

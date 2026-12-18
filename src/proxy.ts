@@ -53,7 +53,7 @@ async function exists(kind: string, a: string, b?: string): Promise<boolean> {
   switch (kind) {
     case "area-alias": {
       // エリア着陆页の別名（server/guest/area.ts の AREA_PAGE_ALIASES と対）：別名 slug 宛は対象店舗が本站なら存在扱い
-      const aliasShop: Record<string, string> = { miyoshi: "nukihime" };
+      const aliasShop: Record<string, string> = { miyoshi: "nukihime", meieki: "lovejewelry", ogaki: "yukihime" };
       const target = aliasShop[a];
       if (!target) return false;
       return (

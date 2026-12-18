@@ -75,6 +75,26 @@ export const guestMessages = defineMessages({
       // 店舗別 SEO/導入文の上書き（豊田・三好店批 2026-12-17）：slug で引く。
       // 上書きが無い店舗は従来文案（一宮）のまま＝本番の表示は不変。
       overrides: {
+        lovejewelry: {
+          seoTitle: (shop: string) => `名古屋デリヘル・名古屋風俗｜${shop}`,
+          seoDescription: (shop: string) =>
+            `名古屋駅（名駅）周辺・名古屋市中村区、中区近郊へ派遣するデリヘル「${shop}」【公式】。通常コース60分20,000円から。会員登録不要で、お電話 090-3155-8666 でのご予約が可能です。本日の出勤・料金もこちらからご確認いただけます。`,
+          coverH1: (shop: string) => `名古屋・名駅対応のデリヘル｜${shop}`,
+          coverTitle: "名古屋駅（名駅）周辺へ、女の子がお伺いします♪ 初めての方も、まずはお気軽にお電話ください。",
+          introHeading: "名古屋・名駅エリア対応のデリヘル",
+          introBody: (shop: string) =>
+            `「${shop}」は、名古屋駅周辺を中心に、名古屋市中村区・中区近郊へ派遣するデリヘル店です。在籍21名、本日の出勤・空き状況は出勤情報ページでご確認いただけます。会員登録は不要。初めての方も、まずはお気軽にお電話ください♪`,
+        },
+        yukihime: {
+          seoTitle: (shop: string) => `岐阜デリヘル・岐阜風俗｜${shop}`,
+          seoDescription: (shop: string) =>
+            `岐阜県岐阜市・大垣市などへ派遣するデリヘル「${shop}」【公式】。最安60分10,000円、ホテル込みコースも人気です。会員登録不要で、お電話 080-9731-6966 でのご予約が可能です。本日の出勤・料金もこちらからご確認いただけます。`,
+          coverH1: (shop: string) => `岐阜・大垣対応のデリヘル｜${shop}`,
+          coverTitle: "岐阜市・大垣市へ、ハイレベルな女の子がお伺いします♪ 初めての方も、まずはお気軽にお電話ください。",
+          introHeading: "岐阜発・ホテル込みコースが人気のデリヘル",
+          introBody: (shop: string) =>
+            `「${shop}」は、岐阜発のデリヘルです。20歳前後を中心に、学園系・巨乳系・スレンダー系・モデル系など、あらゆるタイプの女の子が揃っています。岐阜市・大垣市・各務原市などへ派遣いたします。会員登録は不要。初めての方も、まずはお気軽にお電話ください♪`,
+        },
         nukihime: {
           seoTitle: (shop: string) => `豊田デリヘル・豊田風俗｜${shop}【公式】`,
           seoDescription: (shop: string) =>
@@ -227,6 +247,30 @@ export const guestMessages = defineMessages({
       webStopped: "現在ネット予約の受付を停止しています。お電話でお問い合わせください。",
       // 店舗別セクション SEO の上書き（豊田・三好店批 2026-12-17、slug で引く；無ければ従来文案）
       overrides: {
+        lovejewelry: {
+          seoDescription: (city: string, genre: string, name: string, hours: string) =>
+            `${city}・名駅エリアに対応する「${name}」の${genre}店舗詳細ページ。営業時間（${descriptionHours(hours)}）、電話番号、派遣エリアのご案内はこちら。今すぐお気軽にお電話ください。`,
+          girlsSeoDescription: (name: string, city: string) =>
+            `${city}・名駅エリアに派遣中！女の子が多数在籍する「${name}」の女性一覧ページです。お好みのタイプの女の子を見つけて今すぐお電話ください。`,
+          scheduleSeoDescription: (name: string, city: string) =>
+            `「${name}」の出勤スケジュール。本日${city}や名駅周辺で遊べる女の子の情報を随時更新中！会員登録不要で今すぐお電話にてご予約いただけます。`,
+          priceSeoDescription: (name: string, city: string) =>
+            `${city}のデリヘル「${name}」の料金プラン情報。60分20,000円の通常コースをはじめ、各種コース料金を分かりやすく掲載しています。`,
+          infoSeoDescription: (name: string, phone: string) =>
+            `名古屋・名駅エリアのデリヘル「${name}」のご利用の流れ。会員登録不要で、お電話（${phone}）一本で簡単にご予約いただけます。初心者の方も安心してご利用ください。`,
+        },
+        yukihime: {
+          seoDescription: (city: string, genre: string, name: string, hours: string) =>
+            `${city}・大垣市に対応する「${name}」の${genre}店舗詳細ページ。営業時間（${descriptionHours(hours)}）、電話番号、派遣エリアのご案内はこちら。今すぐお気軽にお電話ください。`,
+          girlsSeoDescription: (name: string, city: string) =>
+            `「${name}」の女性一覧ページです。${city}・大垣エリアに派遣中！ハイレベルな女の子が多数在籍しています。お好みのタイプの女の子を見つけて今すぐお電話ください。`,
+          scheduleSeoDescription: (name: string, city: string) =>
+            `「${name}」の出勤スケジュール。本日${city}や大垣市周辺で遊べる女の子の情報を随時更新中！会員登録不要で今すぐお電話にてご予約いただけます。`,
+          priceSeoDescription: (name: string, city: string) =>
+            `${city}のデリヘル「${name}」の料金プラン情報。60分10,000円の基本コースをはじめ、ホテル込みコースなど各種コース料金を分かりやすく掲載しています。`,
+          infoSeoDescription: (name: string, phone: string) =>
+            `岐阜・大垣エリアのデリヘル「${name}」のご利用の流れ。会員登録不要で、お電話（${phone}）一本で簡単にご予約いただけます。初心者の方も安心してご利用ください。`,
+        },
         nukihime: {
           seoDescription: (city: string, genre: string, name: string, hours: string) =>
             `${city}・みよし市に対応する「${name}」の${genre}店舗詳細ページ。営業時間（${descriptionHours(hours)}）、電話番号、派遣エリアのご案内はこちら。今すぐお気軽にお電話ください。`,
